@@ -185,6 +185,6 @@ new class extends Component
         <div class="flex gap-4">
             <span class="flex items-center gap-1"><b class="bg-white border border-[#c3c6d1] px-1 rounded shadow-sm">ESC</b> Close</span>
         </div>
-        <p>PhilHealth Region X Command Center</p>
+        <p>PhilHealth Region X · AIM Portal</p>
     </div>
 </div>

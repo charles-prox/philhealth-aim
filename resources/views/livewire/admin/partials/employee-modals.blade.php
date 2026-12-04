@@ -170,31 +170,3 @@
         </div>
     </div>
 @endif
-
-{{-- Delete Confirmation Modal --}}
-@if($confirmingDeleteId)
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" wire:click.self="$set('confirmingDeleteId', null)">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div class="p-6 space-y-4">
-                <div class="flex items-center gap-3 text-[#ba1a1a]">
-                    <span class="material-symbols-outlined text-[32px]">warning</span>
-                    <h4 class="font-bold text-[#001e40] text-lg">Confirm Delete</h4>
-                </div>
-                <p class="text-sm text-[#43474f] leading-relaxed">
-                    Are you sure you want to permanently delete this employee record? This action cannot be undone and will fail if the employee is registered as an active signatory.
-                </p>
-                <div class="flex items-center justify-end gap-3 pt-2">
-                    <button type="button" wire:click="$set('confirmingDeleteId', null)"
-                            class="px-4 py-2 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-lg transition-colors">
-                        Cancel
-                    </button>
-                    <button type="button" wire:click="deleteEmployee"
-                            class="px-5 py-2 bg-[#ba1a1a] text-white text-sm font-bold rounded-lg hover:bg-[#93000a] transition-colors flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[18px]">delete</span>
-                        Delete Record
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-@endif

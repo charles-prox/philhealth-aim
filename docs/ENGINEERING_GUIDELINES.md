@@ -37,4 +37,22 @@ This scaffolds:
 3. **Livewire Component:** `app/Livewire/Procurement/[ModuleName]Portal.php`
 4. **Views & Partials Folder:** `resources/views/livewire/procurement/[module-name]/partials/`
 
+## 🔔 Standard Reusable UI Components (Alerts, Confirmations & Pagination)
+
+To maintain consistent Google Material Design 3 UX across the entire application, **never use native browser dialogs** (`window.alert()`, `window.confirm()`, or Livewire `wire:confirm`) or one-off custom pagination `<style>` hacks:
+
+1. **Confirmation Dialogs (`<x-confirm-modal />`, mounted globally in `layouts/app` & `layouts/guest`):**
+   - Trigger from Alpine/Blade: `$dispatch('confirm', { title, message, type: 'danger'|'warning'|'success'|'info', icon, confirmLabel, onConfirm: () => $wire.someAction() })` (or `window.aimConfirm({ ... })` inside `x-teleport="body"` menus).
+2. **Blocking Modal Alerts (`<x-confirm-modal />` alert mode):**
+   - Trigger via `$dispatch('alert', { title, message, type, confirmLabel: 'Understood' })` or `window.aimAlert({ ... })`.
+3. **Toast Notifications (`<x-toast />`, mounted globally):**
+   - Trigger from Livewire: `$this->dispatch('toast', ['type' => 'success'|'error'|'warning'|'info', 'title' => '...', 'message' => '...'])`, or from JS via `window.aimToast({ ... })`.
+4. **Inline Page Alert Banners (`<x-alert>`):**
+   - Use `<x-alert type="success|error|warning|info" title="..." dismissible>Message</x-alert>`.
+5. **Pagination (`<x-pagination>`):**
+   - Always use `<x-pagination :paginator="$items" label="items" />` (with optional `per-page-model="perPage"` and `variant="attached|card"`). Never call `->links()` directly in page views.
+6. **Table Action Buttons (`<x-icon-button>`):**
+   - Table row action buttons must always be **icon-only buttons with tooltips** using `<x-icon-button icon="..." variant="tertiary|secondary|danger-ghost|success-ghost|primary" size="sm" tooltip="..." />` — never inline text labels in table action columns.
+
+
 

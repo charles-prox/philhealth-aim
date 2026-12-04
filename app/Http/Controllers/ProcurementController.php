@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ProcurementFolder;
+use App\Models\Transmittal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -38,7 +39,7 @@ class ProcurementController extends Controller
 
         // Explicit security check: Validate permission levels before displaying sensitive data
         $user = auth()->user();
-        $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer']);
+        $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer']);
         if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
             abort(403, 'Unauthorized access to secure financial records.');
         }
@@ -56,11 +57,14 @@ class ProcurementController extends Controller
                 // Re-check attachment within lock to prevent double compilation
                 $existing = $folder->attachments()->where('attachment_type', 'SYSTEM_PR')->first();
                 if ($existing && $secureDisk->exists($existing->file_path)) {
-                    // Check if file is stale (i.e. model was signed after the file was generated)
+                    // Check if file is stale (i.e. model was signed or stamped after the file was generated)
                     $lastSigned = max(
                         $folder->requested_signed_at ? $folder->requested_signed_at->timestamp : 0,
                         $folder->recommended_signed_at ? $folder->recommended_signed_at->timestamp : 0,
-                        $folder->approved_signed_at ? $folder->approved_signed_at->timestamp : 0
+                        $folder->cu_stamped_at ? $folder->cu_stamped_at->timestamp : 0,
+                        $folder->budget_signed_at ? $folder->budget_signed_at->timestamp : 0,
+                        $folder->approved_signed_at ? $folder->approved_signed_at->timestamp : 0,
+                        $folder->updated_at ? $folder->updated_at->timestamp : 0
                     );
                     $fileTime = $secureDisk->lastModified($existing->file_path);
 
@@ -107,6 +111,61 @@ class ProcurementController extends Controller
         return $secureDisk->response($attachment->file_path, null, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="PR_' . $folder->tracking_number . '.pdf"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function viewTransmittalPdf(Transmittal $transmittal)
+    {
+        $user = auth()->user();
+        $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer']);
+        $isParticipant = ($user->employee_id && in_array($user->employee_id, [$transmittal->forwarded_by_id, $transmittal->to_employee_id, $transmittal->received_by_id], true))
+            || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
+            || ($user->office_id && in_array($user->office_id, [$transmittal->from_office_id, $transmittal->to_office_id], true));
+
+        if (!$hasBypassRole && !$isParticipant && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
+            abort(403, 'Unauthorized access to official transmittal records.');
+        }
+
+        $transmittal->load([
+            'forwardedBy',
+            'receivedBy',
+            'toEmployee',
+            'folders.office',
+            'folders.prItems',
+            'folders.attachments',
+            'folders.requestedBy',
+            'folders.creator.employee',
+            'folders.cuStampedBy',
+        ]);
+
+        $secureDisk = Storage::disk('secure_procurement');
+        $safeNumber = preg_replace('/[^A-Za-z0-9\-]/', '_', $transmittal->transmittal_number);
+        $pdfPath = "transmittals/{$safeNumber}.pdf";
+
+        if (!$secureDisk->exists('transmittals')) {
+            $secureDisk->makeDirectory('transmittals');
+        }
+
+        try {
+            Pdf::view('pdf.templates.transmittal', compact('transmittal'))
+                ->format('a4')
+                ->save($secureDisk->path($pdfPath));
+        } catch (\Exception $e) {
+            Log::error('Failed to generate Transmittal PDF: ' . $e->getMessage(), ['exception' => $e]);
+
+            return back()->with('error', 'Failed to generate Transmittal PDF: ' . $e->getMessage());
+        }
+
+        if (!$secureDisk->exists($pdfPath)) {
+            abort(404, 'The transmittal PDF could not be located on storage.');
+        }
+
+        return $secureDisk->response($pdfPath, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Transmittal_' . $safeNumber . '.pdf"',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
             'Pragma' => 'no-cache',
             'Expires' => '0',

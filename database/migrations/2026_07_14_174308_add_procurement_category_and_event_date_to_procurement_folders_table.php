@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::table('procurement_folders', function (Blueprint $table) {
             // Core Category Code String Tag
-            $table->string('procurement_category')->after('tracking_number');
+            $table->string('procurement_category')->nullable()->after('tracking_number');
 
             // Critical Timeline Target Anchor
             $table->date('event_date')->nullable()->after('procurement_category');

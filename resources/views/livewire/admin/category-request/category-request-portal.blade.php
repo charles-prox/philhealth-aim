@@ -1,14 +1,15 @@
 <!-- resources/views/livewire/admin/category-request/category-request-portal.blade.php -->
-<div class="p-6 space-y-6">
-    <div class="flex justify-between items-center">
+<div class="p-container-padding bg-background flex flex-col gap-6">
+    <div class="flex flex-wrap justify-between items-center gap-4">
         <div>
             <h1 class="text-xl font-bold text-on-surface">Category Request Manager</h1>
-            <p class="text-xs text-on-surface-variant">Review, approve, and map custom user items to official COA-UACS compliance codes.</p>
+            <p class="text-xs text-on-surface-variant mt-1">Review, approve, and map custom user items to official COA-UACS compliance codes.</p>
         </div>
     </div>
 
     <!-- Requests Table -->
-    <div class="bg-surface border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+    <div class="bg-white border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+        <div class="overflow-x-auto custom-scrollbar">
         <table class="w-full border-collapse text-left text-xs">
             <thead class="bg-surface-container-high border-b border-outline-variant font-bold text-on-surface-variant">
                 <tr>
@@ -33,17 +34,27 @@
                         <td class="p-4">{{ $req->user->office->acronym ?? 'N/A' }}</td>
                         <td class="p-4">{{ $req->created_at->format('M d, Y h:i A') }}</td>
                         <td class="p-4">
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold 
-                                @if($req->status === 'PENDING') bg-warning-container text-on-warning-container
-                                @elseif($req->status === 'APPROVED') bg-success-container text-on-success-container
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase
+                                @if($req->status === 'PENDING') bg-amber-100 text-amber-900
+                                @elseif($req->status === 'APPROVED') bg-green-100 text-green-900
                                 @else bg-error-container text-on-error-container @endif">
                                 {{ $req->status }}
                             </span>
                         </td>
-                        <td class="p-4 text-right space-x-1.5">
+                        <td class="p-4 text-right">
                             @if($req->status === 'PENDING')
-                                <button wire:click="selectRequest({{ $req->id }}, 'approve')" class="px-2.5 py-1 bg-primary text-on-primary hover:bg-primary-hover rounded text-[11px] font-bold shadow-sm transition-colors">Approve</button>
-                                <button wire:click="selectRequest({{ $req->id }}, 'reject')" class="px-2.5 py-1 bg-error text-on-error hover:bg-error-hover rounded text-[11px] font-bold shadow-sm transition-colors">Reject</button>
+                                <div class="flex items-center justify-end gap-1">
+                                    <x-icon-button wire:click="selectRequest({{ $req->id }}, 'approve')"
+                                                   icon="check_circle"
+                                                   variant="success-ghost"
+                                                   size="sm"
+                                                   tooltip="Approve Request" />
+                                    <x-icon-button wire:click="selectRequest({{ $req->id }}, 'reject')"
+                                                   icon="cancel"
+                                                   variant="danger-ghost"
+                                                   size="sm"
+                                                   tooltip="Reject Request" />
+                                </div>
                             @else
                                 <span class="text-outline-variant text-[11px] italic">Resolved</span>
                             @endif
@@ -56,9 +67,8 @@
                 @endforelse
             </tbody>
         </table>
-        <div class="p-4 bg-surface-container-low border-t border-outline-variant">
-            {{ $requests->links() }}
         </div>
+        <x-pagination :paginator="$requests" label="requests" />
     </div>
 
     <!-- Holy Trinity Modals Inclusion -->

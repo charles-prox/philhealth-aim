@@ -1,0 +1,510 @@
+<?php
+
+namespace App\Livewire\Procurement;
+
+use App\Models\Employee;
+use App\Models\Office;
+use App\Models\ProcurementFolder;
+use App\Models\SignatoryRegistry;
+use App\Models\Transmittal;
+use App\Models\TransmittalLog;
+use App\Services\TransmittalService;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('layouts.app')]
+class TransmittalsPortal extends Component
+{
+    use WithPagination;
+
+    #[Url(as: 'tab')]
+    public string $activeTab = 'incoming';
+
+    // Forward composer state
+    public string $forwardMode = 'workflow'; // 'workflow' | 'general'
+
+    public string $docSearch = '';
+
+    public array $selectedWorkflowFolders = [];
+
+    public array $selectedDocuments = [];
+
+    public string $recipientMode = 'employee'; // 'employee' | 'office'
+
+    public string $toEmployeeId = '';
+
+    public string $toOfficeId = '';
+
+    public string $forwardRemarks = '';
+
+    // Interactive Receive Checklist Modal state
+    public bool $showReceiveModal = false;
+
+    public ?string $receivingTransmittalId = null;
+
+    public array $checkedReceiveFolders = [];
+
+    public string $receiveRemarks = '';
+
+    // Newly created transmittal banner state (for Print 2 Copies reminder)
+    public ?string $lastCreatedTransmittalId = null;
+
+    public ?string $lastCreatedTransmittalNumber = null;
+
+    public ?string $lastCreatedTransmittalTo = null;
+
+    // Movement Log filter state
+    public string $logSearch = '';
+
+    public string $logActionFilter = 'all';
+
+    public function updatedLogSearch(): void
+    {
+        $this->resetPage('logsPage');
+    }
+
+    public function updatedLogActionFilter(): void
+    {
+        $this->resetPage('logsPage');
+    }
+
+    public function updatedActiveTab(): void
+    {
+        $this->resetPage('logsPage');
+    }
+
+    public function openReceiveModal(string $transmittalId): void
+    {
+        $this->resetErrorBag();
+        $this->receivingTransmittalId = $transmittalId;
+        $this->checkedReceiveFolders = [];
+        $this->receiveRemarks = '';
+        $this->showReceiveModal = true;
+    }
+
+    public function closeReceiveModal(): void
+    {
+        $this->showReceiveModal = false;
+        $this->receivingTransmittalId = null;
+        $this->checkedReceiveFolders = [];
+        $this->receiveRemarks = '';
+    }
+
+    public function toggleSelectAllReceiveItems(): void
+    {
+        if (!$this->receivingTransmittalId) {
+            return;
+        }
+
+        $pendingIds = Transmittal::find($this->receivingTransmittalId)
+            ?->items()
+            ->whereNull('received_at')
+            ->pluck('procurement_folder_id')
+            ->all() ?? [];
+
+        if (!empty($pendingIds) && count($this->checkedReceiveFolders) === count($pendingIds)) {
+            $this->checkedReceiveFolders = [];
+        } else {
+            $this->checkedReceiveFolders = $pendingIds;
+        }
+    }
+
+    public function confirmReceiveSelected(TransmittalService $service): void
+    {
+        $this->validate([
+            'checkedReceiveFolders' => 'required|array|min:1',
+            'receiveRemarks' => 'nullable|string|max:500',
+        ], [
+            'checkedReceiveFolders.required' => 'Please check at least one document that you physically received.',
+            'checkedReceiveFolders.min' => 'Please check at least one document that you physically received.',
+        ]);
+
+        $user = auth()->user();
+        $employeeId = $user->employee_id;
+
+        if (!$employeeId) {
+            $this->dispatch('toast', type: 'error', message: 'Your account must be linked to an HRIS Employee profile to receive transmittals.');
+
+            return;
+        }
+
+        $transmittal = Transmittal::with('items.folder')->findOrFail($this->receivingTransmittalId);
+
+        $isAllowed = $user->hasRole('Admin')
+            || ($transmittal->to_employee_id && $transmittal->to_employee_id === $employeeId)
+            || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
+            || ($transmittal->to_office_id && $user->office_id === $transmittal->to_office_id && !$transmittal->to_employee_id && !$transmittal->to_role);
+
+        if (!$isAllowed) {
+            $this->dispatch('toast', type: 'error', message: 'You are not the designated recipient of this transmittal.');
+
+            return;
+        }
+
+        try {
+            $receivedCount = count($this->checkedReceiveFolders);
+            $updated = $service->receiveTransmittalItems(
+                $transmittal,
+                $this->checkedReceiveFolders,
+                $employeeId,
+                $user->id,
+                $this->receiveRemarks
+            );
+
+            $remaining = $updated->items()->whereNull('received_at')->count();
+            $this->closeReceiveModal();
+
+            $msg = $remaining > 0
+                ? "Received {$receivedCount} document(s) under {$updated->transmittal_number}. {$remaining} document(s) remain pending delivery."
+                : "All documents under {$updated->transmittal_number} received and logged.";
+
+            $this->dispatch('toast', type: 'success', message: $msg);
+        } catch (\Exception $e) {
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    public function receiveTransmittal(string $transmittalId, TransmittalService $service): void
+    {
+        $user = auth()->user();
+        $employeeId = $user->employee_id;
+
+        if (!$employeeId) {
+            $this->dispatch('toast', type: 'error', message: 'Your account must be linked to an HRIS Employee profile to receive transmittals.');
+
+            return;
+        }
+
+        $transmittal = Transmittal::with('folders')->findOrFail($transmittalId);
+
+        $isAllowed = $user->hasRole('Admin')
+            || ($transmittal->to_employee_id && $transmittal->to_employee_id === $employeeId)
+            || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
+            || ($transmittal->to_office_id && $user->office_id === $transmittal->to_office_id && !$transmittal->to_employee_id && !$transmittal->to_role);
+
+        if (!$isAllowed) {
+            $this->dispatch('toast', type: 'error', message: 'You are not the designated recipient of this transmittal.');
+
+            return;
+        }
+
+        try {
+            $service->receiveTransmittal($transmittal, $employeeId, $user->id);
+            $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} received and logged. Remember to keep 1 signed copy and return 1 signed copy to the forwarding officer.");
+        } catch (\Exception $e) {
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    public function toggleSelectAllWorkflow(): void
+    {
+        $ids = $this->workflowForwardableQuery()->pluck('id')->all();
+
+        if (!empty($ids) && count($this->selectedWorkflowFolders) === count($ids)) {
+            $this->selectedWorkflowFolders = [];
+        } else {
+            $this->selectedWorkflowFolders = $ids;
+        }
+    }
+
+    public function forwardWorkflowSelected(TransmittalService $service): void
+    {
+        $this->validate([
+            'selectedWorkflowFolders' => 'required|array|min:1',
+            'forwardRemarks' => 'nullable|string|max:500',
+        ], [
+            'selectedWorkflowFolders.required' => 'Please select at least one signed Purchase Request to forward.',
+            'selectedWorkflowFolders.min' => 'Please select at least one signed Purchase Request to forward.',
+        ]);
+
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->dispatch('toast', type: 'error', message: 'Your account must be linked to an HRIS Employee profile to create a transmittal.');
+
+            return;
+        }
+
+        $folders = ProcurementFolder::with(['recommendedBy', 'approvedBy'])
+            ->whereIn('id', $this->selectedWorkflowFolders)
+            ->get();
+
+        $metas = $folders->map(fn ($f) => $service->resolveWorkflowForwardMeta($f))->filter();
+        if ($metas->count() !== $folders->count()) {
+            $this->dispatch('toast', type: 'error', message: 'One or more selected documents are no longer ready for forwarding.');
+
+            return;
+        }
+
+        $distinctGroups = $metas->pluck('group_key')->unique();
+        if ($distinctGroups->count() > 1) {
+            $this->addError('selectedWorkflowFolders', 'Selected documents have different next recipients. Please group and forward documents going to the same officer or office together.');
+
+            return;
+        }
+
+        $stage = $metas->first()['stage'];
+
+        try {
+            $transmittal = $service->createBulkTransmittal(
+                $this->selectedWorkflowFolders,
+                $stage,
+                $actor->id,
+                $this->forwardRemarks
+            );
+
+            $count = $transmittal->folders->count();
+            $this->selectedWorkflowFolders = [];
+            $this->forwardRemarks = '';
+            $this->lastCreatedTransmittalId = $transmittal->id;
+            $this->lastCreatedTransmittalNumber = $transmittal->transmittal_number;
+            $this->lastCreatedTransmittalTo = $transmittal->to_office;
+            $this->activeTab = 'outgoing';
+
+            $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} document(s). Print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).");
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Exception $e) {
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    public function toggleSelectAllDocuments(): void
+    {
+        $ids = $this->eligibleDocumentsQuery()->pluck('id')->all();
+
+        if (!empty($ids) && count($this->selectedDocuments) === count($ids)) {
+            $this->selectedDocuments = [];
+        } else {
+            $this->selectedDocuments = $ids;
+        }
+    }
+
+    public function forwardSelected(TransmittalService $service): void
+    {
+        $this->validate([
+            'selectedDocuments' => 'required|array|min:1',
+            'recipientMode' => 'required|in:employee,office',
+            'toEmployeeId' => 'required_if:recipientMode,employee|nullable|exists:employees,id',
+            'toOfficeId' => 'required_if:recipientMode,office|nullable|exists:offices,id',
+            'forwardRemarks' => 'nullable|string|max:500',
+        ], [
+            'selectedDocuments.required' => 'Select at least one document to include in the transmittal.',
+            'selectedDocuments.min' => 'Select at least one document to include in the transmittal.',
+            'toEmployeeId.required_if' => 'Please select the receiving officer or employee.',
+            'toOfficeId.required_if' => 'Please select the receiving office or unit.',
+        ]);
+
+        try {
+            $recipient = $this->recipientMode === 'employee'
+                ? ['to_employee_id' => (int) $this->toEmployeeId]
+                : ['to_office_id' => (int) $this->toOfficeId];
+
+            $transmittal = $service->createGeneralTransmittal(
+                $this->selectedDocuments,
+                auth()->user(),
+                $recipient,
+                $this->forwardRemarks
+            );
+
+            $count = $transmittal->folders->count();
+            $this->selectedDocuments = [];
+            $this->toEmployeeId = '';
+            $this->toOfficeId = '';
+            $this->forwardRemarks = '';
+            $this->lastCreatedTransmittalId = $transmittal->id;
+            $this->lastCreatedTransmittalNumber = $transmittal->transmittal_number;
+            $this->lastCreatedTransmittalTo = $transmittal->to_office;
+            $this->activeTab = 'outgoing';
+
+            $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} document(s). Print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).");
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Exception $e) {
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    protected function workflowForwardableQuery()
+    {
+        $user = auth()->user();
+        $isAdmin = $user->hasRole('Admin');
+        $empId = $user->employee_id;
+
+        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'recommendedBy', 'approvedBy'])
+            ->whereIn('status', [
+                'CREATOR_SIGNED',
+                'RECOMMENDED_SIGNED',
+                'READY_FOR_TRANSMITTAL',
+                'CU_STAMPED',
+                'BUDGET_SIGNED',
+            ]);
+
+        if (!$isAdmin) {
+            $query->where(function ($q) use ($user, $empId) {
+                // Creator-signed PRs owned by user or their office
+                $q->where(function ($sub) use ($user, $empId) {
+                    $sub->where('status', 'CREATOR_SIGNED')
+                        ->where(function ($own) use ($user, $empId) {
+                            $own->where('created_by_id', $user->id);
+                            if ($user->office_id) {
+                                $own->orWhere('office_id', $user->office_id);
+                            }
+                            if ($empId) {
+                                $own->orWhere('requested_by_id', $empId);
+                            }
+                        });
+                });
+
+                // Recommended-signed PRs signed by this officer
+                if ($empId) {
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'RECOMMENDED_SIGNED')
+                            ->where('recommended_by_id', $empId);
+                    });
+                }
+
+                // GSU numbered PRs ready for CU
+                if ($user->hasRole('Procurement Officer')) {
+                    $q->orWhere('status', 'READY_FOR_TRANSMITTAL');
+                }
+
+                // CU stamped PRs ready for Budget Officer
+                if ($user->hasRole('CU Processor')) {
+                    $q->orWhere('status', 'CU_STAMPED');
+                }
+
+                // Budget-signed PRs ready for Approving Officer
+                if ($user->hasRole('Budget Officer') || ($empId && $empId === SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'))) {
+                    $q->orWhere('status', 'BUDGET_SIGNED');
+                }
+            });
+        }
+
+        if (trim($this->docSearch) !== '') {
+            $term = '%' . strtolower(trim($this->docSearch)) . '%';
+            $query->where(function ($q) use ($term) {
+                $q->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(tracking_number, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', $term);
+            });
+        }
+
+        return $query->latest('updated_at');
+    }
+
+    protected function eligibleDocumentsQuery()
+    {
+        $user = auth()->user();
+        $hasWideAccess = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer'])
+            || ($user->employee_id && SignatoryRegistry::isEmployeeSignatory($user->employee_id));
+
+        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy'])
+            ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER']);
+
+        if (!$hasWideAccess) {
+            $query->where(function ($q) use ($user) {
+                $q->where('created_by_id', $user->id);
+                if ($user->office_id) {
+                    $q->orWhere('office_id', $user->office_id);
+                }
+                if ($user->employee_id) {
+                    $q->orWhere('requested_by_id', $user->employee_id);
+                }
+            });
+        }
+
+        if (trim($this->docSearch) !== '') {
+            $term = '%' . strtolower(trim($this->docSearch)) . '%';
+            $query->where(function ($q) use ($term) {
+                $q->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(tracking_number, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(requesting_unit, \'\'))'), 'like', $term);
+            });
+        }
+
+        return $query->latest('updated_at')->limit(50);
+    }
+
+    public function render(TransmittalService $service)
+    {
+        $user = auth()->user();
+        $isAdmin = $user->hasRole('Admin');
+
+        $incomingTransmittals = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'items.folder.office', 'items.folder.prItems', 'folders.office', 'folders.prItems'])
+            ->incomingForUser($user)
+            ->orderByRaw('CASE WHEN received_at IS NULL THEN 0 ELSE 1 END')
+            ->latest('forwarded_at')
+            ->get();
+
+        $pendingIncomingCount = $incomingTransmittals->whereNull('received_at')->count();
+
+        $workflowForwardable = $this->workflowForwardableQuery()->get();
+        $workflowMetaMap = $workflowForwardable->mapWithKeys(
+            fn ($f) => [$f->id => $service->resolveWorkflowForwardMeta($f)]
+        );
+
+        $outgoingQuery = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'folders.office', 'folders.prItems'])
+            ->latest('forwarded_at');
+
+        if (!$isAdmin) {
+            if ($user->employee_id) {
+                $outgoingQuery->where('forwarded_by_id', $user->employee_id);
+            } else {
+                $outgoingQuery->whereRaw('1 = 0');
+            }
+        }
+        $outgoingTransmittals = $outgoingQuery->limit(50)->get();
+
+        $logsQuery = TransmittalLog::with(['transmittal', 'folder', 'actorEmployee', 'toEmployee'])
+            ->latest('logged_at');
+
+        if (!$isAdmin) {
+            $logsQuery->where(function ($q) use ($user) {
+                if ($user->employee_id) {
+                    $q->where('actor_employee_id', $user->employee_id)
+                        ->orWhere('to_employee_id', $user->employee_id);
+                }
+                $q->orWhereHas('transmittal', fn ($tq) => $tq->incomingForUser($user));
+            });
+        }
+
+        if (in_array($this->logActionFilter, ['FORWARDED', 'RECEIVED'], true)) {
+            $logsQuery->where('action', $this->logActionFilter);
+        }
+
+        if (trim($this->logSearch) !== '') {
+            $term = '%' . strtolower(trim($this->logSearch)) . '%';
+            $logsQuery->where(function ($q) use ($term) {
+                $q->where(DB::raw('LOWER(COALESCE(from_office, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(to_office, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(remarks, \'\'))'), 'like', $term)
+                    ->orWhereHas('transmittal', fn ($tq) => $tq->where(DB::raw('LOWER(transmittal_number)'), 'like', $term))
+                    ->orWhereHas('folder', fn ($fq) => $fq->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', $term)
+                        ->orWhere(DB::raw('LOWER(COALESCE(tracking_number, \'\'))'), 'like', $term))
+                    ->orWhereHas('actorEmployee', fn ($eq) => $eq->where(DB::raw('LOWER(fullname)'), 'like', $term));
+            });
+        }
+
+        $movementLogs = $logsQuery->paginate(15, ['*'], 'logsPage');
+
+        $receivingTransmittal = $this->receivingTransmittalId
+            ? Transmittal::with(['forwardedBy', 'items.folder.office', 'items.folder.prItems', 'items.receivedBy'])->find($this->receivingTransmittalId)
+            : null;
+
+        return view('livewire.procurement.transmittals-portal', [
+            'incomingTransmittals' => $incomingTransmittals,
+            'pendingIncomingCount' => $pendingIncomingCount,
+            'receivingTransmittal' => $receivingTransmittal,
+            'workflowForwardable' => $workflowForwardable,
+            'workflowMetaMap' => $workflowMetaMap,
+            'outgoingTransmittals' => $outgoingTransmittals,
+            'eligibleDocuments' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? $this->eligibleDocumentsQuery()->get() : collect(),
+            'employees' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Employee::orderBy('fullname')->get(['id', 'fullname', 'designation', 'office_division']) : collect(),
+            'offices' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
+            'movementLogs' => $movementLogs,
+            'totalLogsCount' => TransmittalLog::count(),
+        ]);
+    }
+}

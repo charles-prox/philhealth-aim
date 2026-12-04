@@ -114,4 +114,16 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Default Temporary Password for New Users
+    |--------------------------------------------------------------------------
+    |
+    | Assigned automatically when an administrator creates a new account with
+    | the default password option enabled. Users must change it on first login.
+    |
+    */
+
+    'default_user_password' => env('DEFAULT_USER_PASSWORD', 'PhilHealth@2026'),
+
 ];

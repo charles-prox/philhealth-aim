@@ -293,47 +293,6 @@ new #[Layout('layouts.app')] class extends Component
             </table>
         </div>
 
-        @if($items->hasPages())
-        <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe] flex flex-col md:flex-row justify-between items-center gap-4">
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">
-                Showing {{ $items->firstItem() }}–{{ $items->lastItem() }} of {{ number_format($items->total()) }} items
-            </p>
-            <div class="cob-pagination">
-                {{ $items->links() }}
-            </div>
-        </div>
-        
-        <style>
-            /* Custom styles to fix/beautify Livewire pagination */
-            .cob-pagination nav div:first-child { display: none; }
-            .cob-pagination nav div:last-child { display: flex; gap: 0.5rem; }
-            .cob-pagination nav span[aria-current="page"] span {
-                background-color: #001e40 !important;
-                color: white !important;
-                border-color: #001e40 !important;
-                border-radius: 0.5rem;
-                padding: 0.5rem 0.85rem;
-                font-weight: 700;
-                font-size: 0.875rem;
-            }
-            .cob-pagination nav a, .cob-pagination nav span[aria-disabled="true"] span {
-                background-color: white;
-                color: #43474f;
-                border: 1px solid #c3c6d1;
-                border-radius: 0.5rem;
-                padding: 0.5rem 0.85rem;
-                font-weight: 700;
-                font-size: 0.875rem;
-                text-decoration: none;
-                transition: all 0.2s;
-            }
-            .cob-pagination nav a:hover {
-                background-color: #f4f3f8;
-                border-color: #001e40;
-                color: #001e40;
-            }
-            .cob-pagination svg { width: 1.25rem; height: 1.25rem; }
-        </style>
-        @endif
+        <x-pagination :paginator="$items" label="items" />
     </div>
 </div>

@@ -329,7 +329,7 @@ new #[Layout('layouts.app')] class extends Component
 <div>
     @section('header_title', 'Distribution Matrix')
 
-    <div class="p-container-padding bg-background">
+    <div class="p-container-padding bg-background flex flex-col gap-6">
 
         @if(!$activeVersion)
             {{-- Empty state: no active version --}}
@@ -345,7 +345,7 @@ new #[Layout('layouts.app')] class extends Component
 
         @include('livewire.cob.partials.distribution-header-card')
 
-        <div class="flex gap-5 h-[calc(100vh-215px)]">
+        <div class="flex gap-6 h-[calc(100vh-224px)]">
 
             @include('livewire.cob.partials.distribution-item-table')
 

@@ -232,8 +232,8 @@ new #[Layout('layouts.app')] class extends Component
                     <span class="material-symbols-outlined text-white text-[22px]" style="font-variation-settings: 'FILL' 1;">stylus_note</span>
                 </div>
                 <div>
-                    <h1 class="text-2xl font-bold text-[#001e40] tracking-tight">Signatory Switchboard</h1>
-                    <p class="text-xs text-[#43474f]">Manage signing authorities and real-time OIC designations for all position slots</p>
+                    <h1 class="text-2xl font-bold text-[#001e40] tracking-tight">Authorized Signatories</h1>
+                    <p class="text-xs text-[#43474f]">Manage assigned signatories and Officer-in-Charge (OIC) replacements for each position</p>
                 </div>
             </div>
         </div>
@@ -250,7 +250,7 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="material-symbols-outlined text-[#001e40] text-[26px]" style="font-variation-settings: 'FILL' 1;">stylus_note</span>
             </div>
             <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Total Slots</p>
+                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Total Positions</p>
                 <p class="text-2xl font-bold text-[#001e40]">{{ $totalSlots }}</p>
             </div>
         </div>
@@ -259,7 +259,7 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="material-symbols-outlined text-amber-600 text-[26px]" style="font-variation-settings: 'FILL' 1;">manage_accounts</span>
             </div>
             <div>
-                <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Active OIC Overrides</p>
+                <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Active OIC Assignments</p>
                 <p class="text-2xl font-bold text-amber-700">{{ $activeOics }}</p>
             </div>
         </div>
@@ -268,7 +268,7 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="material-symbols-outlined text-green-700 text-[26px]" style="font-variation-settings: 'FILL' 1;">verified</span>
             </div>
             <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">On Primary Authority</p>
+                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Assigned to Primary Officer</p>
                 <p class="text-2xl font-bold text-green-700">{{ $totalSlots - $activeOics }}</p>
             </div>
         </div>

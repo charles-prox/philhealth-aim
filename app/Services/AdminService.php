@@ -145,7 +145,13 @@ class AdminService
             }
         }
 
-        return DB::transaction(function () use ($data, $editingUserId) {
+        $roles = array_values(array_filter(
+            is_array($data['roles'] ?? null)
+                ? $data['roles']
+                : (isset($data['role']) ? [$data['role']] : [])
+        ));
+
+        return DB::transaction(function () use ($data, $editingUserId, $roles) {
             if ($editingUserId) {
                 $user = User::findOrFail($editingUserId);
                 $user->name = $data['name'];
@@ -154,24 +160,32 @@ class AdminService
 
                 if (!empty($data['password'])) {
                     $user->password = Hash::make($data['password']);
+                    if (array_key_exists('must_change_password', $data)) {
+                        $user->must_change_password = (bool) $data['must_change_password'];
+                    }
                 }
 
                 $user->employee_id = $data['employee_id'];
                 $user->office_id = $data['office_id'];
                 $user->save();
 
-                $user->syncRoles($data['role']);
+                $user->syncRoles($roles);
             } else {
+                $plainPassword = !empty($data['password'])
+                    ? $data['password']
+                    : (string) config('auth.default_user_password', 'PhilHealth@2026');
+
                 $user = User::create([
                     'name' => $data['name'],
                     'username' => $data['username'],
                     'email' => $data['email'],
-                    'password' => Hash::make($data['password']),
+                    'password' => Hash::make($plainPassword),
+                    'must_change_password' => (bool) ($data['must_change_password'] ?? true),
                     'employee_id' => $data['employee_id'],
                     'office_id' => $data['office_id'],
                 ]);
 
-                $user->assignRole($data['role']);
+                $user->syncRoles($roles);
             }
 
             return $user;
@@ -188,5 +202,28 @@ class AdminService
         $user->save();
 
         return $user->two_factor_enabled;
+    }
+
+    /**
+     * Deactivate or reactivate a system user account while preserving audit history.
+     */
+    public function toggleUserActiveStatus(int $userId, int $actorUserId): User
+    {
+        if ($userId === $actorUserId) {
+            throw new \RuntimeException('You cannot deactivate your own currently signed-in account.');
+        }
+
+        $user = User::findOrFail($userId);
+        $user->is_active = !$user->is_active;
+        $user->deactivated_at = $user->is_active ? null : now();
+        $user->save();
+
+        if (!$user->is_active && config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->delete();
+        }
+
+        return $user;
     }
 }

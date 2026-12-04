@@ -13,12 +13,14 @@ new #[Layout('layouts.app')] class extends Component
 
     // Accept flow
     public string $prNumber = '';
+    public array $checklist = [];
+    public array $checkedItems = [];
 
     // Return flow
     public string $returnRemarks = '';
     public string $returnMode = ''; // 'ACCEPT' or 'RETURN'
 
-    public function mount(string $folderId)
+    public function mount(string $folderId, \App\Services\TransmittalService $transmittalService)
     {
         $user = auth()->user();
 
@@ -29,12 +31,15 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, 'Access Denied: Only GSU Procurement Officers may access this workspace.');
         }
 
-        $this->folder = ProcurementFolder::with(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'office'])
+        $this->folder = ProcurementFolder::with(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office'])
             ->findOrFail($folderId);
 
         if ($this->folder->status !== 'SUBMITTED_TO_GSU') {
             abort(403, 'This request is no longer pending GSU review.');
         }
+
+        $this->checklist = $transmittalService->buildAttachmentChecklist($this->folder);
+        $this->checkedItems = [];
 
         // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, then others
         $sortedAttachments = $this->folder->attachments->sortBy(function($attach) {
@@ -58,12 +63,50 @@ new #[Layout('layouts.app')] class extends Component
         $this->prNumber = ProcurementFolder::generateNextPrNumber();
     }
 
-    public function acceptAndRoute()
+    public function getAllChecklistCheckedProperty(): bool
     {
+        if (empty($this->checklist)) {
+            return true;
+        }
+
+        foreach ($this->checklist as $item) {
+            if ($item['required'] && !in_array($item['key'], $this->checkedItems, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function confirmGsuReceive(\App\Services\TransmittalService $transmittalService): void
+    {
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            session()->flash('error', 'System error: Your account is not linked to an Employee record.');
+            return;
+        }
+
+        $this->folder = $transmittalService->receiveFolderInGsu($this->folder, $actor->id, auth()->id());
+        $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'office', 'gsuReceivedBy']);
+        $this->dispatch('toast', type: 'success', message: "PR {$this->folder->tracking_number} received in GSU and logged. Attachment checklist unlocked.");
+    }
+
+    public function acceptAndRoute(\App\Services\TransmittalService $transmittalService)
+    {
+        if (is_null($this->folder->gsu_received_at)) {
+            $this->addError('checkedItems', 'Receive-First Policy: You must receive this Purchase Request in GSU before verifying attachments or assigning an official PR Number.');
+            return;
+        }
+
+        if (!$this->allChecklistChecked) {
+            $this->addError('checkedItems', 'Please manually check every attachment checklist item before assigning an official PR Number.');
+            return;
+        }
+
         $this->validate([
             'prNumber' => 'required|string|max:50|unique:procurement_folders,pr_number',
         ], [
-            'prNumber.required' => 'An official PR Number is required to route this request.',
+            'prNumber.required' => 'An official PR Number is required to verify this request.',
             'prNumber.unique'   => 'This PR Number is already assigned. Please use the next sequential number.',
         ]);
 
@@ -73,33 +116,29 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        DB::transaction(function () use ($actor) {
-            $this->folder->update([
-                'pr_number'           => $this->prNumber,
-                'status'              => 'ROUTING',
-                'gsu_accepted_at'     => now(),
-                'gsu_accepted_by_id'  => $actor->id,
-            ]);
+        try {
+            $transmittalService->verifyAndAssignPrNumber(
+                $this->folder,
+                $this->prNumber,
+                $this->checkedItems,
+                $actor->id
+            );
+        } catch (\Exception $e) {
+            $this->addError('checkedItems', $e->getMessage());
+            return;
+        }
 
-            $hasABC = $this->folder->prItems->sum(fn($item) => (float) ($item->estimated_unit_cost ?? $item->unit_cost ?? 0.0)) > 0.0;
-            $signedDocs = $hasABC ? 'Approved Budget for the Contract (ABC)' : 'None (No ABC generated)';
-
-            ProcurementLog::create([
-                'procurement_folder_id' => $this->folder->id,
-                'action'                => 'APPROVED',
-                'actor_id'              => $actor->id,
-                'remarks'               => "Purchase Request accepted by GSU and routed for signatures with official PR Number: {$this->prNumber}. Digitally signed: {$signedDocs}.",
-            ]);
-        });
-
-        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($this->folder);
-
-        session()->flash('success', "PR accepted and officially numbered {$this->prNumber}. Document package routed to signatories.");
-        return $this->redirectRoute('procurement.admin');
+        session()->flash('success', "Checklist verified & official PR Number {$this->prNumber} assigned! You can now forward it to the CU Processor via Transmittal.");
+        return $this->redirectRoute('procurement.admin', ['tab' => 'transmittals']);
     }
 
     public function returnToSender()
     {
+        if (is_null($this->folder->gsu_received_at)) {
+            session()->flash('error', 'Receive-First Policy: You must receive this Purchase Request first before returning it.');
+            return;
+        }
+
         $this->validate([
             'returnRemarks' => 'required|string|min:10|max:1000',
         ], [
@@ -131,7 +170,7 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="p-gutter flex flex-col gap-6">
+<div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'GSU Inbox — Document Review')
 
     {{-- Flash Messages --}}
@@ -203,7 +242,23 @@ new #[Layout('layouts.app')] class extends Component
 
                 {{-- Live Document Viewer --}}
                 <div class="flex-1 w-full bg-white relative">
-                    @if(isset($allAttachments[$activeTab]))
+                    @if(is_null($folder->gsu_received_at))
+                        <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[#f9f9fe]">
+                            <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
+                                <span class="material-symbols-outlined text-[36px]">mark_email_unread</span>
+                            </div>
+                            <h4 class="text-lg font-bold text-[#001e40]">Receive Transmittal First</h4>
+                            <p class="text-xs text-[#43474f] max-w-md mt-2 leading-relaxed">
+                                Please go to the <strong>Transmittals</strong> page to check off and receive this Purchase Request before verifying its attachments or assigning an official PR Number.
+                            </p>
+                            <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                               wire:navigate
+                               class="mt-5 inline-flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold px-5 py-3 rounded-xl text-xs shadow-sm transition-all">
+                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                <span>Go to Transmittals Page to Receive</span>
+                            </a>
+                        </div>
+                    @elseif(isset($allAttachments[$activeTab]))
                         @php
                             $activeAttach = $allAttachments[$activeTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
@@ -268,33 +323,76 @@ new #[Layout('layouts.app')] class extends Component
                     <h3 class="font-bold text-sm text-[#001e40]">GSU Review & Action</h3>
                 </div>
                 <div class="p-6 flex flex-col gap-6">
-
-                    {{-- Accept Section --}}
+                    @if(is_null($folder->gsu_received_at))
+                        <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-900">
+                            <div class="font-bold flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                Receive on Transmittals First
+                            </div>
+                            <p><strong>{{ $folder->tracking_number }}</strong> must be received through the checklist on the <strong>Transmittals</strong> page before the attachment checklist and PR numbering are unlocked.</p>
+                            <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                               wire:navigate
+                               class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-xs">
+                                <span class="material-symbols-outlined text-[16px]">move_to_inbox</span>
+                                <span>Open Transmittals</span>
+                            </a>
+                        </div>
+                    @else
+                    {{-- Step 1: Manual Attachment Verification Checklist --}}
                     <div class="space-y-3">
-                        <div class="p-3 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 text-xs leading-relaxed">
-                            <span class="font-bold flex items-center gap-1 mb-1">
-                                <span class="material-symbols-outlined text-[16px]">verified</span>
-                                Physical & Digital Verification
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-[#001e40] flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-[18px]">checklist</span>
+                                Attachment Checklist
+                            </h4>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full {{ $this->allChecklistChecked ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
+                                {{ count($checkedItems) }} / {{ count($checklist) }} Checked
                             </span>
-                            I hereby certify that I have received, reviewed, and verified the physical hard copy of this Purchase Request, and confirmed that all attached physical and digital documents are correct and complete.
                         </div>
 
+                        <div class="space-y-2">
+                            @foreach($checklist as $item)
+                                @php $isChecked = in_array($item['key'], $checkedItems, true); @endphp
+                                <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all {{ $isChecked ? 'bg-emerald-50/60 border-emerald-300' : 'bg-[#f9f9fe] border-[#c3c6d1] hover:border-[#001e40]' }}">
+                                    <input type="checkbox"
+                                           wire:model.live="checkedItems"
+                                           value="{{ $item['key'] }}"
+                                           class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-xs font-bold {{ $isChecked ? 'text-emerald-900' : 'text-[#001e40]' }}">{{ $item['label'] }}</p>
+                                        <p class="text-[11px] text-[#43474f] mt-0.5 leading-snug">{{ $item['sublabel'] }}</p>
+                                    </div>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('checkedItems')
+                            <p class="text-[11px] font-bold text-[#ba1a1a]">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    {{-- Step 2: Assign Official PR Number (Unlocked only when ALL checklist items are checked) --}}
+                    <div class="border-t border-[#eeedf2] pt-5 space-y-3">
                         <div class="space-y-1.5">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f]">
                                 Assign Official PR Number <span class="text-[#ba1a1a]">*</span>
                             </label>
                             <input type="text" wire:model="prNumber"
-                                   placeholder="PR-YYYY-XXXXX"
-                                   class="w-full px-4 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all font-mono font-bold text-[#001e40]"/>
+                                   @disabled(!$this->allChecklistChecked)
+                                   placeholder="YYMMPR-XXX"
+                                   class="w-full px-4 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all font-mono font-bold text-[#001e40] disabled:opacity-50 disabled:cursor-not-allowed"/>
+                            @if(!$this->allChecklistChecked)
+                                <p class="text-[10px] text-amber-800 font-semibold">Check all {{ count($checklist) }} checklist items above to unlock official PR numbering.</p>
+                            @endif
                             @error('prNumber') <p class="text-[10px] font-bold text-[#ba1a1a] mt-0.5">{{ $message }}</p> @enderror
                         </div>
 
                         <button wire:click="acceptAndRoute"
                                 wire:loading.attr="disabled"
-                                class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-60">
+                                @disabled(!$this->allChecklistChecked)
+                                class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-40 disabled:cursor-not-allowed">
                             <span class="material-symbols-outlined" wire:loading.remove wire:target="acceptAndRoute">done_all</span>
                             <span class="material-symbols-outlined animate-spin" wire:loading wire:target="acceptAndRoute" style="display:none">progress_activity</span>
-                            Accept & Route to Signatories
+                            Assign PR Number & Ready for Transmittal
                         </button>
                     </div>
 
@@ -319,6 +417,7 @@ new #[Layout('layouts.app')] class extends Component
                             Return to Requesting Office
                         </button>
                     </div>
+                    @endif
 
                 </div>
             </div>

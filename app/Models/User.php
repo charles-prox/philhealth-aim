@@ -25,12 +25,16 @@ class User extends Authenticatable
         'username',
         'email',
         'password',
+        'must_change_password',
+        'password_changed_at',
         'employee_id',
         'two_factor_enabled',
         'two_factor_secret',
         'two_factor_code',
         'two_factor_expires_at',
         'office_id',
+        'is_active',
+        'deactivated_at',
     ];
 
     /**
@@ -90,6 +94,10 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
+            'password_changed_at' => 'datetime',
+            'is_active' => 'boolean',
+            'deactivated_at' => 'datetime',
         ];
     }
 }

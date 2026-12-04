@@ -1,5 +1,5 @@
 {{-- Beautiful Header Summary Card --}}
-<div class="mb-5 bg-white border border-[#c3c6d1] rounded-2xl p-5 shadow-sm flex items-center justify-between">
+<div class="bg-white border border-[#c3c6d1] rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
     <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-xl bg-[#d5e3ff] text-[#001b3c] flex items-center justify-center">
             <span class="material-symbols-outlined text-[28px] text-[#001b3c]">account_balance</span>

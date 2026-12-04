@@ -9,13 +9,13 @@
                 </div>
                 <div class="flex-1">
                     <p class="font-bold text-[#1a1c1f]">
-                        {{ str_replace('_', ' ', $log->action) }} 
+                        {{ $log->action_label }}
                         <span class="font-medium text-[#43474f]">by {{ $log->actor?->fullname ?? 'System' }}</span>
                     </p>
                     @if($log->remarks)
                         <p class="text-[#43474f] italic mt-0.5">"{{ $log->remarks }}"</p>
                     @endif
-                    <span class="text-[9px] text-[#43474f]/60">{{ $log->created_at->format('M d, Y h:i A') }}</span>
+                    <span class="text-[9px] text-[#43474f]/60">{{ $log->created_at?->format('M d, Y h:i A') }}</span>
                 </div>
             </div>
         @empty

@@ -97,3 +97,30 @@ test('admin can bulk import employees from pasted text', function () {
     $empB = Employee::where('id_number', 'BULK002')->first();
     $this->assertEquals('CASUAL', $empB->employment_status);
 });
+
+test('employee management paginates cleanly and resets page when searching', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('Admin');
+
+    foreach (range(1, 20) as $i) {
+        Employee::create([
+            'id_number' => sprintf('EMP%05d', $i),
+            'fullname' => sprintf('EMPLOYEE %02d', $i),
+            'designation' => 'Staff',
+            'salary_grade' => 10,
+            'office_division' => 'GSU',
+            'employment_status' => 'PERMANENT',
+        ]);
+    }
+
+    $this->actingAs($admin);
+
+    Volt::test('admin.employee-management')
+        ->assertSee('Pagination Navigation')
+        ->assertSee('EMPLOYEE 01')
+        ->assertDontSee('EMPLOYEE 20')
+        ->call('gotoPage', 2)
+        ->assertSee('EMPLOYEE 20')
+        ->set('search', 'EMPLOYEE 01')
+        ->assertSee('EMPLOYEE 01');
+});

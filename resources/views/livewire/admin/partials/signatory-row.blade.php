@@ -107,11 +107,12 @@
 
     {{-- Configure Action --}}
     <td class="p-table-cell-padding text-right">
-        <button wire:click="openEdit({{ $row->id }})"
-                title="Configure this signatory slot"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f4f3f8] text-[#43474f] hover:text-[#001e40] text-[11px] font-bold rounded-lg transition-all shadow-sm active:scale-95">
-            <span class="material-symbols-outlined text-[15px]">edit_note</span>
-            Configure
-        </button>
+        <div class="flex items-center justify-end">
+            <x-icon-button wire:click="openEdit({{ $row->id }})"
+                           icon="edit_note"
+                           variant="secondary"
+                           size="sm"
+                           tooltip="Configure Signatory Slot" />
+        </div>
     </td>
 </tr>

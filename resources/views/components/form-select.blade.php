@@ -6,7 +6,7 @@
      x-data="{ 
         open: false, 
         multiple: {{ $multiple ? 'true' : 'false' }},
-        selected: @if($attributes->wire('model')) @entangle($attributes->wire('model')) @else null @endif,
+        selected: @if($attributes->wire('model')->value() && isset($__livewire)) @entangle($attributes->wire('model')) @else null @endif,
         searchTerm: '',
         options: {{ json_encode($options) }},
         

@@ -32,6 +32,9 @@ Route::middleware('auth')->group(function () {
 
     Volt::route('verify-2fa', 'pages.auth.verify-2fa')
         ->name('verify-2fa');
+
+    Volt::route('password/force-change', 'pages.auth.force-change-password')
+        ->name('password.force-change');
 });
 
 Route::match(['get', 'post'], 'logout', function (Logout $logout) {

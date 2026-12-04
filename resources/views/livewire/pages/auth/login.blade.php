@@ -38,6 +38,11 @@ new #[Layout('layouts.guest')] class extends Component
             return;
         }
 
+        if ($user->must_change_password) {
+            $this->redirect(route('password.force-change', absolute: false), navigate: true);
+            return;
+        }
+
         $this->redirectIntended(default: route('dashboard', absolute: false), navigate: true);
     }
 }; ?>
@@ -85,6 +90,10 @@ new #[Layout('layouts.guest')] class extends Component
 
         <x-auth-session-status class="mb-4" :status="session('status')" />
 
+        @if (session('error'))
+            <x-alert type="error" class="mb-4 text-xs">{{ session('error') }}</x-alert>
+        @endif
+
         <form wire:submit="login" class="flex flex-col gap-6">
             <!-- HRIS ID Input -->
             <x-form-input wire:model="form.username" label="HRIS ID (8-Digit)" icon="badge" placeholder="e.g. 12345678" required autofocus autocomplete="username" inputmode="numeric" maxlength="8" :error="$errors->first('form.username')" />
@@ -118,8 +127,6 @@ new #[Layout('layouts.guest')] class extends Component
                     <span wire:loading.remove wire:target="login" class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
                 </button>
             </div>
-        </form>
-
         </form>
     </div>
 </div>

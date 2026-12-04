@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ProcurementFolder;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class EventCalendarService
+{
+    public const STATUS_META = [
+        'pending' => [
+            'label' => 'Pending',
+            'dot' => 'bg-amber-500',
+            'pill' => 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100',
+            'badge' => 'bg-amber-50 text-amber-800 border border-amber-200',
+            'card_bg' => 'bg-amber-50',
+            'card_icon' => 'text-amber-700',
+            'icon' => 'schedule',
+        ],
+        'processing' => [
+            'label' => 'Processing',
+            'dot' => 'bg-blue-600',
+            'pill' => 'bg-blue-50 border-blue-300 text-blue-900 hover:bg-blue-100',
+            'badge' => 'bg-blue-50 text-blue-800 border border-blue-200',
+            'card_bg' => 'bg-blue-50',
+            'card_icon' => 'text-blue-700',
+            'icon' => 'sync',
+        ],
+        'approved' => [
+            'label' => 'Approved',
+            'dot' => 'bg-emerald-600',
+            'pill' => 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100',
+            'badge' => 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+            'card_bg' => 'bg-emerald-50',
+            'card_icon' => 'text-emerald-700',
+            'icon' => 'check_circle',
+        ],
+        'cancelled' => [
+            'label' => 'Cancelled',
+            'dot' => 'bg-[#ba1a1a]',
+            'pill' => 'bg-red-50 border-red-300 text-[#93000a] hover:bg-red-100 line-through decoration-[#ba1a1a]/60',
+            'badge' => 'bg-red-50 text-[#ba1a1a] border border-red-200',
+            'card_bg' => 'bg-[#ffdad6]/70',
+            'card_icon' => 'text-[#ba1a1a]',
+            'icon' => 'cancel',
+        ],
+    ];
+
+    /**
+     * Map any raw ProcurementFolder workflow status into one of the 4 calendar status buckets.
+     */
+    public static function resolveStatusGroup(?string $status): string
+    {
+        return match (strtoupper((string) $status)) {
+            'APPROVED', 'AWARDED', 'PO_RELEASED' => 'approved',
+            'ROUTING', 'PR_PRINTED', 'RFQ_SENT', 'RECOMMENDED_SIGNED', 'READY_FOR_TRANSMITTAL', 'FOR_CU_RECEIVING', 'CU_PROCESSING', 'CU_STAMPED', 'BUDGET_SIGNED' => 'processing',
+            'CANCELLED', 'CANCELLED_BY_USER', 'REJECTED' => 'cancelled',
+            default => 'pending', // DRAFT, SUBMITTED_TO_GSU, RETURNED_FOR_EDIT, RETURNED_FOR_COMPLIANCE
+        };
+    }
+
+    /**
+     * Fetch all event-linked PR folders overlapping the given month grid window.
+     */
+    public function getMonthEvents(User $user, int $year, int $month, string $statusFilter = 'all', string $search = ''): Collection
+    {
+        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
+        $gridStart = $monthStart->copy()->startOfWeek(Carbon::SUNDAY);
+        $gridEnd = $monthEnd->copy()->endOfWeek(Carbon::SATURDAY);
+
+        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems'])
+            ->whereNotNull('event_start_date')
+            ->where(function ($q) use ($gridStart, $gridEnd) {
+                $q->whereDate('event_start_date', '<=', $gridEnd->toDateString())
+                    ->where(function ($sub) use ($gridStart) {
+                        $sub->whereDate('event_end_date', '>=', $gridStart->toDateString())
+                            ->orWhere(function ($single) use ($gridStart) {
+                                $single->whereNull('event_end_date')
+                                    ->whereDate('event_start_date', '>=', $gridStart->toDateString());
+                            });
+                    });
+            });
+
+        $this->applyUserScope($query, $user);
+
+        if ($search !== '') {
+            $needle = strtolower(trim($search));
+            $query->where(function ($q) use ($needle) {
+                $q->where(DB::raw('LOWER(tracking_number)'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(requesting_unit, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(procurement_category, \'\'))'), 'like', "%{$needle}%");
+            });
+        }
+
+        $folders = $query->orderBy('event_start_date')->orderBy('created_at')->get();
+
+        if ($statusFilter !== 'all') {
+            $folders = $folders->filter(fn (ProcurementFolder $f) => self::resolveStatusGroup($f->status) === $statusFilter)->values();
+        }
+
+        return $folders->map(fn (ProcurementFolder $folder) => $this->formatEvent($folder));
+    }
+
+    /**
+     * Build the 6-week (or 5-week) calendar grid matrix with plotted events per day.
+     */
+    public function buildCalendarGrid(int $year, int $month, Collection $events): array
+    {
+        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
+        $cursor = $monthStart->copy()->startOfWeek(Carbon::SUNDAY);
+        $gridEnd = $monthEnd->copy()->endOfWeek(Carbon::SATURDAY);
+        $todayStr = now()->toDateString();
+
+        $days = [];
+        while ($cursor->lte($gridEnd)) {
+            $dateStr = $cursor->toDateString();
+            $dayEvents = $events->filter(function (array $event) use ($dateStr) {
+                return $dateStr >= $event['start_date'] && $dateStr <= $event['end_date'];
+            })->values()->all();
+
+            $days[] = [
+                'date' => $dateStr,
+                'day' => $cursor->day,
+                'in_month' => $cursor->month === $month,
+                'is_today' => $dateStr === $todayStr,
+                'events' => $dayEvents,
+            ];
+
+            $cursor->addDay();
+        }
+
+        return $days;
+    }
+
+    /**
+     * Count event-linked PRs by status bucket for the active month.
+     */
+    public function getMonthStatusCounts(User $user, int $year, int $month): array
+    {
+        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
+
+        $query = ProcurementFolder::query()
+            ->whereNotNull('event_start_date')
+            ->whereDate('event_start_date', '<=', $monthEnd->toDateString())
+            ->where(function ($sub) use ($monthStart) {
+                $sub->whereDate('event_end_date', '>=', $monthStart->toDateString())
+                    ->orWhere(function ($single) use ($monthStart) {
+                        $single->whereNull('event_end_date')
+                            ->whereDate('event_start_date', '>=', $monthStart->toDateString());
+                    });
+            });
+
+        $this->applyUserScope($query, $user);
+
+        $counts = [
+            'all' => 0,
+            'pending' => 0,
+            'processing' => 0,
+            'approved' => 0,
+            'cancelled' => 0,
+        ];
+
+        foreach ($query->pluck('status') as $status) {
+            $group = self::resolveStatusGroup($status);
+            $counts[$group]++;
+            $counts['all']++;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Load a single PR event detail payload (scoped to user access).
+     */
+    public function getEventDetail(User $user, string $folderId): ?array
+    {
+        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems.appLineItem'])
+            ->where('id', $folderId);
+
+        $this->applyUserScope($query, $user);
+
+        $folder = $query->first();
+
+        return $folder ? $this->formatEvent($folder, includeItems: true) : null;
+    }
+
+    private function applyUserScope($query, User $user): void
+    {
+        if ($user->hasAnyRole(['Admin', 'Procurement Officer'])) {
+            return;
+        }
+
+        $employeeId = $user->employee_id;
+        $officeId = $user->office_id;
+
+        $query->where(function ($q) use ($user, $employeeId, $officeId) {
+            $q->where('created_by_id', $user->id);
+            if ($employeeId) {
+                $q->orWhere('requested_by_id', $employeeId)
+                    ->orWhere('current_signatory_id', $employeeId);
+            }
+            if ($officeId) {
+                $q->orWhere('office_id', $officeId);
+            }
+        });
+    }
+
+    private function formatEvent(ProcurementFolder $folder, bool $includeItems = false): array
+    {
+        $start = $folder->event_start_date?->toDateString();
+        $end = ($folder->event_end_date ?? $folder->event_start_date)?->toDateString();
+        $group = self::resolveStatusGroup($folder->status);
+        $meta = self::STATUS_META[$group];
+
+        $creatorName = $folder->creator?->employee?->fullname
+            ?? $folder->requestedBy?->fullname
+            ?? $folder->creator?->name
+            ?? '—';
+
+        $data = [
+            'id' => $folder->id,
+            'reference' => $folder->pr_number ?: $folder->tracking_number,
+            'tracking_number' => $folder->tracking_number,
+            'pr_number' => $folder->pr_number,
+            'status' => $folder->status,
+            'status_label' => $folder->status_label,
+            'status_group' => $group,
+            'status_group_label' => $meta['label'],
+            'pill_class' => $meta['pill'],
+            'badge_class' => $meta['badge'],
+            'dot_class' => $meta['dot'],
+            'start_date' => $start,
+            'end_date' => $end,
+            'is_multi_day' => $start && $end && $start !== $end,
+            'date_range_label' => $this->formatDateRange($folder->event_start_date, $folder->event_end_date),
+            'purpose' => trim((string) ($folder->overall_purpose ?: $folder->project_title ?: 'Event Procurement Request')),
+            'category' => $folder->procurement_category ?: 'Uncategorized',
+            'office' => $folder->office?->acronym ?? $folder->requesting_unit ?? '—',
+            'office_full' => $folder->office?->name ?? $folder->requesting_unit ?? '—',
+            'creator' => $creatorName,
+            'total_cost' => (float) $folder->prItems->sum('estimated_total_cost'),
+            'item_count' => $folder->prItems->count(),
+            'can_sign_draft' => in_array($folder->status, ['DRAFT', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'], true),
+        ];
+
+        if ($includeItems) {
+            $data['items'] = $folder->prItems->map(fn ($item) => [
+                'description' => $item->item_description ?? $item->appLineItem?->project_title ?? 'Line Item',
+                'qty' => $item->total_qty,
+                'unit' => $item->unit ?? 'unit',
+                'total_cost' => (float) $item->estimated_total_cost,
+            ])->values()->all();
+        }
+
+        return $data;
+    }
+
+    private function formatDateRange(?Carbon $start, ?Carbon $end): string
+    {
+        if (!$start) {
+            return '—';
+        }
+        if (!$end || $start->isSameDay($end)) {
+            return $start->format('M d, Y');
+        }
+        if ($start->year === $end->year && $start->month === $end->month) {
+            return $start->format('M d') . '–' . $end->format('d, Y');
+        }
+
+        return $start->format('M d, Y') . ' – ' . $end->format('M d, Y');
+    }
+}

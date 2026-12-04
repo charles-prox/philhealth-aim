@@ -8,6 +8,13 @@ class ProcurementLog extends Model
 {
     public $timestamps = false; // only use created_at
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $log) {
+            $log->created_at ??= now();
+        });
+    }
+
     protected $fillable = [
         'procurement_folder_id',
         'action',
@@ -28,5 +35,30 @@ class ProcurementLog extends Model
     public function actor()
     {
         return $this->belongsTo(Employee::class, 'actor_id');
+    }
+
+    public function getActionLabelAttribute(): string
+    {
+        return match ($this->action) {
+            'CREATED', 'DRAFT_CREATED', 'COMPILED' => 'PR Created',
+            'SIGNED_BY_CREATOR' => 'Signed by Creator',
+            'RECOMMENDED' => 'Signed by Recommending Officer',
+            'BUDGET_VERIFIED' => 'Signed by Budget Officer',
+            'APPROVED' => 'Approved & Signed',
+            'GSU_VERIFIED' => 'Checklist Verified & Numbered (GSU)',
+            'CU_STAMPED' => 'Checked & Stamped (CU Processor)',
+            'DOCUMENT_RECEIVED' => 'Document Received',
+            'GSU_RECEIVED' => 'Received by GSU',
+            'CU_RECEIVED' => 'Received by CU Processor',
+            'FORWARDED_TO_RECOMMENDING' => 'Forwarded to Recommending Officer',
+            'FORWARDED_TO_GSU' => 'Forwarded to GSU',
+            'TRANSMITTED_TO_CU' => 'Forwarded to CU Processor',
+            'TRANSMITTED_TO_BUDGET' => 'Forwarded to Budget Officer',
+            'FORWARDED_TO_APPROVING' => 'Forwarded to Approving Officer',
+            'TRANSMITTED' => 'Forwarded via Transmittal',
+            'REJECTED' => 'Returned / Rejected',
+            'RESUBMITTED' => 'Resubmitted',
+            default => ucwords(strtolower(str_replace('_', ' ', (string) $this->action))),
+        };
     }
 }

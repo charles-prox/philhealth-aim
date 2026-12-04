@@ -188,11 +188,18 @@
                         <p class="text-[9px] text-[#43474f] font-bold uppercase tracking-wider">{{ $selectedCobItem->unit }}</p>
                     </div>
                     @if(!$dist->is_locked)
-                        <button wire:click="removeAllocation('{{ $dist->id }}')"
-                                wire:confirm="Remove this allocation?"
-                                class="p-1.5 hover:bg-[#ffdad6] rounded-lg text-[#43474f] hover:text-[#ba1a1a] transition-all flex-shrink-0">
-                            <span class="material-symbols-outlined text-[18px]">delete</span>
-                        </button>
+                        <x-icon-button icon="delete"
+                                       variant="danger-ghost"
+                                       size="sm"
+                                       tooltip="Remove Allocation"
+                                       @click="$dispatch('confirm', {
+                                           title: 'Remove Allocation?',
+                                           message: 'Remove this allocation from the distribution ledger?',
+                                           type: 'danger',
+                                           icon: 'delete',
+                                           confirmLabel: 'Remove',
+                                           onConfirm: () => $wire.removeAllocation('{{ $dist->id }}')
+                                       })" />
                     @else
                         <div class="w-8 flex-shrink-0"></div>
                     @endif

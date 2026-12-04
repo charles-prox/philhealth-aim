@@ -40,15 +40,18 @@ new #[Layout('layouts.app')] class extends Component
     // Approver/Recommender: which drawer row is expanded
     public ?string $expandedDrawerId = null;
 
-    // GSU Inbox State
+    // GSU Inbox & Bulk Transmittal State
+    #[Url(as: 'tab')]
     public string $activeTab = 'registry';
+    public array $selectedForTransmittal = [];
+    public string $transmittalRemarks = '';
 
     #[On('pr-created')]
     public function onPrCreated()
     {
         $this->isCreatingPr = false;
         $this->editingFolderId = null;
-        $this->successMessage = "PR compiled successfully! Folder has been created/updated in the Procurement Tracker.";
+        $this->successMessage = "Purchase Request saved successfully.";
         $this->errorMessage = null;
         $this->resetPage();
     }
@@ -150,12 +153,18 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
+        if (!$folder->recommended_by_id) {
+            $this->errorMessage = 'Cannot submit: No Recommending Officer is assigned to this Purchase Request.';
+            return;
+        }
+
         DB::transaction(function () use ($folder, $actor) {
             $hasRejection = $folder->logs()->where('action', 'REJECTED')->exists();
 
             $folder->update([
-                'status' => 'ROUTING',
+                'status' => 'CREATOR_SIGNED',
                 'requested_signed_at' => now(),
+                'recommended_signed_at' => null,
             ]);
 
             if ($folder->pr_number) {
@@ -164,15 +173,13 @@ new #[Layout('layouts.app')] class extends Component
 
             \App\Models\ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
-                'action' => $hasRejection ? 'RESUBMITTED' : 'SUBMITTED',
+                'action' => $hasRejection ? 'RESUBMITTED' : 'SIGNED_BY_CREATOR',
                 'actor_id' => $actor->id,
-                'remarks' => $hasRejection 
-                    ? 'Purchase Request resubmitted and routed for signatures. The physical document package is enroute to the division Recommending Officer.' 
-                    : 'Purchase Request submitted and routed for signatures. The physical document package is enroute to the division Recommending Officer.',
+                'remarks' => 'Purchase Request signed by PR Creator. Ready to forward to Recommending Officer via Transmittal.',
             ]);
         });
 
-        $this->successMessage = "PR submitted & routed for signature successfully!";
+        $this->successMessage = 'Purchase Request signed! Go to Transmittals → Forward Documents to create a Transmittal Slip (print 2 copies) and forward it.';
     }
 
 
@@ -181,13 +188,18 @@ new #[Layout('layouts.app')] class extends Component
         $this->confirmingDeleteId = $id;
     }
 
-    public function deletePr()
+    public function deletePr(?string $id = null)
     {
-        $folder = ProcurementFolder::findOrFail($this->confirmingDeleteId);
+        $targetId = $id ?? $this->confirmingDeleteId;
+        if (!$targetId) {
+            return;
+        }
 
-        DB::transaction(function () use ($folder) {
-            \App\Models\CobItemDistribution::whereHas('prItem', function($q) {
-                $q->where('pr_items.folder_id', $this->confirmingDeleteId);
+        $folder = ProcurementFolder::findOrFail($targetId);
+
+        DB::transaction(function () use ($folder, $targetId) {
+            \App\Models\CobItemDistribution::whereHas('prItem', function($q) use ($targetId) {
+                $q->where('pr_items.folder_id', $targetId);
             })->update([
                 'pr_item_id' => null,
                 'procured_quantity' => 0,
@@ -310,6 +322,62 @@ new #[Layout('layouts.app')] class extends Component
 
 
 
+    public function receiveInGsu(string $folderId, \App\Services\TransmittalService $transmittalService): void
+    {
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->errorMessage = 'System error: Your account is not linked to an Employee record.';
+            return;
+        }
+
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $transmittalService->receiveFolderInGsu($folder, $actor->id, auth()->id());
+
+        $this->errorMessage = null;
+        $this->successMessage = "PR {$folder->tracking_number} received in GSU and logged. You may now open and verify its attachments.";
+    }
+
+    public function toggleSelectAllTransmittal(): void
+    {
+        $eligibleIds = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
+            ->whereNotNull('pr_number')
+            ->pluck('id')
+            ->all();
+
+        if (count($this->selectedForTransmittal) === count($eligibleIds) && !empty($eligibleIds)) {
+            $this->selectedForTransmittal = [];
+        } else {
+            $this->selectedForTransmittal = $eligibleIds;
+        }
+    }
+
+    public function forwardBulkToCu(\App\Services\TransmittalService $transmittalService): void
+    {
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->errorMessage = 'System error: Your account is not linked to an Employee record.';
+            return;
+        }
+
+        try {
+            $transmittal = $transmittalService->createBulkTransmittal(
+                $this->selectedForTransmittal,
+                'GSU_TO_CU',
+                $actor->id,
+                $this->transmittalRemarks
+            );
+
+            $count = $transmittal->folders->count();
+            $this->selectedForTransmittal = [];
+            $this->transmittalRemarks = '';
+            $this->errorMessage = null;
+            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created and {$count} PR(s) forwarded to Comptrollership Unit (CU Processor). Please print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).";
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Exception $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
     public function with(): array
     {
         $user = auth()->user();
@@ -320,8 +388,12 @@ new #[Layout('layouts.app')] class extends Component
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
 
         $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory'])
-            ->whereNotNull('pr_number')
-            ->where('pr_number', '<>', '');
+            ->where(function ($q) {
+                $q->where(function ($numbered) {
+                    $numbered->whereNotNull('pr_number')
+                        ->where('pr_number', '<>', '');
+                })->orWhereIn('status', ['DRAFT', 'CREATOR_SIGNED', 'RECOMMENDED_SIGNED', 'BUDGET_SIGNED', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE']);
+            });
 
         // Scoping for Procurement Officers (who are not Admins)
         if (!$isAdmin && $isProcurementOfficer) {
@@ -350,6 +422,7 @@ new #[Layout('layouts.app')] class extends Component
         if ($this->search) {
             $query->where(function($q) {
                 $q->where(DB::raw('LOWER(pr_number)'), 'like', '%' . strtolower($this->search) . '%')
+                  ->orWhere(DB::raw('LOWER(tracking_number)'), 'like', '%' . strtolower($this->search) . '%')
                   ->orWhere(DB::raw('LOWER(overall_purpose)'), 'like', '%' . strtolower($this->search) . '%')
                   ->orWhere(DB::raw('LOWER(requesting_unit)'), 'like', '%' . strtolower($this->search) . '%')
                   ->orWhereHas('purchaseOrder', function($sq) {
@@ -379,9 +452,22 @@ new #[Layout('layouts.app')] class extends Component
         $totalPending = ProcurementFolder::where('status', 'DRAFT')->count();
 
         // GSU Inbox data
-        $triageQuery = ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->with(['prItems.appLineItem']);
+        $triageQuery = ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->with(['prItems.appLineItem', 'recommendedBy', 'requestedBy', 'office', 'transmittals', 'gsuReceivedBy']);
         $triageCount = $triageQuery->count();
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
+
+        // Ready for Bulk Transmittal to CU Processor
+        $readyForTransmittal = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
+            ->whereNotNull('pr_number')
+            ->with(['prItems', 'office', 'requestedBy', 'attachments'])
+            ->orderByDesc('gsu_accepted_at')
+            ->get();
+
+        $gsuTransmittals = \App\Models\Transmittal::with(['forwardedBy', 'receivedBy', 'folders.prItems'])
+            ->where('stage', 'GSU_TO_CU')
+            ->orderByDesc('forwarded_at')
+            ->limit(25)
+            ->get();
 
         // Check if APP gate is cleared for the current year
         $currentYear = \App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
@@ -403,6 +489,9 @@ new #[Layout('layouts.app')] class extends Component
             'approverPendingValue' => 0,
             'triageFolders'        => $triageFolders,
             'triageCount'          => $triageCount,
+            'readyForTransmittal'  => $readyForTransmittal,
+            'readyTransmittalCount'=> $readyForTransmittal->count(),
+            'gsuTransmittals'      => $gsuTransmittals,
             'appGateCleared'       => $appGateCleared,
             'currentYear'          => $currentYear,
         ];
@@ -410,7 +499,7 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr') }">
-    @section('header_title', $isCreatingPr ? 'Compile Purchase Request' : 'Procurement')
+    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'GSU Procurement Desk')
 
     @push('header_actions')
         @if($isCreatingPr)
@@ -436,7 +525,7 @@ new #[Layout('layouts.app')] class extends Component
 
             {{-- APP Warning Banner --}}
             @if(!$appGateCleared)
-                <div class="flex items-start gap-4 bg-amber-50 border border-amber-200 text-amber-900 px-5 py-4 rounded-xl shadow-sm mb-4">
+                <div class="flex items-start gap-4 bg-amber-50 border border-amber-200 text-amber-900 px-6 py-4 rounded-xl shadow-sm">
                     <span class="material-symbols-outlined text-amber-600 text-[28px] mt-0.5" style="font-variation-settings: 'FILL' 1;">warning</span>
                     <div class="flex-1">
                         <h4 class="text-sm font-bold text-amber-950">Procurement Pipeline Suspended</h4>
@@ -461,7 +550,7 @@ new #[Layout('layouts.app')] class extends Component
 
             {{-- Error Banner --}}
             @if(session('error') || $errorMessage)
-                <div class="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 px-5 py-3 rounded-xl shadow-sm mb-4" x-data="{ show: true }" x-show="show">
+                <div class="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 px-6 py-4 rounded-xl shadow-sm" x-data="{ show: true }" x-show="show">
                     <span class="material-symbols-outlined text-red-600">error</span>
                     <p class="text-sm font-bold flex-1">{{ session('error') ?? $errorMessage }}</p>
                     <button @click="show = false" @if($errorMessage) wire:click="$set('errorMessage', null)" @endif class="p-1 hover:bg-red-100 rounded-lg">
@@ -478,7 +567,6 @@ new #[Layout('layouts.app')] class extends Component
     </div> {{-- Close p-container-padding --}}
 
         @include('livewire.procurement.partials.pr-compiler-modal')
-        @include('livewire.procurement.partials.delete-confirm-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.folder-details-modal')
 

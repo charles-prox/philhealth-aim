@@ -440,7 +440,16 @@ new class extends Component
                 @if($appHeader)
                     <div class="flex flex-col gap-2">
                         @if($appHeader->is_approved)
-                            <button wire:click="revokeApp" class="w-full border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 active:scale-95 transition-all flex items-center justify-center gap-1">
+                            <button type="button"
+                                    @click="$dispatch('confirm', {
+                                        title: 'Revoke APP Approval?',
+                                        message: 'Revoking approval will lock Purchase Request compilation until an APP is re-approved.',
+                                        type: 'warning',
+                                        icon: 'block',
+                                        confirmLabel: 'Revoke Approval',
+                                        onConfirm: () => $wire.revokeApp()
+                                    })"
+                                    class="w-full border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 active:scale-95 transition-all flex items-center justify-center gap-1">
                                 <span class="material-symbols-outlined text-[16px]">block</span>
                                 Revoke Approval
                             </button>
@@ -452,7 +461,16 @@ new class extends Component
                                     Download PDF
                                 </button>
                             @endif
-                            <button wire:click="deleteApp" wire:confirm="Are you sure you want to completely delete this APP layout and reset all configurations?" class="flex-1 border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 flex items-center justify-center gap-1.5" title="Delete APP">
+                            <button type="button"
+                                    @click="$dispatch('confirm', {
+                                        title: 'Delete APP Layout?',
+                                        message: 'Are you sure you want to completely delete this APP layout and reset all configurations? This cannot be undone.',
+                                        type: 'danger',
+                                        icon: 'delete',
+                                        confirmLabel: 'Delete Layout',
+                                        onConfirm: () => $wire.deleteApp()
+                                    })"
+                                    class="flex-1 border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 flex items-center justify-center gap-1.5" title="Delete APP">
                                 <span class="material-symbols-outlined text-[16px]">delete</span>
                                 Delete Layout
                             </button>

@@ -123,6 +123,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
-    'version' => env('APP_VERSION', trim(@shell_exec('git describe --tags --always 2>/dev/null') ?? '1.0.0-dev')),
+    'version' => env('APP_VERSION')
+        ?: (trim((string) @shell_exec('git -C ' . escapeshellarg(base_path()) . ' describe --tags --always 2>/dev/null')) ?: '1.0.0-dev'),
 
 ];

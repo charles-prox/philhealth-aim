@@ -165,12 +165,19 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
+        if (!$folder->recommended_by_id) {
+            $this->errorMessage = 'Cannot submit: No Recommending Officer is assigned to this Purchase Request.';
+            return;
+        }
+
         DB::transaction(function () use ($folder, $actor) {
             $hasRejection = $folder->logs()->where('action', 'REJECTED')->exists();
+            $recommenderName = $folder->recommendedBy?->fullname ?? 'Recommending Officer';
 
             $folder->update([
-                'status' => 'SUBMITTED_TO_GSU',
+                'status' => 'CREATOR_SIGNED',
                 'requested_signed_at' => now(),
+                'recommended_signed_at' => null,
             ]);
 
             if ($folder->pr_number) {
@@ -179,18 +186,17 @@ new #[Layout('layouts.app')] class extends Component
 
             \App\Models\ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
-                'action' => $hasRejection ? 'RESUBMITTED' : 'SUBMITTED',
+                'action' => $hasRejection ? 'RESUBMITTED' : 'SIGNED_BY_CREATOR',
                 'actor_id' => $actor->id,
-                'remarks' => $hasRejection 
-                    ? 'PR resubmitted to GSU Inbox. Digitally signed: Purchase Request (PR) and Cover Letter.' 
-                    : 'PR submitted to GSU Inbox. Digitally signed: Purchase Request (PR) and Cover Letter.',
+                'remarks' => ($hasRejection ? 'PR re-signed' : 'PR signed')
+                    . " by PR Creator. Ready to forward to Recommending Officer ({$recommenderName}) via Transmittal.",
             ]);
         });
 
         // Regenerate PDFs with end-user signature stamp
-        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($folder);
+        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($folder->fresh());
 
-        $this->successMessage = "PR submitted to GSU Inbox successfully!";
+        $this->successMessage = 'Purchase Request signed! Go to Transmittals → Forward Documents to create a Transmittal Slip (print 2 copies) and forward it.';
     }
 
     public function cancelSubmission($id)
@@ -205,8 +211,8 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, 'Unauthorized action.');
         }
 
-        if ($folder->status !== 'SUBMITTED_TO_GSU') {
-            $this->errorMessage = "Only submitted PRs that have not been accepted can be cancelled.";
+        if (!($folder->status === 'ROUTING' && is_null($folder->recommended_signed_at)) && $folder->status !== 'SUBMITTED_TO_GSU') {
+            $this->errorMessage = "Only submitted PRs that have not been signed or verified yet can be cancelled.";
             return;
         }
 
@@ -236,21 +242,26 @@ new #[Layout('layouts.app')] class extends Component
         $this->confirmingDeleteId = $id;
     }
 
-    public function deletePr()
+    public function deletePr(?string $id = null)
     {
         if ($this->isReadOnly()) {
             abort(403, 'Unauthorized action.');
         }
 
-        $folder = ProcurementFolder::findOrFail($this->confirmingDeleteId);
+        $targetId = $id ?? $this->confirmingDeleteId;
+        if (!$targetId) {
+            return;
+        }
+
+        $folder = ProcurementFolder::findOrFail($targetId);
         $user = auth()->user();
         if (!$user->hasRole('Admin') && $folder->requested_by_id !== $user->employee_id) {
             abort(403, 'Unauthorized action.');
         }
 
-        DB::transaction(function () use ($folder) {
-            \App\Models\CobItemDistribution::whereHas('prItem', function($q) {
-                $q->where('pr_items.folder_id', $this->confirmingDeleteId);
+        DB::transaction(function () use ($folder, $targetId) {
+            \App\Models\CobItemDistribution::whereHas('prItem', function($q) use ($targetId) {
+                $q->where('pr_items.folder_id', $targetId);
             })->update([
                 'pr_item_id' => null,
                 'procured_quantity' => 0,
@@ -387,7 +398,7 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr') }">
-    @section('header_title', $isCreatingPr ? 'Compile Purchase Request' : 'Procurement Portal')
+    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'Procurement Portal')
 
     @push('header_actions')
         @if($isCreatingPr)
@@ -417,8 +428,10 @@ new #[Layout('layouts.app')] class extends Component
 
             @include('livewire.procurement.partials.pr-registry-table')
 
+        </div> {{-- Close x-show="!isCreatingPr" --}}
+    </div> {{-- Close p-container-padding --}}
+
         @include('livewire.procurement.partials.pr-compiler-modal')
-        @include('livewire.procurement.partials.delete-confirm-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.folder-details-modal')
 

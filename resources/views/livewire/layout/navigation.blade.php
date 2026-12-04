@@ -41,10 +41,26 @@ new class extends Component
     </div>
 
     <!-- Navigation -->
-    <nav class="flex-1 space-y-1 overflow-y-auto custom-scrollbar">
+    <nav class="flex-1 space-y-1 overflow-y-auto custom-scrollbar pb-12">
         <x-sidebar-link :href="route('dashboard')" :active="request()->routeIs('dashboard')" icon="dashboard">
-            Command Center
+            Dashboard
         </x-sidebar-link>
+
+        @auth
+            @php
+                $pendingTransmittalCount = \App\Models\Transmittal::incomingForUser(auth()->user())
+                    ->whereNull('received_at')
+                    ->count();
+            @endphp
+            <x-sidebar-link :href="route('transmittals.index')" :active="request()->routeIs('transmittals.*')" icon="move_to_inbox">
+                <span class="flex items-center justify-between w-full">
+                    <span x-show="!sidebarCollapsed">Transmittals</span>
+                    @if($pendingTransmittalCount > 0)
+                        <span class="ml-auto bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingTransmittalCount }}</span>
+                    @endif
+                </span>
+            </x-sidebar-link>
+        @endauth
 
         @auth
             @if(auth()->user()->employee_id && \App\Models\SignatoryRegistry::isEmployeeSignatory(auth()->user()->employee_id))
@@ -65,11 +81,11 @@ new class extends Component
         @endauth
 
         @hasanyrole('Admin|Procurement Officer')
-            <div class="pt-2 pb-1 px-4" x-show="!sidebarCollapsed">
-                <p class="text-[9px] uppercase tracking-widest text-[#43474f] font-bold">Procurement Views</p>
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
+                <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Procurement</p>
             </div>
             <x-sidebar-link :href="route('procurement.admin')" :active="request()->routeIs('procurement.admin')" icon="admin_panel_settings">
-                GSU Master Desk
+                GSU Procurement Desk
             </x-sidebar-link>
             <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
                 Procurement Portal
@@ -82,6 +98,20 @@ new class extends Component
             @endhasanyrole
         @endhasanyrole
 
+        @hasanyrole('Admin|CU Processor')
+            @php
+                $cuPendingCount = \App\Models\Transmittal::where('stage', 'GSU_TO_CU')->whereNull('received_at')->count()
+                    + \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count();
+            @endphp
+            <x-sidebar-link :href="route('procurement.cu-desk')" :active="request()->routeIs('procurement.cu-desk')" icon="approval">
+                <span class="flex items-center justify-between w-full">
+                    <span x-show="!sidebarCollapsed">CU Processor Desk</span>
+                    @if($cuPendingCount > 0)
+                        <span class="ml-auto bg-teal-700 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $cuPendingCount }}</span>
+                    @endif
+                </span>
+            </x-sidebar-link>
+        @endhasanyrole
 
         @hasanyrole('Admin|Procurement Officer|Inventory Manager')
             <x-sidebar-link :href="route('inventory')" :active="request()->routeIs('inventory')" icon="inventory_2">
@@ -95,7 +125,11 @@ new class extends Component
             <x-sidebar-link :href="route('repairs')" :active="request()->routeIs('repairs')" icon="build">
                 Repairs
             </x-sidebar-link>
-        @endrole
+        @endhasanyrole
+
+        <x-sidebar-link :href="route('events')" :active="request()->routeIs('events')" icon="calendar_month">
+            Events
+        </x-sidebar-link>
 
         <x-sidebar-link :href="route('reports')" :active="request()->routeIs('reports')" icon="assessment">
             Reports
@@ -103,7 +137,7 @@ new class extends Component
 
         @role('Admin')
             {{-- Budget Management Section --}}
-            <div class="pt-4 pb-1 px-4" x-show="!sidebarCollapsed">
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
                 <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Budget Management</p>
             </div>
             <div class="pt-4 pb-1 flex justify-center" x-show="sidebarCollapsed">
@@ -118,7 +152,7 @@ new class extends Component
             <x-sidebar-link :href="route('cob.registry')"
                 :active="request()->routeIs('cob.registry') || (request()->routeIs('cob.items') && !$isViewingRealignment)"
                 icon="account_balance">
-                COB Registry
+                Budget Registry (COB)
             </x-sidebar-link>
 
             <x-sidebar-link :href="route('cob.distribution')"
@@ -134,7 +168,7 @@ new class extends Component
             </x-sidebar-link>
 
             {{-- Administration Section --}}
-            <div class="pt-4 pb-1 px-4" x-show="!sidebarCollapsed">
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
                 <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Administration</p>
             </div>
             <div class="pt-4 pb-1 flex justify-center" x-show="sidebarCollapsed">
@@ -146,7 +180,7 @@ new class extends Component
             </x-sidebar-link>
 
             <x-sidebar-link :href="route('admin.employees')" :active="request()->routeIs('admin.employees')" icon="badge">
-                Employee Registry
+                Employee Directory
             </x-sidebar-link>
 
             @php
@@ -154,9 +188,9 @@ new class extends Component
             @endphp
             <x-sidebar-link :href="route('admin.signatory')" :active="request()->routeIs('admin.signatory')" icon="stylus_note">
                 <span class="flex items-center justify-between w-full">
-                    <span x-show="!sidebarCollapsed">Signatory Matrix</span>
+                    <span x-show="!sidebarCollapsed">Authorized Signatories</span>
                     @if($activeOicCount > 0)
-                        <span class="ml-auto bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none" x-show="!sidebarCollapsed" title="{{ $activeOicCount }} active OIC override(s)">{{ $activeOicCount }} OIC</span>
+                        <span class="ml-auto bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none" x-show="!sidebarCollapsed" title="{{ $activeOicCount }} active OIC assignment(s)">{{ $activeOicCount }} OIC</span>
                     @endif
                 </span>
             </x-sidebar-link>
@@ -166,7 +200,7 @@ new class extends Component
             </x-sidebar-link>
 
             <x-sidebar-link :href="route('admin.categories')" :active="request()->routeIs('admin.categories')" icon="category">
-                Category Registry
+                Procurement Categories
             </x-sidebar-link>
         @endrole
     </nav>

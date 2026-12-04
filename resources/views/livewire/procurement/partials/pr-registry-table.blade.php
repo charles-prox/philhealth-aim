@@ -65,7 +65,14 @@
                                         @php
                                             $statusColors = [
                                                 'DRAFT' => 'bg-[#eeedf2] text-[#43474f]',
+                                                'CREATOR_SIGNED' => 'bg-blue-50 text-[#001e40] border border-blue-200',
+                                                'RECOMMENDED_SIGNED' => 'bg-sky-50 text-sky-800 border border-sky-200',
                                                 'SUBMITTED_TO_GSU' => 'bg-[#e0f7fa] text-[#006064] border border-[#00acc1]/20',
+                                                'READY_FOR_TRANSMITTAL' => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+                                                'FOR_CU_RECEIVING' => 'bg-cyan-50 text-cyan-800 border border-cyan-200',
+                                                'CU_PROCESSING' => 'bg-teal-50 text-teal-800 border border-teal-200',
+                                                'CU_STAMPED' => 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+                                                'BUDGET_SIGNED' => 'bg-violet-50 text-violet-800 border border-violet-200',
                                                 'ROUTING' => 'bg-[#fff9c4] text-[#f57f17] border border-[#fbc02d]/30',
                                                 'APPROVED' => 'bg-green-50 text-green-800 border border-green-200',
                                                 'PR_PRINTED' => 'bg-[#ffdbca] text-[#341100]',
@@ -123,7 +130,7 @@
                                                         </button>
 
                                                         @if(!$isReadOnly)
-                                                            @if($folder->status === 'SUBMITTED_TO_GSU')
+                                                            @if(($folder->status === 'ROUTING' && is_null($folder->recommended_signed_at)) || $folder->status === 'SUBMITTED_TO_GSU')
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>
                                                                 {{-- Cancel Submission --}}
                                                                 <button wire:click="cancelSubmission('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
@@ -132,12 +139,20 @@
                                                                 </button>
                                                             @endif
 
+                                                            @if($folder->status === 'CREATOR_SIGNED')
+                                                                <div class="h-px bg-[#eeedf2] my-1"></div>
+                                                                <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <span class="material-symbols-outlined text-[18px]">send</span>
+                                                                    <span>Forward via Transmittal</span>
+                                                                </a>
+                                                            @endif
+
                                                             @if($folder->status === 'DRAFT')
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>
                                                                 {{-- Route for Signature --}}
                                                                 <a href="{{ route('procurement.review', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#1f477b] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">rate_review</span>
-                                                                    <span>Sign & Submit to GSU</span>
+                                                                    <span class="material-symbols-outlined text-[18px]">draw</span>
+                                                                    <span>Review &amp; Sign</span>
                                                                 </a>
 
                                                                 {{-- Edit Draft --}}
@@ -147,7 +162,16 @@
                                                                 </button>
 
                                                                 {{-- Delete Draft --}}
-                                                                <button wire:click="confirmDelete('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <button type="button"
+                                                                        @click="window.aimConfirm({
+                                                                            title: 'Delete Purchase Request Draft?',
+                                                                            message: 'Are you sure you want to delete this Purchase Request draft? This action is irreversible, and all locked allocations will be released back to the COB Matrix.',
+                                                                            type: 'danger',
+                                                                            icon: 'delete',
+                                                                            confirmLabel: 'Delete & Release',
+                                                                            onConfirm: () => $wire.deletePr('{{ $folder->id }}')
+                                                                        })"
+                                                                        class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <span class="material-symbols-outlined text-[18px]">delete</span>
                                                                     <span>Delete Draft</span>
                                                                 </button>
@@ -182,15 +206,6 @@
                     </table>
                 </div>
 
-                {{-- Pagination / Table Footer --}}
-                @if($folders->hasPages())
-                    <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe]">
-                        {{ $folders->links() }}
-                    </div>
-                @elseif($folders->count() > 0)
-                    <div class="p-gutter border-t border-[#c3c6d1] flex items-center justify-between bg-[#f9f9fe]">
-                        <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Showing 1 to {{ $folders->count() }} of {{ $folders->total() }} PRs</p>
-                    </div>
-                @endif
+                {{-- Standard Reusable Pagination --}}
+                <x-pagination :paginator="$folders" label="PRs" />
             </div>
-        </div>

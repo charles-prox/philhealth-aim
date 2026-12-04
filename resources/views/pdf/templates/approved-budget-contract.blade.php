@@ -11,36 +11,12 @@
     $footerLogo = file_exists(public_path('images/footer-logo.png'))
         ? base64_encode(file_get_contents(public_path('images/footer-logo.png'))) : '';
 
-    // Prepared by signatory logic based on office location (LHIO vs non-LHIO)
-    $office = $folder->office;
-    $isLhio = false;
-    if ($office) {
-        $acronym = $office->acronym;
-        $section = $office->section;
-        $sectionAcronym = $section ? $section->acronym : '';
-        if (str_starts_with($acronym, 'LHIO-') || str_starts_with($sectionAcronym, 'LHIO-')) {
-            $isLhio = true;
-        }
-    }
-
-    if ($isLhio) {
-        $preparedByName = $folder->requestedBy->fullname ?? 'Custodian';
-        $preparedByDesig = $folder->requested_by_designation ?? 'Procurement Custodian';
-        $preparedBySignedAt = $folder->requested_signed_at;
-    } else {
-        $acceptor = $folder->gsu_accepted_by_id ? \App\Models\Employee::find($folder->gsu_accepted_by_id) : null;
-        if (!$acceptor) {
-            $acceptor = \App\Models\Employee::whereHas('user', function($q) {
-                $q->whereHas('roles', function($rq) {
-                    $rq->where('name', 'Procurement Officer');
-                });
-            })->first();
-        }
-        
-        $preparedByName = $acceptor ? $acceptor->fullname : 'Procurement Officer';
-        $preparedByDesig = $acceptor ? $acceptor->designation : 'Procurement Officer';
-        $preparedBySignedAt = $folder->gsu_accepted_at;
-    }
+    // Prepared by is always the PR Creator
+    $creatorUser = $folder->creator;
+    $creatorEmployee = $creatorUser?->employee ?? $folder->requestedBy;
+    $preparedByName = $creatorEmployee?->fullname ?? $creatorUser?->name ?? 'PR Creator';
+    $preparedByDesig = $creatorEmployee?->designation ?? $folder->requested_by_designation ?? 'Requesting Officer';
+    $preparedBySignedAt = $folder->requested_signed_at;
 
     // Dynamic signatories from Signatory Registry
     $budgetOfficerId = $folder->budget_signed_by_id ?: \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');

@@ -1,3 +1,4 @@
+        @if($activeTab === 'registry')
             {{-- PR Table --}}
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm relative">
                 <div wire:loading class="absolute inset-x-0 bottom-0 top-[45px] bg-white/60 backdrop-blur-[2px] z-50 flex items-center justify-center transition-all">
@@ -55,7 +56,14 @@
                                     @php
                                         $statusColors = [
                                             'DRAFT' => 'bg-[#eeedf2] text-[#43474f]',
+                                            'CREATOR_SIGNED' => 'bg-blue-50 text-[#001e40] border border-blue-200',
+                                            'RECOMMENDED_SIGNED' => 'bg-sky-50 text-sky-800 border border-sky-200',
                                             'SUBMITTED_TO_GSU' => 'bg-[#e0f7fa] text-[#006064] border border-[#00acc1]/20',
+                                            'READY_FOR_TRANSMITTAL' => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+                                            'FOR_CU_RECEIVING' => 'bg-sky-50 text-sky-800 border border-sky-200',
+                                            'CU_PROCESSING' => 'bg-blue-50 text-blue-800 border border-blue-200',
+                                            'CU_STAMPED' => 'bg-teal-50 text-teal-800 border border-teal-200',
+                                            'BUDGET_SIGNED' => 'bg-violet-50 text-violet-800 border border-violet-200',
                                             'ROUTING' => 'bg-[#fff9c4] text-[#f57f17] border border-[#fbc02d]/30',
                                             'APPROVED' => 'bg-green-50 text-green-800 border border-green-200',
                                             'PR_PRINTED' => 'bg-[#ffdbca] text-[#341100]',
@@ -111,12 +119,20 @@
                                                             <span>View Audit Trail</span>
                                                         </button>
 
+                                                        @if($folder->status === 'CREATOR_SIGNED')
+                                                            <div class="h-px bg-[#eeedf2] my-1"></div>
+                                                            <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                 <span class="material-symbols-outlined text-[18px]">send</span>
+                                                                 <span>Forward via Transmittal</span>
+                                                            </a>
+                                                        @endif
+
                                                         @if($folder->status === 'DRAFT')
                                                             <div class="h-px bg-[#eeedf2] my-1"></div>
                                                             {{-- Route for Signature --}}
                                                             <a href="{{ route('procurement.review', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#1f477b] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
-                                                                 <span class="material-symbols-outlined text-[18px]">rate_review</span>
-                                                                 <span>Sign & Submit to GSU</span>
+                                                                 <span class="material-symbols-outlined text-[18px]">draw</span>
+                                                                 <span>Review &amp; Sign</span>
                                                             </a>
 
                                                             {{-- Edit Draft --}}
@@ -126,7 +142,16 @@
                                                             </button>
 
                                                             {{-- Delete Draft --}}
-                                                            <button wire:click="confirmDelete('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Delete Purchase Request Draft?',
+                                                                        message: 'Are you sure you want to delete this Purchase Request draft? This action is irreversible, and all locked allocations will be released back to the COB Matrix.',
+                                                                        type: 'danger',
+                                                                        icon: 'delete',
+                                                                        confirmLabel: 'Delete & Release',
+                                                                        onConfirm: () => $wire.deletePr('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
                                                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                                                                 <span>Delete Draft</span>
                                                             </button>
@@ -141,7 +166,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="7" class="px-6 py-20 text-center">
+                                <td colspan="6" class="px-6 py-20 text-center">
                                     <div class="flex flex-col items-center gap-3 text-[#43474f]">
                                         <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">receipt_long</span>
                                         @if($search)
@@ -162,17 +187,9 @@
                     </table>
                 </div>
 
-                @if($folders->hasPages())
-                    <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe]">
-                        {{ $folders->links() }}
-                    </div>
-                @elseif($folders->count() > 0)
-                    <div class="p-gutter border-t border-[#c3c6d1] flex items-center justify-between bg-[#f9f9fe]">
-                        <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Showing 1 to {{ $folders->count() }} of {{ $folders->total() }} PRs</p>
-                    </div>
-                @endif
+                <x-pagination :paginator="$folders" label="PRs" />
             </div>
-        @else
+        @elseif($activeTab === 'triage')
             {{-- GSU Inbox Table --}}
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm relative">
                 <div wire:loading class="absolute inset-x-0 bottom-0 top-[45px] bg-white/60 backdrop-blur-[2px] z-50 flex items-center justify-center transition-all">
@@ -185,7 +202,7 @@
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h3 class="font-bold text-[#001e40] text-lg">GSU Inbox</h3>
-                        <p class="text-[11px] text-[#43474f] mt-0.5">Incoming Purchase Requests submitted by end-users. Review and assign official PR numbers before routing.</p>
+                        <p class="text-[11px] text-[#43474f] mt-0.5">Incoming Purchase Requests recommended for GSU review. Receive each document first, check all attachments, and assign an official PR number.</p>
                     </div>
                 </div>
 
@@ -194,25 +211,43 @@
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking Number</th>
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Submitted</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Receipt Status</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Requesting Unit</th>
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Compiler</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Requested By</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Total Cost</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                             @forelse($triageFolders as $folder)
+                            @php
+                                $incomingTrm = $folder->transmittals->firstWhere('stage', 'RECOMMENDING_TO_GSU');
+                            @endphp
                             <tr class="hover:bg-[#f4f3f8] transition-colors">
                                 <td class="p-table-cell-padding font-bold text-[#001e40]">
                                     <div>{{ $folder->tracking_number ?? '—' }}</div>
+                                    @if($incomingTrm)
+                                        <span class="font-mono text-[10px] text-[#43474f]">{{ $incomingTrm->transmittal_number }}</span>
+                                    @endif
                                     @if($this->checkIsPossibleDuplicate($folder))
                                         <span class="inline-flex items-center gap-1 bg-[#fff3cd] text-[#856404] border border-[#ffeeba] px-1.5 py-0.5 rounded text-[10px] font-bold mt-1">
                                             <span class="material-symbols-outlined text-[12px] font-bold">warning</span> Potential Duplicate
                                         </span>
                                     @endif
                                 </td>
-                                <td class="p-table-cell-padding text-[#1a1c1f]">{{ $folder->created_at->format('M d, Y') }}</td>
+                                <td class="p-table-cell-padding">
+                                    @if($folder->gsu_received_at)
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                            Received {{ $folder->gsu_received_at->format('M d') }}
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                            Pending Receipt
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="p-table-cell-padding text-[#1a1c1f]">
                                     {{ $folder->requesting_unit ?? $folder->overall_purpose ?? '—' }}
                                 </td>
@@ -223,19 +258,37 @@
                                     ₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}
                                 </td>
                                 <td class="p-table-cell-padding text-right">
-                                    <div class="flex justify-end items-center gap-2">
-                                        <a href="{{ route('procurement.gsu.review', $folder->id) }}"
-                                            class="px-3 py-1.5 bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] text-[11px] font-bold rounded-lg hover:bg-[#eeedf2] transition-all flex items-center gap-1.5"
-                                        >
-                                            <span class="material-symbols-outlined text-[14px]">rate_review</span>
-                                            Open & Review
-                                        </a>
+                                    <div class="flex justify-end items-center gap-1">
+                                        @if($incomingTrm)
+                                            <x-icon-button href="{{ route('procurement.transmittal.pdf', $incomingTrm->id) }}"
+                                                           target="_blank"
+                                                           icon="print"
+                                                           variant="tertiary"
+                                                           size="sm"
+                                                           tooltip="Print Transmittal Slip" />
+                                        @endif
 
-                                        <button
-                                            wire:click="viewHistory('{{ $folder->id }}')"
-                                            class="p-1.5 bg-[#f4f3f8] text-[#43474f] border border-[#c3c6d1] rounded-lg hover:bg-[#eeedf2] transition-all material-symbols-outlined text-[18px]"
-                                            title="Audit Trail"
-                                        >history</button>
+                                        @if(is_null($folder->gsu_received_at))
+                                            <x-icon-button href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                                                           wire:navigate
+                                                           icon="move_to_inbox"
+                                                           variant="secondary"
+                                                           size="sm"
+                                                           tooltip="Receive on Transmittals Page First" />
+                                        @else
+                                            <x-icon-button href="{{ route('procurement.gsu.review', $folder->id) }}"
+                                                           wire:navigate
+                                                           icon="rate_review"
+                                                           variant="secondary"
+                                                           size="sm"
+                                                           tooltip="Verify Checklist & Assign PR No." />
+                                        @endif
+
+                                        <x-icon-button wire:click="viewHistory('{{ $folder->id }}')"
+                                                       icon="history"
+                                                       variant="tertiary"
+                                                       size="sm"
+                                                       tooltip="Audit Trail" />
                                     </div>
                                 </td>
                             </tr>
@@ -254,35 +307,20 @@
                     </table>
                 </div>
             </div>
+        @else
+            @include('livewire.procurement.partials.gsu-transmittal-panel')
         @endif
 
-        {{-- Insight Cards (Hidden on Empty State) --}}
-        @if($totalActive > 0 || $totalPending > 0)
+        {{-- Operational Insights (Empty States until PO & Warehouse metrics are tracked) --}}
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter">
-            <div class="bg-[#d5e3ff]/30 p-8 border border-[#001e40]/10 rounded-2xl relative overflow-hidden group shadow-sm">
-                <div class="relative z-10">
-                    <h4 class="text-xl font-bold text-[#001e40] mb-2">Delivery Bottlenecks Detected</h4>
-                    <p class="text-sm text-[#43474f] max-w-md leading-relaxed">3 awarded purchase requests from "Global Tech Solutions Inc." are exceeding the expected delivery timeline. Consideration for alternative RFQs recommended.</p>
-                    <x-primary-button class="mt-5">Resolve Delays</x-primary-button>
-                </div>
-                <span class="material-symbols-outlined absolute -right-6 -bottom-6 text-[140px] text-[#001e40]/5 group-hover:scale-110 transition-transform duration-700" style="font-variation-settings: 'FILL' 1;">local_shipping</span>
+            <div class="bg-white p-6 border border-[#c3c6d1] rounded-xl shadow-sm flex flex-col items-center justify-center text-center py-10 gap-2">
+                <span class="material-symbols-outlined text-[40px] text-[#c3c6d1]">local_shipping</span>
+                <h4 class="text-sm font-bold text-[#001e40]">No Delivery Bottlenecks</h4>
+                <p class="text-xs text-[#43474f] max-w-sm">Supplier delivery delay alerts will appear here automatically once Purchase Orders with delivery timelines are tracked.</p>
             </div>
-            <div class="bg-white p-8 border border-[#c3c6d1] rounded-2xl shadow-sm flex gap-6 items-start">
-                <div class="w-24 h-24 rounded-2xl bg-[#eeedf2] flex items-center justify-center flex-shrink-0 shadow-inner">
-                    <span class="material-symbols-outlined text-[48px] text-[#43474f]">inventory</span>
-                </div>
-                <div class="flex-1">
-                    <div class="flex justify-between items-start mb-3">
-                        <h4 class="text-xl font-bold text-[#1a1c1f]">Regional Stock Utilization</h4>
-                        <span class="px-3 py-1 bg-[#ffdad6] text-[#93000a] text-[10px] font-bold rounded-full uppercase">LOW STOCK</span>
-                    </div>
-                    <p class="text-sm text-[#43474f] mb-5 leading-relaxed">Critical medical supplies in Warehouse Sector B are below the 15% threshold. Initiate procurement cycle for FY26 Q2.</p>
-                    <div class="w-full h-2 bg-[#eeedf2] rounded-full overflow-hidden">
-                        <div class="h-full bg-[#ba1a1a] rounded-full" style="width: 15%"></div>
-                    </div>
-                </div>
+            <div class="bg-white p-6 border border-[#c3c6d1] rounded-xl shadow-sm flex flex-col items-center justify-center text-center py-10 gap-2">
+                <span class="material-symbols-outlined text-[40px] text-[#c3c6d1]">inventory</span>
+                <h4 class="text-sm font-bold text-[#001e40]">No Low-Stock Alerts</h4>
+                <p class="text-xs text-[#43474f] max-w-sm">Regional warehouse stock utilization warnings will appear here once inventory stock thresholds are recorded.</p>
             </div>
         </div>
-        @endif
-
-        </div> {{-- Close x-show="!isCreatingPr" --}}

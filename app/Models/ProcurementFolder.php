@@ -87,7 +87,7 @@ class ProcurementFolder extends Model
                     }
                 }
             } else {
-                $taskStatus = $folder->status === 'APPROVED' ? 'SIGNED' : 'REJECTED';
+                $taskStatus = in_array($folder->status, ['APPROVED', 'SUBMITTED_TO_GSU', 'RECOMMENDED_SIGNED', 'BUDGET_SIGNED']) ? 'SIGNED' : 'REJECTED';
 
                 if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'])) {
                     $taskStatus = 'REJECTED';
@@ -144,6 +144,13 @@ class ProcurementFolder extends Model
         'current_signatory_id',
         'gsu_accepted_at',
         'gsu_accepted_by_id',
+        'gsu_checklist',
+        'gsu_received_at',
+        'gsu_received_by_id',
+        'cu_received_at',
+        'cu_received_by_id',
+        'cu_stamped_at',
+        'cu_stamped_by_id',
         'budget_signed_at',
         'budget_signed_by_id',
         'budget_ppa_code',
@@ -163,6 +170,10 @@ class ProcurementFolder extends Model
         'recommended_signed_at' => 'datetime',
         'approved_signed_at' => 'datetime',
         'gsu_accepted_at' => 'datetime',
+        'gsu_checklist' => 'array',
+        'gsu_received_at' => 'datetime',
+        'cu_received_at' => 'datetime',
+        'cu_stamped_at' => 'datetime',
         'budget_signed_at' => 'datetime',
         'event_start_date' => 'date',
         'event_end_date' => 'date',
@@ -213,6 +224,34 @@ class ProcurementFolder extends Model
         return $this->belongsTo(Employee::class, 'budget_signed_by_id');
     }
 
+    public function cuReceivedBy()
+    {
+        return $this->belongsTo(Employee::class, 'cu_received_by_id');
+    }
+
+    public function gsuReceivedBy()
+    {
+        return $this->belongsTo(Employee::class, 'gsu_received_by_id');
+    }
+
+    public function transmittalLogs()
+    {
+        return $this->hasMany(TransmittalLog::class, 'procurement_folder_id')->latest('logged_at');
+    }
+
+    public function cuStampedBy()
+    {
+        return $this->belongsTo(Employee::class, 'cu_stamped_by_id');
+    }
+
+    public function transmittals()
+    {
+        return $this->belongsToMany(Transmittal::class, 'transmittal_items', 'procurement_folder_id', 'transmittal_id')
+            ->withPivot('item_remarks')
+            ->withTimestamps()
+            ->orderByDesc('transmittals.forwarded_at');
+    }
+
     public function office()
     {
         return $this->belongsTo(Office::class, 'office_id');
@@ -226,14 +265,14 @@ class ProcurementFolder extends Model
     public function getStatusLabelAttribute(): string
     {
         if ($this->status === 'ROUTING') {
-            if (empty($this->budget_signed_at)) {
-                $name = $this->currentSignatory?->fullname ?? 'Budget Officer';
-
-                return "Pending Budget Check — {$name}";
-            } elseif (empty($this->recommended_signed_at)) {
+            if (empty($this->recommended_signed_at)) {
                 $name = $this->currentSignatory?->fullname ?? 'Recommender';
 
                 return "Pending Recommendation — {$name}";
+            } elseif (empty($this->budget_signed_at)) {
+                $name = $this->currentSignatory?->fullname ?? 'Budget Officer';
+
+                return "Pending Budget Sign-Off — {$name}";
             } else {
                 $name = $this->currentSignatory?->fullname ?? 'Approver';
 
@@ -243,10 +282,17 @@ class ProcurementFolder extends Model
 
         $statuses = [
             'DRAFT' => 'Draft',
-            'SUBMITTED_TO_GSU' => 'Pending GSU Evaluation',
-            'RETURNED_FOR_EDIT' => 'Returned for Edit',
-            'RETURNED_FOR_COMPLIANCE' => 'Returned for Compliance',
-            'APPROVED' => 'Approved & Signed',
+            'CREATOR_SIGNED' => 'Signed · Ready to Forward',
+            'RECOMMENDED_SIGNED' => 'Recommended · Ready to Forward to GSU',
+            'SUBMITTED_TO_GSU' => 'For GSU Review',
+            'READY_FOR_TRANSMITTAL' => 'Ready to Forward to CU',
+            'FOR_CU_RECEIVING' => 'Forwarded to CU Processor',
+            'CU_PROCESSING' => 'Under CU Review',
+            'CU_STAMPED' => 'Stamped · Ready for Budget Officer',
+            'BUDGET_SIGNED' => 'Budget Signed · Ready for Approver',
+            'RETURNED_FOR_EDIT' => 'Returned for Editing',
+            'RETURNED_FOR_COMPLIANCE' => 'Returned for Attachments',
+            'APPROVED' => 'Approved',
             'RFQ' => 'RFQ Generation',
             'RFQ_SENT' => 'RFQ Sent',
             'AWARDED' => 'Awarded',
@@ -267,13 +313,16 @@ class ProcurementFolder extends Model
         if (empty($this->recommended_signed_at)) {
             $this->update([
                 'recommended_signed_at' => now(),
+                'status' => 'RECOMMENDED_SIGNED',
+                'gsu_received_at' => null,
+                'gsu_received_by_id' => null,
             ]);
 
             ProcurementLog::create([
                 'procurement_folder_id' => $this->id,
                 'action' => 'RECOMMENDED',
                 'actor_id' => $employeeId,
-                'remarks' => 'PR recommended via Unified Approval Desk. Digitally signed: Purchase Request (PR).',
+                'remarks' => 'PR reviewed and signed by Recommending Officer. Ready to forward to GSU Procurement via Transmittal.',
                 'created_at' => now(),
             ]);
 
@@ -283,6 +332,7 @@ class ProcurementFolder extends Model
             $this->update([
                 'budget_signed_at' => now(),
                 'budget_signed_by_id' => $employeeId,
+                'status' => 'BUDGET_SIGNED',
             ]);
 
             $hasABC = $this->prItems->sum(fn ($item) => (float) ($item->estimated_unit_cost ?? $item->unit_cost ?? 0.0)) > 0.0;
@@ -292,7 +342,7 @@ class ProcurementFolder extends Model
                 'procurement_folder_id' => $this->id,
                 'action' => 'BUDGET_VERIFIED',
                 'actor_id' => $employeeId,
-                'remarks' => "Budget checked and confirmed on {$signedDocs}. Digitally signed: {$signedDocs}.",
+                'remarks' => "Budget verified and signed on {$signedDocs}. Ready to forward to Approving Officer via Transmittal.",
                 'created_at' => now(),
             ]);
 
@@ -324,7 +374,9 @@ class ProcurementFolder extends Model
 
     public function logs()
     {
-        return $this->hasMany(ProcurementLog::class, 'procurement_folder_id')->orderBy('created_at', 'desc');
+        return $this->hasMany(ProcurementLog::class, 'procurement_folder_id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     public static function generateNextPrNumber(): string

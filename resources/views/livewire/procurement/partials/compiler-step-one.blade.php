@@ -240,47 +240,6 @@
         @endforelse
     </div>
 
-    {{-- Pagination Card --}}
-    @if($cobItems->hasPages())
-        <div class="px-6 py-4 bg-white border border-[#c3c6d1] rounded-2xl flex flex-col md:flex-row justify-between items-center gap-4 shadow-2xs">
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">
-                Showing {{ $cobItems->firstItem() }}–{{ $cobItems->lastItem() }} of {{ number_format($cobItems->total()) }} items
-            </p>
-            <div class="cob-pagination">
-                {{ $cobItems->links() }}
-            </div>
-        </div>
-        
-        <style>
-            /* Custom styles to fix/beautify Livewire pagination */
-            .cob-pagination nav div:first-child { display: none; }
-            .cob-pagination nav div:last-child { display: flex; gap: 0.5rem; }
-            .cob-pagination nav span[aria-current="page"] span {
-                background-color: #001e40 !important;
-                color: white !important;
-                border-color: #001e40 !important;
-                border-radius: 0.5rem;
-                padding: 0.5rem 0.85rem;
-                font-weight: 700;
-                font-size: 0.875rem;
-            }
-            .cob-pagination nav a, .cob-pagination nav span[aria-disabled="true"] span {
-                background-color: white;
-                color: #43474f;
-                border: 1px solid #c3c6d1;
-                border-radius: 0.5rem;
-                padding: 0.5rem 0.85rem;
-                font-weight: 700;
-                font-size: 0.875rem;
-                text-decoration: none;
-                transition: all 0.2s;
-            }
-            .cob-pagination nav a:hover {
-                background-color: #f4f3f8;
-                border-color: #001e40;
-                color: #001e40;
-            }
-            .cob-pagination svg { width: 1.25rem; height: 1.25rem; }
-        </style>
-    @endif
+    {{-- Standard Reusable Pagination --}}
+    <x-pagination :paginator="$cobItems" label="items" variant="card" />
 </div>

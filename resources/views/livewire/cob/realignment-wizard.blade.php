@@ -329,6 +329,6 @@ new #[Layout('layouts.app')] class extends Component {
     }
 }; ?>
 
-<div class="p-gutter max-w-7xl mx-auto">
+<div class="p-container-padding bg-background flex flex-col gap-6">
     @include('livewire.cob.realignment-wizard-template')
 </div>

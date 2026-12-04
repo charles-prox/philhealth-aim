@@ -1,0 +1,133 @@
+<div class="flex flex-col gap-6">
+    {{-- Bulk Forward Stamped PRs to Budget Officer --}}
+    <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
+        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h3 class="font-bold text-[#001e40] text-lg">Forward Stamped PRs to Budget Officer</h3>
+                <p class="text-xs text-[#43474f] mt-0.5">Select stamped PRs to bundle into a Transmittal and route to the Budget Officer for actual budget verification & signature.</p>
+            </div>
+            @if ($stampedFolders->isNotEmpty())
+                <button type="button"
+                        wire:click="toggleSelectAllForBudget"
+                        class="px-3 py-2 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg transition-all">
+                    {{ count($selectedForBudget) === $stampedFolders->count() ? 'Clear Selection' : 'Select All (' . $stampedFolders->count() . ')' }}
+                </button>
+            @endif
+        </div>
+
+        <div class="overflow-x-auto custom-scrollbar">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                        <th class="p-table-cell-padding w-10 text-center">
+                            <input type="checkbox"
+                                   wire:click="toggleSelectAllForBudget"
+                                   @checked($stampedFolders->isNotEmpty() && count($selectedForBudget) === $stampedFolders->count())
+                                   class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                        </th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">COB / Expense / PPA</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Amount</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
+                    @forelse ($stampedFolders as $folder)
+                        <tr class="hover:bg-[#f4f3f8] transition-colors">
+                            <td class="p-table-cell-padding text-center">
+                                <input type="checkbox"
+                                       wire:model.live="selectedForBudget"
+                                       value="{{ $folder->id }}"
+                                       class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                            </td>
+                            <td class="p-table-cell-padding font-mono font-bold text-[#001e40]">{{ $folder->pr_number }}</td>
+                            <td class="p-table-cell-padding font-semibold text-[#1a1c1f]">{{ $folder->office?->acronym ?? $folder->requesting_unit ?? '—' }}</td>
+                            <td class="p-table-cell-padding text-xs text-[#43474f]">
+                                <span class="font-bold text-[#001e40]">{{ $folder->budget_cob_year }}</span> · {{ $folder->budget_code }} · {{ $folder->budget_ppa_code }}
+                            </td>
+                            <td class="p-table-cell-padding text-right font-bold text-[#001e40]">₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-6 py-16 text-center">
+                                <div class="flex flex-col items-center gap-2 text-[#43474f]">
+                                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">send</span>
+                                    <p class="font-bold text-[#001e40]">No Stamped PRs Ready</p>
+                                    <p class="text-xs max-w-sm">Stamp received PRs in the Check & Stamp tab first before forwarding them to the Budget Officer.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($stampedFolders->isNotEmpty())
+            <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                <input type="text"
+                       wire:model="forwardRemarks"
+                       placeholder="Optional transmittal remarks for Budget Officer..."
+                       class="flex-1 px-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] outline-none"/>
+
+                <button type="button"
+                        @disabled(empty($selectedForBudget))
+                        @click="$dispatch('confirm', {
+                            title: 'Create Transmittal & Forward to Budget Officer?',
+                            message: 'Generate an official Transmittal Slip and forward ' + {{ count($selectedForBudget) }} + ' stamped PR(s) to the Budget Officer? Please print 2 copies of the transmittal so the receiving officer can sign both (1 copy for the receiving officer and 1 copy for the forwarding officer).',
+                            type: 'success',
+                            icon: 'send',
+                            confirmLabel: 'Create & Forward',
+                            onConfirm: () => $wire.forwardBulkToBudget()
+                        })"
+                        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
+                    <span class="material-symbols-outlined text-[18px]">send</span>
+                    <span>Create Transmittal & Forward ({{ count($selectedForBudget) }})</span>
+                </button>
+            </div>
+        @endif
+    </div>
+
+    {{-- Forwarded to Budget Officer History --}}
+    <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
+        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe]">
+            <h3 class="font-bold text-[#001e40] text-lg">Transmittals Forwarded to Budget Officer</h3>
+        </div>
+        <div class="overflow-x-auto custom-scrollbar">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-[#eeedf2] border-b border-[#c3c6d1] text-[#001e40] font-bold uppercase text-[10px]">
+                    <tr>
+                        <th class="p-table-cell-padding">Transmittal No.</th>
+                        <th class="p-table-cell-padding">Forwarded By</th>
+                        <th class="p-table-cell-padding">Date Sent</th>
+                        <th class="p-table-cell-padding text-center">PR Count</th>
+                        <th class="p-table-cell-padding text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#c3c6d1]">
+                    @forelse ($budgetTransmittals as $trm)
+                        <tr class="hover:bg-[#f4f3f8]">
+                            <td class="p-table-cell-padding font-mono font-bold text-[#001e40]">{{ $trm->transmittal_number }}</td>
+                            <td class="p-table-cell-padding text-[#1a1c1f]">{{ $trm->forwardedBy?->fullname ?? '—' }}</td>
+                            <td class="p-table-cell-padding text-[#43474f]">{{ $trm->forwarded_at?->format('M d, Y h:i A') }}</td>
+                            <td class="p-table-cell-padding text-center font-bold text-[#001e40]">{{ $trm->folders->count() }}</td>
+                            <td class="p-table-cell-padding text-right">
+                                <div class="flex justify-end">
+                                    <x-icon-button href="{{ route('procurement.transmittal.pdf', $trm->id) }}"
+                                                   target="_blank"
+                                                   icon="print"
+                                                   variant="tertiary"
+                                                   size="sm"
+                                                   tooltip="View / Print Transmittal" />
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-6 py-12 text-center text-xs text-[#43474f]/70">No transmittals have been forwarded to the Budget Officer yet.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

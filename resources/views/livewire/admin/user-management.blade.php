@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 new #[Layout('layouts.app')] class extends Component
 {
     public string $search = '';
+    public string $statusFilter = 'all'; // 'all' | 'active' | 'deactivated'
 
     // Unified Create/Edit User Modal State
     public bool $showUserModal = false;
@@ -20,7 +21,8 @@ new #[Layout('layouts.app')] class extends Component
     public string $userEmail = '';
     public string $userPassword = '';
     public string $userPassword_confirmation = '';
-    public string $userRole = '';
+    public bool $useDefaultPassword = true;
+    public array $userRoles = [];
     
     // Linking employee state
     public string $employeeSearch = '';
@@ -44,6 +46,20 @@ new #[Layout('layouts.app')] class extends Component
         session()->flash('status', "Two-factor authentication successfully {$status} for {$user->name}.");
     }
 
+    public function toggleActiveStatus(int $userId, \App\Services\AdminService $service): void
+    {
+        try {
+            $user = $service->toggleUserActiveStatus($userId, auth()->id());
+            if ($user->is_active) {
+                session()->flash('status', "Account for '{$user->name}' has been reactivated.");
+            } else {
+                session()->flash('status', "Account for '{$user->name}' has been deactivated and signed out.");
+            }
+        } catch (\Exception $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
     public function openCreateModal(): void
     {
         $this->resetErrorBag();
@@ -53,7 +69,8 @@ new #[Layout('layouts.app')] class extends Component
         $this->userEmail = '';
         $this->userPassword = '';
         $this->userPassword_confirmation = '';
-        $this->userRole = 'Procurement Officer';
+        $this->useDefaultPassword = true;
+        $this->userRoles = ['Procurement Officer'];
         $this->selectedEmpId = null;
         $this->employeeSearch = '';
         $this->userOfficeId = null;
@@ -70,7 +87,8 @@ new #[Layout('layouts.app')] class extends Component
         $this->userEmail = $user->email;
         $this->userPassword = '';
         $this->userPassword_confirmation = '';
-        $this->userRole = $user->getRoleNames()->first() ?? 'Procurement Officer';
+        $this->useDefaultPassword = false;
+        $this->userRoles = $user->getRoleNames()->values()->toArray();
         $this->selectedEmpId = $user->employee_id;
         $this->employeeSearch = $user->employee?->fullname ?? '';
         $this->userOfficeId = $user->office_id;
@@ -96,56 +114,93 @@ new #[Layout('layouts.app')] class extends Component
                 'max:255',
                 $this->editingUserId ? 'unique:users,email,' . $this->editingUserId : 'unique:users,email'
             ],
-            'userRole' => ['required', 'string', 'exists:roles,name'],
+            'userRoles' => ['required', 'array', 'min:1'],
+            'userRoles.*' => ['required', 'string', 'exists:roles,name'],
             'userOfficeId' => ['required', 'integer', 'exists:offices,id'],
         ];
 
+        $defaultPassword = (string) config('auth.default_user_password', 'PhilHealth@2026');
+        $isUsingDefault = $this->useDefaultPassword && $this->userPassword === '';
+
         if (!$this->editingUserId) {
-            $rules['userPassword'] = ['required', 'string', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()];
+            $rules['userPassword'] = $isUsingDefault
+                ? ['nullable', 'string']
+                : ['required', 'string', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()];
         } else {
-            $rules['userPassword'] = ['nullable', 'string', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()];
+            $rules['userPassword'] = $this->useDefaultPassword
+                ? ['nullable', 'string']
+                : ['nullable', 'string', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()];
         }
 
         $this->validate($rules);
+
+        $passwordToSave = $isUsingDefault
+            ? $defaultPassword
+            : $this->userPassword;
 
         try {
             $user = $service->saveUser([
                 'name' => $this->userName,
                 'username' => $this->userUsername,
                 'email' => $this->userEmail,
-                'password' => $this->userPassword,
+                'password' => $passwordToSave,
+                'must_change_password' => !$this->editingUserId || $this->useDefaultPassword || !empty($this->userPassword),
                 'employee_id' => $this->selectedEmpId,
                 'office_id' => $this->userOfficeId,
-                'role' => $this->userRole,
+                'roles' => $this->userRoles,
             ], $this->editingUserId);
 
-            session()->flash('status', $this->editingUserId ? "User '{$user->name}' updated successfully." : "User '{$user->name}' created successfully.");
+            if ($this->editingUserId) {
+                $statusMsg = $this->useDefaultPassword
+                    ? "User '{$user->name}' updated and password reset to default ({$defaultPassword}). They must change it on next login."
+                    : "User '{$user->name}' updated successfully.";
+            } else {
+                $statusMsg = $isUsingDefault
+                    ? "User '{$user->name}' created with default password ({$defaultPassword}). They will be required to change it on first login."
+                    : "User '{$user->name}' created successfully. They will be required to change their password on first login.";
+            }
+
+            session()->flash('status', $statusMsg);
             $this->showUserModal = false;
         } catch (\Exception $e) {
             $this->addError('selectedEmpId', $e->getMessage());
         }
     }
 
+    public function clearSelectedEmployee(): void
+    {
+        $this->selectedEmpId = null;
+        $this->employeeSearch = '';
+        $this->resetValidation(['selectedEmpId', 'userName', 'userUsername', 'userOfficeId']);
+    }
+
     public function selectEmployee(int $empId): void
     {
         $this->selectedEmpId = $empId;
+        $this->resetValidation(['selectedEmpId', 'userName', 'userUsername', 'userOfficeId']);
         $employee = Employee::find($empId);
         if ($employee) {
-            $office = \App\Models\Office::where('acronym', $employee->office_division)->first();
-            if ($office) {
-                $this->userOfficeId = $office->id;
+            $this->employeeSearch = $employee->fullname;
+
+            // Always sync Full Name, HRIS ID, and Office from the selected HRIS employee profile (create & edit)
+            $this->userName = $employee->fullname;
+
+            if (!empty($employee->id_number)) {
+                $this->userUsername = $employee->id_number;
+            }
+
+            $officeKey = strtolower(trim((string) $employee->office_division));
+            if ($officeKey !== '') {
+                $office = \App\Models\Office::whereRaw('LOWER(acronym) = ?', [$officeKey])
+                    ->orWhereRaw('LOWER(name) = ?', [$officeKey])
+                    ->first();
+                if ($office) {
+                    $this->userOfficeId = $office->id;
+                }
             }
 
             if (!$this->editingUserId) {
-                // Only auto-fill if we are creating a new user
-                $this->userName = $employee->fullname;
-
-                // Auto-fill HRIS ID from the employee's stored id_number
-                if (!empty($employee->id_number)) {
-                    $this->userUsername = $employee->id_number;
-                }
-                
-                // Suggest professional email if currently blank
+                // Suggest professional email only when creating a new user if currently blank
                 if (empty($this->userEmail)) {
                     $firstWord = explode(' ', $employee->fullname)[0] ?? '';
                     $cleanedName = strtolower(preg_replace('/[^a-zA-Z]/', '', $firstWord));
@@ -190,29 +245,36 @@ new #[Layout('layouts.app')] class extends Component
     public function with(): array
     {
         return [
-            'users'         => User::with(['employee', 'office'])
+            'users'            => User::with(['employee', 'office', 'roles'])
+                ->when($this->statusFilter === 'active', fn($q) => $q->where('is_active', true))
+                ->when($this->statusFilter === 'deactivated', fn($q) => $q->where('is_active', false))
                 ->when($this->search, fn($q) => $q
                     ->where(fn($sub) => $sub
                         ->where(DB::raw('LOWER(name)'), 'like', '%' . strtolower($this->search) . '%')
                         ->orWhere('username', 'like', "%{$this->search}%")
                     )
                 )
+                ->orderByDesc('is_active')
+                ->orderBy('name')
                 ->get(),
-            'totalUsers'    => User::count(),
-            'activeWith2FA' => User::where('two_factor_enabled', true)->count(),
-            'linkedCount'   => User::whereNotNull('employee_id')->count(),
+            'totalUsers'       => User::count(),
+            'activeUsers'      => User::where('is_active', true)->count(),
+            'deactivatedUsers' => User::where('is_active', false)->count(),
+            'activeWith2FA'    => User::where('two_factor_enabled', true)->count(),
+            'linkedCount'      => User::whereNotNull('employee_id')->count(),
         ];
     }
 }; ?>
 
-<div class="p-container-padding bg-background ">
+<div class="p-container-padding bg-background flex flex-col gap-6">
 
     {{-- Flash Status --}}
     @if (session('status'))
-        <div class="flex items-center gap-3 p-4 bg-[#d5e3ff] border border-[#001e40]/20 text-[#001e40] rounded-xl text-sm font-bold shadow-sm">
-            <span class="material-symbols-outlined text-[20px]">check_circle</span>
-            {{ session('status') }}
-        </div>
+        <x-alert type="success">{{ session('status') }}</x-alert>
+    @endif
+
+    @if (session('error'))
+        <x-alert type="error">{{ session('error') }}</x-alert>
     @endif
 
     @include('livewire.admin.partials.user-kpis')

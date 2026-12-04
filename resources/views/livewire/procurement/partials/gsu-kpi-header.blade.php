@@ -33,7 +33,7 @@
         </div>
 
         {{-- Tab Switching --}}
-        <div class="flex border-b border-[#c3c6d1] gap-6 mb-6">
+        <div class="flex border-b border-[#c3c6d1] gap-6">
             <button wire:click="$set('activeTab', 'registry')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'registry' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
                 <span class="material-symbols-outlined text-[18px]">format_list_bulleted</span>
                 Procurement Registry
@@ -45,6 +45,11 @@
                     <span class="px-2 py-0.5 text-[10px] font-black bg-[#ba1a1a] text-white rounded-full animate-pulse">{{ $triageCount }}</span>
                 @endif
             </button>
+            <button wire:click="$set('activeTab', 'transmittals')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 relative {{ $activeTab === 'transmittals' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
+                <span class="material-symbols-outlined text-[18px]">send</span>
+                Transmittals (to CU)
+                @if($readyTransmittalCount > 0)
+                    <span class="px-2 py-0.5 text-[10px] font-black bg-[#001e40] text-white rounded-full">{{ $readyTransmittalCount }}</span>
+                @endif
+            </button>
         </div>
-
-        @if($activeTab === 'registry')

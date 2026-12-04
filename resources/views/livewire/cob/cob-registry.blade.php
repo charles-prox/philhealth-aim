@@ -176,14 +176,14 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Flash Status --}}
     @if(session('cob_status'))
-    <div class="flex items-center gap-3 p-4 bg-[#d5e3ff] border border-[#001e40]/20 text-[#001e40] rounded-xl text-sm font-bold mb-4">
+    <div class="flex items-center gap-3 p-4 bg-[#d5e3ff] border border-[#001e40]/20 text-[#001e40] rounded-xl text-sm font-bold">
         <span class="material-symbols-outlined text-[20px]">check_circle</span>
         {{ session('cob_status') }}
     </div>
     @endif
 
     @if(session('cob_error'))
-    <div class="flex items-center gap-3 p-4 bg-[#ffdbca] border border-[#723610]/20 text-[#723610] rounded-xl text-sm font-bold mb-4">
+    <div class="flex items-center gap-3 p-4 bg-[#ffdbca] border border-[#723610]/20 text-[#723610] rounded-xl text-sm font-bold">
         <span class="material-symbols-outlined text-[20px]">error</span>
         {{ session('cob_error') }}
     </div>

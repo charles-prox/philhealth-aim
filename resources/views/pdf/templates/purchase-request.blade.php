@@ -487,7 +487,7 @@
                                 <td class="text-center"
                                     style="vertical-align: top; padding-top: 10px; font-weight: bold;">
                                     <div>***Nothing Follows***</div>
-                                     @if($folder->budget_signed_at)
+                                     @if($folder->cu_stamped_at || $folder->budget_signed_at)
                                           <div class="comptrollership-container">
                                               <div class="comptrollership-header">
                                                   Comptrollership Unit-PRO-X
@@ -512,18 +512,38 @@
                                                   </tr>
                                               </table>
 
+                                              @if($folder->cu_stamped_at)
+                                                  <div style="font-size: 6.8px; color: #0f766e; text-align: left; margin-top: 3px; font-weight: bold;">
+                                                      Checked &amp; Stamped by CU Processor: {{ $folder->cuStampedBy?->fullname ?? 'CU Processor' }} ({{ $folder->cu_stamped_at->format('Y-m-d H:i') }})
+                                                  </div>
+                                              @endif
+
                                               <!-- Section Separator Line -->
                                               <hr class="comptrollership-separator">
 
                                               <div class="comptrollership-footer">
                                                   <div class="comptrollership-signature-block">
-                                                      <div class="comptrollership-digital-sign">
-                                                          DIGITALLY SIGNED<br>
-                                                          {{ $folder->budget_signed_at->format('Y-m-d H:i:s') }}
-                                                      </div>
-                                                      <div class="comptrollership-name">{{ $folder->budgetSignedBy->fullname ?? 'Alia Asum' }}</div>
-                                                      <div class="comptrollership-title">{{ $folder->budgetSignedBy->designation ?? 'Fiscal Examiner A' }}</div>
-                                                      <div class="comptrollership-title">Budget Officer Designate</div>
+                                                      @if($folder->budget_signed_at)
+                                                          <div class="comptrollership-digital-sign">
+                                                              DIGITALLY SIGNED<br>
+                                                              {{ $folder->budget_signed_at->format('Y-m-d H:i:s') }}
+                                                          </div>
+                                                          <div class="comptrollership-name">{{ $folder->budgetSignedBy->fullname ?? 'Budget Officer' }}</div>
+                                                          <div class="comptrollership-title">{{ $folder->budgetSignedBy->designation ?? 'Fiscal Examiner A' }}</div>
+                                                          <div class="comptrollership-title">Budget Officer Designate</div>
+                                                      @else
+                                                          @php
+                                                              $activeBudgetOfficerId = \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
+                                                              $activeBudgetOfficer = $activeBudgetOfficerId ? \App\Models\Employee::find($activeBudgetOfficerId) : null;
+                                                          @endphp
+                                                          <div class="comptrollership-digital-sign" style="color: #6b7280; border-color: #9ca3af;">
+                                                              STAMPED BY CU PROCESSOR<br>
+                                                              PENDING BUDGET OFFICER SIGNATURE
+                                                          </div>
+                                                          <div class="comptrollership-name">{{ $activeBudgetOfficer?->fullname ?? 'Budget Officer' }}</div>
+                                                          <div class="comptrollership-title">{{ $activeBudgetOfficer?->designation ?? 'Fiscal Examiner A' }}</div>
+                                                          <div class="comptrollership-title">Budget Officer Designate</div>
+                                                      @endif
                                                   </div>
                                               </div>
                                           </div>

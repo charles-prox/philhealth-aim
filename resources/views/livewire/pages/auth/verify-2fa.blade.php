@@ -26,6 +26,11 @@ new #[Layout('layouts.guest')] class extends Component
             
             Session::put('2fa_verified', true);
 
+            if ($user->must_change_password) {
+                $this->redirect(route('password.force-change', absolute: false), navigate: true);
+                return;
+            }
+
             $this->redirectIntended(default: route('dashboard', absolute: false), navigate: true);
         } else {
             $this->addError('code', __('The provided two-factor authentication code was invalid or has expired.'));

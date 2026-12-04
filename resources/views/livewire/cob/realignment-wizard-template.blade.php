@@ -1,11 +1,11 @@
 {{-- Page Header --}}
-<div class="mb-8">
+<div>
     <h1 class="text-2xl font-bold text-[#001e40]">Realignment Wizard</h1>
     <p class="text-sm text-[#43474f] mt-1">Move funds from one or more source lines to a target budget line. A new DRAFT version will be created for review and approval.</p>
 </div>
 
 @if(session('cob_status'))
-    <div class="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl text-green-800 text-sm flex items-center gap-3">
+    <div class="p-4 bg-green-50 border border-green-200 rounded-xl text-green-800 text-sm flex items-center gap-3">
         <span class="material-symbols-outlined text-[20px] text-green-700" style="font-variation-settings:'FILL' 1;">check_circle</span>
         {{ session('cob_status') }}
     </div>

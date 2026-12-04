@@ -84,12 +84,23 @@
                         {{-- Actions --}}
                         <td class="p-table-cell-padding text-right">
                             <div class="flex items-center justify-end gap-1">
-                                <button wire:click="openEditModal({{ $emp->id }})" class="p-1 text-[#43474f] hover:text-[#001e40] hover:bg-[#eeedf2] rounded-lg transition-colors flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[20px]">edit</span>
-                                </button>
-                                <button wire:click="confirmDelete({{ $emp->id }})" class="p-1 text-[#ba1a1a] hover:bg-[#ffdad6] rounded-lg transition-colors flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[20px]">delete</span>
-                                </button>
+                                <x-icon-button wire:click="openEditModal({{ $emp->id }})"
+                                               icon="edit"
+                                               variant="tertiary"
+                                               size="sm"
+                                               tooltip="Edit Employee" />
+                                <x-icon-button icon="delete"
+                                               variant="danger-ghost"
+                                               size="sm"
+                                               tooltip="Delete Employee"
+                                               @click="$dispatch('confirm', {
+                                                   title: 'Delete Employee Record?',
+                                                   message: 'Permanently delete ' + {{ Js::from($emp->fullname) }} + '? This cannot be undone and will be blocked if the employee is assigned to an active Signatory Matrix slot.',
+                                                   type: 'danger',
+                                                   icon: 'delete',
+                                                   confirmLabel: 'Delete Record',
+                                                   onConfirm: () => $wire.deleteEmployee({{ $emp->id }})
+                                               })" />
                             </div>
                         </td>
                     </tr>
@@ -104,38 +115,6 @@
         </table>
     </div>
 
-    {{-- Pagination Bar --}}
-    @if ($employees->hasPages())
-        <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe] flex justify-between items-center employee-pagination">
-            <div class="text-xs text-[#43474f] font-bold">
-                Showing {{ $employees->firstItem() }} to {{ $employees->lastItem() }} of {{ $employees->total() }} results
-            </div>
-            {{ $employees->links() }}
-        </div>
-        <style>
-            .employee-pagination nav { display: inline-flex; gap: 0.25rem; }
-            .employee-pagination nav span, 
-            .employee-pagination nav a {
-                padding: 0.5rem 0.75rem;
-                font-size: 0.75rem;
-                font-weight: 700;
-                border-radius: 0.375rem;
-                border: 1px solid #c3c6d1;
-                background-color: #fff;
-                color: #43474f;
-                transition: all 0.15s ease;
-            }
-            .employee-pagination nav span[aria-current="page"] {
-                background-color: #001e40;
-                border-color: #001e40;
-                color: #fff;
-            }
-            .employee-pagination nav a:hover {
-                background-color: #f4f3f8;
-                border-color: #001e40;
-                color: #001e40;
-            }
-            .employee-pagination nav svg { width: 1.25rem; height: 1.25rem; }
-        </style>
-    @endif
+    {{-- Standard Reusable Pagination --}}
+    <x-pagination :paginator="$employees" label="employees" per-page-model="perPage" />
 </div>

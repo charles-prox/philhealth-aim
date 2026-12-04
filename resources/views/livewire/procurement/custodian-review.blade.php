@@ -31,6 +31,12 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, 'This request has already been submitted or processed.');
         }
 
+        // Heal missing system compliance PDFs if a draft was saved before PDFs finished compiling
+        if ($this->folder->prItems->isNotEmpty() && !$this->folder->attachments->contains('attachment_type', 'SYSTEM_PR')) {
+            \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($this->folder);
+            $this->folder->load('attachments');
+        }
+
         // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, then others
         $sortedAttachments = $this->folder->attachments->sortBy(function($attach) {
             return match($attach->attachment_type) {
@@ -58,41 +64,42 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
+        if (!$this->folder->recommended_by_id) {
+            session()->flash('error', 'Cannot submit: No Recommending Officer is assigned to this Purchase Request.');
+            return;
+        }
+
         DB::transaction(function () use ($actor) {
             $hasRejection = $this->folder->logs()->where('action', 'REJECTED')->exists();
+            $recommenderName = $this->folder->recommendedBy?->fullname ?? 'Recommending Officer';
 
-            // Set signatory details to self
+            // Step 1 (Signing Only): Mark as Creator Signed; user will forward via Transmittals page
             $this->folder->update([
-                'status'              => 'SUBMITTED_TO_GSU',
-                'requested_signed_at' => now(),
-                'current_signatory_id'=> $actor->id,
+                'status'                => 'CREATOR_SIGNED',
+                'requested_signed_at'   => now(),
+                'recommended_signed_at' => null,
             ]);
 
             ProcurementLog::create([
                 'procurement_folder_id' => $this->folder->id,
-                'action'                => $hasRejection ? 'RESUBMITTED' : 'SUBMITTED',
+                'action'                => $hasRejection ? 'RESUBMITTED' : 'SIGNED_BY_CREATOR',
                 'actor_id'              => $actor->id,
-                'remarks'               => $hasRejection 
-                    ? 'PR resubmitted to GSU Inbox. Digitally signed: Purchase Request (PR) and Cover Letter.' 
-                    : 'PR submitted to GSU Inbox. Digitally signed: Purchase Request (PR) and Cover Letter.',
+                'remarks'               => ($hasRejection ? 'PR re-signed' : 'PR signed')
+                    . " by PR Creator. Ready to forward to Recommending Officer ({$recommenderName}) via Transmittal.",
             ]);
         });
 
         // Regenerate PDFs with end-user signature stamp
-        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($this->folder);
+        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($this->folder->fresh());
 
-        session()->flash('success', "PR submitted to GSU Inbox successfully!");
-        
-        $user = auth()->user();
-        if ($user->hasAnyRole(['Admin', 'Procurement Officer'])) {
-            return $this->redirectRoute('procurement.admin', navigate: true);
-        }
-        return $this->redirectRoute('procurement.portal', navigate: true);
+        session()->flash('status', 'Purchase Request signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to the Recommending Officer.');
+
+        return $this->redirectRoute('transmittals.index', ['tab' => 'forward'], navigate: true);
     }
 }; ?>
 
-<div class="p-gutter flex flex-col gap-6">
-    @section('header_title', 'PR Creator Desk — Sign & Submit')
+<div class="p-container-padding bg-background flex flex-col gap-6">
+    @section('header_title', 'Review & Sign Purchase Request')
 
     {{-- Flash Messages --}}
     @if(session('success'))
@@ -222,10 +229,10 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
             </div>
 
-            {{-- Review & Submit Action Card --}}
+            {{-- Review & Sign Action Card --}}
             <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe]">
-                    <h3 class="font-bold text-sm text-[#001e40]">Document Sign-Off & Submission</h3>
+                    <h3 class="font-bold text-sm text-[#001e40]">Document Signing</h3>
                 </div>
                 <div class="p-6 flex flex-col gap-6">
 
@@ -233,33 +240,33 @@ new #[Layout('layouts.app')] class extends Component
                         <div class="p-4 bg-blue-50 text-[#001b3c] rounded-xl border border-blue-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
                                 <span class="material-symbols-outlined text-[18px]">print</span>
-                                1. Print and Review
+                                1. Review and Print
                             </span>
-                            <p>Download and print the generated Purchase Request, Cover Letter, and Approved Budget for the Contract (ABC) documents shown on the left viewport.</p>
+                            <p>Review and print the Purchase Request, Cover Letter, and Approved Budget for the Contract (ABC) shown on the left.</p>
                         </div>
 
                         <div class="p-4 bg-blue-50 text-[#001b3c] rounded-xl border border-blue-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
                                 <span class="material-symbols-outlined text-[18px]">draw</span>
-                                2. Sign Off Physically
+                                2. Sign Physically and Digitally
                             </span>
-                            <p>Affix your physical signature to the printed hard copy documents. Stamping your physical signature is mandatory for GSU verification.</p>
+                            <p>Sign the printed copy and click <strong>Sign Purchase Request</strong> below to apply your signature in the system.</p>
                         </div>
 
                         <div class="p-4 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[18px]">verified</span>
-                                3. Confirm & Submit
+                                <span class="material-symbols-outlined text-[18px]">send</span>
+                                3. Next Step: Forward via Transmittal
                             </span>
-                            <p>By clicking the button below, you certify that you have signed and prepared all required documents. This will digitally sign the PDFs and route them to the GSU Inbox.</p>
+                            <p>After signing, go to <strong>Transmittals → Forward Documents</strong> to select your signed PR(s), generate a Transmittal Slip for <strong>{{ $folder->recommendedBy?->fullname ?? 'the Recommending Officer' }}</strong>, and print <strong>2 copies</strong> for signature upon delivery.</p>
                         </div>
 
                         <button wire:click="submitToGsu"
                                 wire:loading.attr="disabled"
                                 class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-60">
-                            <span class="material-symbols-outlined" wire:loading.remove wire:target="submitToGsu">done_all</span>
+                            <span class="material-symbols-outlined" wire:loading.remove wire:target="submitToGsu">draw</span>
                             <span class="material-symbols-outlined animate-spin" wire:loading wire:target="submitToGsu" style="display:none">progress_activity</span>
-                            Sign & Submit to GSU Inbox
+                            Sign Purchase Request
                         </button>
                     </div>
 

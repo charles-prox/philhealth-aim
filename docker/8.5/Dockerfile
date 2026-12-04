@@ -64,6 +64,10 @@ RUN apt-get update && apt-get upgrade -y \
     && npm install -g pnpm \
     && npm install -g bun \
     && npx playwright install-deps \
+    && mkdir -p /opt/playwright \
+    && PLAYWRIGHT_BROWSERS_PATH=/opt/playwright npx --yes playwright-core install chromium-headless-shell \
+    && ln -sf "$(find /opt/playwright -type f -name 'chrome-headless-shell' | head -n 1)" /usr/bin/chromium \
+    && chmod -R a+rX /opt/playwright \
     && corepack enable \
     && corepack prepare yarn@stable --activate \
     && curl -sS https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor | tee /etc/apt/keyrings/pgdg.gpg >/dev/null \

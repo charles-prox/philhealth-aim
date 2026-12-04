@@ -42,7 +42,7 @@
                 <h3 class="text-sm font-bold text-on-surface flex items-center gap-2">
                     📦 What's New in PhilHealth-AIM
                 </h3>
-                <p class="text-[10px] text-outline-variant font-semibold mt-0.5">Currently Running Version: {{ config('app.version') }}</p>
+                <p class="text-[10px] text-on-surface-variant font-semibold mt-0.5">Currently Running Version: {{ config('app.version') }}</p>
 
                 <!-- Changelog Content Body -->
                 <div class="mt-4 space-y-3 max-h-64 overflow-y-auto pr-1">

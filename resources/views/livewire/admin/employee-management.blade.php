@@ -41,6 +41,16 @@ new #[Layout('layouts.app')] class extends Component
         }
     }
 
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPerPage(): void
+    {
+        $this->resetPage();
+    }
+
     public function openCreateModal(): void
     {
         $this->resetErrorBag();
@@ -111,13 +121,16 @@ new #[Layout('layouts.app')] class extends Component
         $this->confirmingDeleteId = $empId;
     }
 
-    public function deleteEmployee(\App\Services\AdminService $service): void
+    public function deleteEmployee(\App\Services\AdminService $service, ?int $empId = null): void
     {
-        if (!$this->confirmingDeleteId) return;
+        $targetId = $empId ?? $this->confirmingDeleteId;
+        if (!$targetId) {
+            return;
+        }
 
         try {
-            $service->deleteEmployee($this->confirmingDeleteId);
-            session()->flash('status', "Employee record deleted successfully.");
+            $service->deleteEmployee($targetId);
+            session()->flash('status', 'Employee record deleted successfully.');
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());
         }
@@ -183,17 +196,11 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Flash Status --}}
     @if (session('status'))
-        <div class="flex items-center gap-3 p-4 bg-[#d5e3ff] border border-[#001e40]/20 text-[#001e40] rounded-xl text-sm font-bold shadow-sm">
-            <span class="material-symbols-outlined text-[20px]">check_circle</span>
-            {{ session('status') }}
-        </div>
+        <x-alert type="success">{{ session('status') }}</x-alert>
     @endif
 
     @if (session('error'))
-        <div class="flex items-center gap-3 p-4 bg-[#ffdad6] border border-[#ba1a1a]/20 text-[#ba1a1a] rounded-xl text-sm font-bold shadow-sm">
-            <span class="material-symbols-outlined text-[20px]">error</span>
-            {{ session('error') }}
-        </div>
+        <x-alert type="error">{{ session('error') }}</x-alert>
     @endif
 
     @include('livewire.admin.partials.employee-kpis')

@@ -52,8 +52,8 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, "Unauthorized: You are not the assigned signatory for this document task.");
         }
 
-        // Anti-Bypass Guard: Enforce time entry logging immediately upon mounting the viewport
-        if (is_null($this->task->viewed_at)) {
+        // Anti-Bypass Guard: Enforce time entry logging ONLY after the document has been received
+        if ($this->task->isReceived() && is_null($this->task->viewed_at)) {
             $this->task->update([
                 'viewed_at' => now(),
                 'viewed_by_employee_id' => auth()->user()->employee_id
@@ -78,15 +78,39 @@ new #[Layout('layouts.app')] class extends Component
         }
     }
 
+    public function confirmReceiveDocument(\App\Services\TransmittalService $transmittalService): void
+    {
+        $employeeId = auth()->user()->employee_id;
+        if (!$employeeId || $this->task->target_employee_id !== $employeeId) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $this->task = $transmittalService->receiveApprovalTask($this->task, $employeeId, auth()->id());
+
+        if (is_null($this->task->viewed_at)) {
+            $this->task->update([
+                'viewed_at' => now(),
+                'viewed_by_employee_id' => $employeeId,
+            ]);
+        }
+
+        $this->dispatch('toast', type: 'success', message: "Document {$this->task->tracking_number} received and logged. Review workspace unlocked.");
+    }
+
     public function executeApprovalSignature()
     {
+        if (!$this->task->isReceived()) {
+            session()->flash('error', 'Receive-First Policy: You must receive this document first before reviewing or signing it.');
+            return;
+        }
+
         // Ultimate Safety Check: Ensure structural loading was not skipped
         if (is_null($this->task->viewed_at)) {
             throw new \Exception("Security Exception: Document validation context must be verified before sign-off.");
         }
 
         if ($this->hasOlderPending) {
-            session()->flash('error', "FIFO Policy: You must sign the oldest pending task in your queue first.");
+            session()->flash('error', 'Please review and act on the oldest pending document in your queue first.');
             return;
         }
 
@@ -118,18 +142,35 @@ new #[Layout('layouts.app')] class extends Component
         \DB::transaction(function () {
             $document = $this->task->document;
             
-            // Execute the model's interface method to stamp the signature footprint
+            // Execute the model's interface method to stamp the signature footprint (signing only)
             $document->applySignature(auth()->user()->employee_id);
             
             $this->task->update(['status' => 'SIGNED']);
         });
 
-        session()->flash('success', "Document {$this->task->tracking_number} signed successfully.");
+        $freshStatus = $this->task->document->fresh()?->status;
+
+        if ($freshStatus === 'RECOMMENDED_SIGNED') {
+            session()->flash('status', "Document {$this->task->tracking_number} signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to GSU Procurement.");
+            return $this->redirectRoute('transmittals.index', ['tab' => 'forward']);
+        }
+
+        if ($freshStatus === 'BUDGET_SIGNED') {
+            session()->flash('status', "Document {$this->task->tracking_number} signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to the Approving Officer.");
+            return $this->redirectRoute('transmittals.index', ['tab' => 'forward']);
+        }
+
+        session()->flash('success', "Document {$this->task->tracking_number} approved and signed successfully.");
         return $this->redirectRoute('admin.unified-desk');
     }
 
     public function submitDocumentRejection()
     {
+        if (!$this->task->isReceived()) {
+            session()->flash('error', 'Receive-First Policy: You must receive this document first before returning or rejecting it.');
+            return;
+        }
+
         $this->validate([
             'rejectionType'    => 'required|in:EDIT,COMPLIANCE,PERMANENT',
             'rejectionRemarks' => 'required|string|min:10|max:1000',
@@ -139,7 +180,7 @@ new #[Layout('layouts.app')] class extends Component
         ]);
 
         if ($this->hasOlderPending) {
-            session()->flash('error', "FIFO Policy: You must sign the oldest pending task in your queue first.");
+            session()->flash('error', 'Please review and act on the oldest pending document in your queue first.');
             return;
         }
 
@@ -217,8 +258,8 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="p-gutter flex flex-col gap-6">
-    @section('header_title', 'Document Workspace')
+<div class="p-container-padding bg-background flex flex-col gap-6">
+    @section('header_title', 'Document Review')
 
     {{-- Breadcrumb / Header --}}
     <div class="flex items-center justify-between">
@@ -270,7 +311,30 @@ new #[Layout('layouts.app')] class extends Component
 
                 <!-- Live Document Active Viewport Panel -->
                 <div class="flex-1 w-full bg-white relative">
-                    @if(isset($allAttachments[$activeTab]))
+                    @if($task->status === 'PENDING' && !$task->isReceived())
+                        <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[#f9f9fe]">
+                            <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
+                                <span class="material-symbols-outlined text-[36px]">mark_email_unread</span>
+                            </div>
+                            <h4 class="text-lg font-bold text-[#001e40]">Receive Transmittal First</h4>
+                            <p class="text-xs text-[#43474f] max-w-md mt-2 leading-relaxed">
+                                To verify all physically delivered documents properly, please go to the <strong>Transmittals</strong> page to check off and receive this document before reviewing or signing it.
+                            </p>
+                            @if($task->transmittal)
+                                <div class="mt-4 px-4 py-2.5 bg-white border border-[#c3c6d1] rounded-xl text-xs text-left space-y-1">
+                                    <p><span class="font-bold text-[#43474f]">Transmittal No.:</span> <span class="font-mono font-bold text-[#001e40]">{{ $task->transmittal->transmittal_number }}</span></p>
+                                    <p><span class="font-bold text-[#43474f]">From:</span> {{ $task->transmittal->from_office }}</p>
+                                    <p><span class="font-bold text-[#43474f]">Date Forwarded:</span> {{ $task->transmittal->forwarded_at?->format('M d, Y h:i A') }}</p>
+                                </div>
+                            @endif
+                            <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                               wire:navigate
+                               class="mt-5 inline-flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold px-5 py-3 rounded-xl text-xs shadow-sm transition-all">
+                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                <span>Go to Transmittals Page to Receive</span>
+                            </a>
+                        </div>
+                    @elseif(isset($allAttachments[$activeTab]))
                         @php
                             $activeAttach = $allAttachments[$activeTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
@@ -303,25 +367,41 @@ new #[Layout('layouts.app')] class extends Component
             {{-- Sign Off Action Card --}}
             <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe]">
-                    <h3 class="font-bold text-sm text-[#001e40]">Action Execution Panel</h3>
+                    <h3 class="font-bold text-sm text-[#001e40]">Review Actions</h3>
                 </div>
                 
                 <div class="p-6 flex flex-col gap-6">
                     @if($task->status === 'PENDING')
-                        @if($hasOlderPending)
+                        @if(!$task->isReceived())
+                            <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-900">
+                                <div class="font-bold flex items-center gap-1.5">
+                                    <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                    Receive on Transmittals First
+                                </div>
+                                <p>
+                                    <strong>{{ $task->tracking_number }}</strong> must be received through the checklist on the <strong>Transmittals</strong> page before signing options are unlocked.
+                                </p>
+                                <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                                   wire:navigate
+                                   class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-xs">
+                                    <span class="material-symbols-outlined text-[16px]">move_to_inbox</span>
+                                    <span>Open Transmittals</span>
+                                </a>
+                            </div>
+                        @elseif($hasOlderPending)
                             <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-800">
                                 <div class="font-bold flex items-center gap-1.5 text-amber-900">
                                     <span class="material-symbols-outlined text-[18px]">warning</span>
-                                    FIFO Policy Active
+                                    Review Order Notice
                                 </div>
                                 <p>
-                                    Under the First-In-First-Out (FIFO) approval policy, you must review and sign the oldest document in your queue before you can process this request.
+                                    Please review and act on the oldest pending document in your queue before processing this request.
                                 </p>
                                 <div class="pt-2">
                                     <a href="{{ route('admin.document-workspace', $oldestPendingTask->id) }}" 
                                        class="w-full inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-all text-xs active:scale-95">
                                         <span class="material-symbols-outlined text-[14px]">arrow_right_alt</span>
-                                        Open Oldest Task ({{ $oldestPendingTask->tracking_number }})
+                                        Open Oldest Document ({{ $oldestPendingTask->tracking_number }})
                                     </a>
                                 </div>
                             </div>
@@ -332,10 +412,21 @@ new #[Layout('layouts.app')] class extends Component
                                 <div class="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3 mb-2 text-xs">
                                     <div class="font-bold text-[#001e40] flex items-center gap-1.5">
                                         <span class="material-symbols-outlined text-[16px]">account_balance_wallet</span>
-                                        Comptrollership Certification Stamp
+                                        Comptrollership Stamp Verification &amp; Sign-Off
                                     </div>
+                                    @if($task->document->cu_stamped_at)
+                                        <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-[10px] text-teal-900 flex items-start gap-2">
+                                            <span class="material-symbols-outlined text-[15px] text-teal-700 mt-0.5">approval</span>
+                                            <div>
+                                                <p class="font-bold">Pre-stamped by CU Processor</p>
+                                                <p class="text-teal-800/90">
+                                                    {{ $task->document->cuStampedBy?->fullname ?? 'CU Processor' }} · {{ $task->document->cu_stamped_at->format('M d, Y h:i A') }}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    @endif
                                     <p class="text-[10px] text-[#43474f] leading-relaxed">
-                                        Enter the certification details below. These will be stamped directly onto the PR document.
+                                        Verify the actual budget availability and CU stamp details below before affixing your Budget Officer signature onto the Comptrollership stamp.
                                     </p>
                                     <div class="space-y-2">
                                         <div>
@@ -380,15 +471,15 @@ new #[Layout('layouts.app')] class extends Component
 
                         {{-- Rejection Segment --}}
                         <div class="border-t border-[#eeedf2] pt-6 space-y-4">
-                            <h4 class="font-bold text-xs text-[#ba1a1a] uppercase tracking-wider">3-Tier Rejection Engine</h4>
+                            <h4 class="font-bold text-xs text-[#ba1a1a] uppercase tracking-wider">Return or Reject Document</h4>
                             
                             <div class="space-y-3 text-xs">
                                 {{-- Radio Type Option 1 --}}
                                 <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
                                     <input type="radio" wire:model.live="rejectionType" value="EDIT" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
                                     <div>
-                                        <p class="font-bold text-[#1a1c1f]">Soft Return (Returned for Edit)</p>
-                                        <p class="text-[10px] text-[#43474f] mt-0.5">Unlocks all fields for text/item editing. Stays with original creator.</p>
+                                        <p class="font-bold text-[#1a1c1f]">Return for Editing</p>
+                                        <p class="text-[10px] text-[#43474f] mt-0.5">Allows the requesting office to edit the form details and items.</p>
                                     </div>
                                 </label>
 
@@ -396,8 +487,8 @@ new #[Layout('layouts.app')] class extends Component
                                 <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
                                     <input type="radio" wire:model.live="rejectionType" value="COMPLIANCE" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
                                     <div>
-                                        <p class="font-bold text-[#1a1c1f]">Compliance Return</p>
-                                        <p class="text-[10px] text-[#43474f] mt-0.5">Locks form inputs, opens only the attachment upload stream for corrections.</p>
+                                        <p class="font-bold text-[#1a1c1f]">Return for Missing Attachments</p>
+                                        <p class="text-[10px] text-[#43474f] mt-0.5">Keeps form details locked and allows uploading corrected or missing attachments.</p>
                                     </div>
                                 </label>
 
@@ -405,18 +496,18 @@ new #[Layout('layouts.app')] class extends Component
                                 <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
                                     <input type="radio" wire:model.live="rejectionType" value="PERMANENT" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
                                     <div>
-                                        <p class="font-bold text-[#ba1a1a]">Permanent Rejection (Purge)</p>
-                                        <p class="text-[10px] text-[#43474f] mt-0.5">Terminates lifecycle. Reverts utilized budget back to the APP matrix line item.</p>
+                                        <p class="font-bold text-[#ba1a1a]">Reject Permanently</p>
+                                        <p class="text-[10px] text-[#43474f] mt-0.5">Cancels this request permanently and returns the reserved budget to the office allocation.</p>
                                     </div>
                                 </label>
                             </div>
 
                             {{-- Rejection Comments --}}
                             <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-[#43474f]">Explanatory Remarks <span class="text-red-600">*</span></label>
+                                <label class="text-xs font-bold text-[#43474f]">Reason / Remarks <span class="text-red-600">*</span></label>
                                 <textarea wire:model="rejectionRemarks" rows="4" 
                                           class="w-full text-xs p-3 border border-[#c3c6d1] rounded-xl focus:border-[#ba1a1a] focus:ring-[#ba1a1a] placeholder-gray-400"
-                                          placeholder="Provide clear compliance explanations (min 10 characters)..."></textarea>
+                                          placeholder="State the reason for returning or rejecting this document (at least 10 characters)..."></textarea>
                                 @error('rejectionRemarks') <span class="text-[10px] font-bold text-[#ba1a1a] mt-0.5 block">{{ $message }}</span> @enderror
                                 @error('rejectionType') <span class="text-[10px] font-bold text-[#ba1a1a] mt-0.5 block">{{ $message }}</span> @enderror
                             </div>
@@ -463,15 +554,15 @@ new #[Layout('layouts.app')] class extends Component
             @include('livewire.admin.partials.document-audit-timeline')
 
 
-            {{-- Audit Compliance Info --}}
+            {{-- Review Guidelines --}}
             <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm text-xs space-y-3">
                 <h4 class="font-bold text-[#001e40] flex items-center gap-1 border-b border-[#eeedf2] pb-1.5">
                     <span class="material-symbols-outlined text-sm">gavel</span>
-                    Internal Controls Reminder
+                    Review Guidelines
                 </h4>
                 <div class="space-y-2 text-[#43474f] leading-relaxed">
-                    <p>1. <strong>Strict Viewport Audit:</strong> Reviewers must open this viewport to verify document context before signatures can be digitally verified. Bypasses will be auto-flagged.</p>
-                    <p>2. <strong>Rollback Transparency:</strong> Permanent rejections release all matching line items' reserved values back into the divisional APP budget automatically.</p>
+                    <p>1. <strong>Receive &amp; Review First:</strong> Confirm receipt of the physical copy and check all attached files before signing.</p>
+                    <p>2. <strong>Budget Return on Rejection:</strong> Permanently rejecting a request automatically returns its reserved amount to the office budget.</p>
                 </div>
             </div>
 

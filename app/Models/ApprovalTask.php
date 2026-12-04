@@ -12,16 +12,20 @@ class ApprovalTask extends Model
         'target_employee_id',
         'document_type',
         'document_id',
+        'transmittal_id',
         'tracking_number',
         'document_label',
         'originating_office',
         'viewed_at',
         'viewed_by_employee_id',
+        'received_at',
+        'received_by_employee_id',
         'status',
     ];
 
     protected $casts = [
         'viewed_at' => 'datetime',
+        'received_at' => 'datetime',
     ];
 
     public function targetEmployee(): BelongsTo
@@ -32,6 +36,21 @@ class ApprovalTask extends Model
     public function viewedByEmployee(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'viewed_by_employee_id');
+    }
+
+    public function receivedByEmployee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'received_by_employee_id');
+    }
+
+    public function transmittal(): BelongsTo
+    {
+        return $this->belongsTo(Transmittal::class, 'transmittal_id');
+    }
+
+    public function isReceived(): bool
+    {
+        return !is_null($this->received_at);
     }
 
     /**

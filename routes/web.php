@@ -1,10 +1,16 @@
 <?php
 
 use App\Http\Controllers\ProcurementController;
+use App\Livewire\Admin\CategoryManagementPortal;
+use App\Livewire\Admin\CategoryRequestPortal;
+use App\Livewire\Events\EventsPortal;
+use App\Livewire\Procurement\CuProcessorDesk;
+use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\Employee;
 use App\Models\ProcurementAttachment;
 use App\Models\ProcurementFolder;
 use App\Models\User;
+use App\Services\DashboardService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -22,7 +28,9 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::view('dashboard', 'dashboard')
+Route::get('dashboard', function (DashboardService $dashboardService) {
+    return view('dashboard', $dashboardService->getSnapshot(auth()->user()));
+})
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
@@ -62,6 +70,18 @@ Route::get('procurement/pr/{folder}/pdf', [ProcurementController::class, 'viewPr
     ->middleware(['auth'])
     ->name('procurement.pr.pdf');
 
+Route::get('procurement/cu-desk', CuProcessorDesk::class)
+    ->middleware(['auth'])
+    ->name('procurement.cu-desk');
+
+Route::get('procurement/transmittal/{transmittal}/pdf', [ProcurementController::class, 'viewTransmittalPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.transmittal.pdf');
+
+Route::get('transmittals', TransmittalsPortal::class)
+    ->middleware(['auth'])
+    ->name('transmittals.index');
+
 Route::view('inventory', 'inventory')
     ->middleware(['auth'])
     ->name('inventory');
@@ -77,6 +97,10 @@ Route::view('repairs', 'repairs')
 Route::view('reports', 'reports')
     ->middleware(['auth'])
     ->name('reports');
+
+Route::get('events', EventsPortal::class)
+    ->middleware(['auth'])
+    ->name('events');
 
 Volt::route('admin/users', 'admin.user-management')
     ->middleware(['auth'])
@@ -98,11 +122,11 @@ Volt::route('admin/document-workspace/{taskId}', 'admin.document-review-workspac
     ->middleware(['auth'])
     ->name('admin.document-workspace');
 
-Route::get('admin/category-requests', \App\Livewire\Admin\CategoryRequestPortal::class)
+Route::get('admin/category-requests', CategoryRequestPortal::class)
     ->middleware(['auth'])
     ->name('admin.category-requests');
 
-Route::get('admin/categories', \App\Livewire\Admin\CategoryManagementPortal::class)
+Route::get('admin/categories', CategoryManagementPortal::class)
     ->middleware(['auth'])
     ->name('admin.categories');
 
@@ -202,8 +226,8 @@ Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmen
     // Explicit security check: Validate permission levels before displaying sensitive data
     $user = auth()->user();
 
-    // Procurement Officers and Admins always have access to procurement documents
-    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer']);
+    // Procurement Officers, CU Processors, Budget Officers, and Admins always have access to procurement documents
+    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer']);
 
     if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
         abort(403, 'Unauthorized access to secure financial records.');

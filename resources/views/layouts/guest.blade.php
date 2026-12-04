@@ -47,5 +47,8 @@
                 <span class="text-[10px] font-bold uppercase tracking-widest text-[#43474f]">© {{ date('Y') }} PhilHealth AIM. Region X.</span>
             </div>
         </footer>
+
+        <x-toast />
+        <x-confirm-modal />
     </body>
 </html>
