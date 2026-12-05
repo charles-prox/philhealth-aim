@@ -195,19 +195,65 @@
                 </div>
                 
                 <div class="space-y-4">
-                    <!-- Procurement Category Dropdown Element -->
+                    <!-- Type of Request Dropdown -->
                     <div>
+                        <x-form-select
+                            label="Type of Request"
+                            placeholder="Select Type of Request..."
+                            icon="assignment"
+                            required
+                            wire:model.live="form.requestType"
+                            :options="\App\Models\ProcurementFolder::requestTypeOptions()"
+                            :disabled="$inputsDisabled"
+                            :error="$errors->first('form.requestType')"
+                        />
+                        @php
+                            $selectedReqMeta = \App\Models\ProcurementFolder::REQUEST_TYPES[$form->requestType] ?? null;
+                        @endphp
+                        @if($selectedReqMeta)
+                            <div class="mt-2 p-3 rounded-xl text-[11px] leading-relaxed {{ $selectedReqMeta['badge'] }}">
+                                <div class="font-bold flex items-center gap-1.5 mb-0.5">
+                                    <span class="material-symbols-outlined text-[15px]">
+                                        {{ $form->requestType === 'KALIWAAN' ? 'bolt' : ($selectedReqMeta['requires_po'] ? 'local_shipping' : 'payments') }}
+                                    </span>
+                                    <span>{{ $selectedReqMeta['label'] }}</span>
+                                </div>
+                                <p>{{ $selectedReqMeta['description'] }}</p>
+                            </div>
+                        @endif
+                    </div>
+
+                    <!-- Procurement Category Dropdown Element (SVP1–SVP4) -->
+                    <div class="space-y-2">
                         <x-form-select 
-                            label="Procurement Category" 
+                            label="Procurement Category (Small Value Procurement)" 
                             placeholder="Select Category..." 
                             icon="category" 
                             required
                             searchable
-                            wire:model="form.procurementCategory" 
+                            wrap
+                            wire:model.live="form.procurementCategory" 
                             :options="$this->categories" 
                             :disabled="$inputsDisabled" 
                             :error="$errors->first('form.procurementCategory')"
                         />
+                        @if($this->selectedCategoryModel)
+                            @php $svpCat = $this->selectedCategoryModel; @endphp
+                            <div class="p-3 rounded-xl border border-[#c3c6d1] bg-[#f9f9fe] text-[11px] leading-relaxed text-[#001e40]">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-bold flex items-center gap-1.5">
+                                        <span class="px-1.5 py-0.5 rounded bg-[#001e40] text-white font-mono text-[10px]">{{ $svpCat->svp_code }}</span>
+                                        <span>Required Document Checklist</span>
+                                    </span>
+                                    <span class="text-[10px] font-bold text-[#43474f]">
+                                        {{ $svpCat->required_checklist_count }} required · {{ $svpCat->optional_checklist_count }} if applicable
+                                    </span>
+                                </div>
+                                <p class="text-[10px] text-[#43474f]">
+                                    The Procurement Officer will verify your submitted attachments against the official <strong>{{ $svpCat->svp_code }}</strong> checklist under PhilHealth CM 2026-0001.
+                                </p>
+                            </div>
+                        @endif
                     </div>
 
                     <!-- Event Scheduling Flag -->

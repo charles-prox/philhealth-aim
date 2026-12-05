@@ -1,12 +1,18 @@
 <?php
 
+use App\Jobs\GenerateProcurementDocumentsJob;
+use App\Livewire\Forms\ProcurementFolderForm;
 use App\Models\AppHeader;
 use App\Models\AppLineItem;
 use App\Models\BudgetYear;
 use App\Models\Employee;
 use App\Models\Office;
+use App\Models\ProcurementFolder;
 use App\Models\User;
+use App\Services\ProcurementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
+use Livewire\Component;
 use Livewire\Volt\Volt;
 
 uses(RefreshDatabase::class);
@@ -114,8 +120,8 @@ it('advances to step 2 when selection is valid from step 1', function () {
 });
 
 it('validates ProcurementFolderForm event dates correctly', function () {
-    $component = new class extends \Livewire\Component {};
-    $form = new \App\Livewire\Forms\ProcurementFolderForm($component, 'form');
+    $component = new class extends Component {};
+    $form = new ProcurementFolderForm($component, 'form');
 
     // 1. Valid future range
     $form->event_range = now()->addDays(2)->format('Y-m-d') . ' to ' . now()->addDays(5)->format('Y-m-d');
@@ -124,12 +130,61 @@ it('validates ProcurementFolderForm event dates correctly', function () {
     expect($form->event_end_date)->toBe(now()->addDays(5)->format('Y-m-d'));
 
     // 2. Reject today
-    $form = new \App\Livewire\Forms\ProcurementFolderForm($component, 'form');
+    $form = new ProcurementFolderForm($component, 'form');
     $form->event_range = now()->format('Y-m-d') . ' to ' . now()->addDays(2)->format('Y-m-d');
     expect($form->validateEventDates())->toBeFalse();
 
     // 3. Reject past dates
-    $form = new \App\Livewire\Forms\ProcurementFolderForm($component, 'form');
+    $form = new ProcurementFolderForm($component, 'form');
     $form->event_range = now()->subDays(2)->format('Y-m-d') . ' to ' . now()->addDays(2)->format('Y-m-d');
     expect($form->validateEventDates())->toBeFalse();
+});
+
+it('validates and persists all four PR request types with correct PO/JO metadata', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    Volt::test('procurement.end-user-portal')
+        ->set('currentStep', 2)
+        ->set('form.requestType', 'INVALID_TYPE')
+        ->call('nextStep')
+        ->assertHasErrors(['form.requestType' => 'in']);
+
+    expect(ProcurementFolder::requestTypeOptions())->toBe([
+        'STANDARD_PROCUREMENT' => 'Standard Procurement',
+        'KALIWAAN' => 'Kaliwaan (Urgent)',
+        'REIMBURSEMENT_PETTY_CASH' => 'Reimbursement / Petty Cash',
+        'CASH_ADVANCE' => 'Cash Advance',
+    ]);
+
+    $service = app(ProcurementService::class);
+
+    foreach (['STANDARD_PROCUREMENT' => true, 'KALIWAAN' => true, 'REIMBURSEMENT_PETTY_CASH' => false, 'CASH_ADVANCE' => false] as $type => $requiresPo) {
+        $folder = $service->compileAndSavePr(
+            basket: [
+                'item_1' => [
+                    'app_line_item_id' => 1,
+                    'description' => 'Sample Item ' . $type,
+                    'unit' => 'pcs',
+                    'qty' => 2,
+                    'unit_cost' => 500,
+                ],
+            ],
+            stagedFiles: [],
+            stagedFileNames: [],
+            folderData: [
+                'trackingNumber' => 'TRK-TYPE-' . $type,
+                'purpose' => 'Testing ' . $type,
+                'recommendedById' => 1,
+                'approvedById' => 1,
+                'procurementCategory' => 'Office Supplies',
+                'requestType' => $type,
+                'isTiedToEvent' => false,
+                'eventDate' => null,
+            ]
+        );
+
+        expect($folder->request_type)->toBe($type)
+            ->and($folder->requiresPoJo())->toBe($requiresPo)
+            ->and($folder->request_type_label)->toBe(ProcurementFolder::REQUEST_TYPES[$type]['label']);
+    }
 });

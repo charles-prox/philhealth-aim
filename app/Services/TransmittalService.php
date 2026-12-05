@@ -18,72 +18,95 @@ use Illuminate\Support\Facades\DB;
 class TransmittalService
 {
     /**
-     * Build the manual verification checklist items for GSU Procurement Officer review.
+     * Resolve the Small Value Procurement (SVP1–SVP4) category and its official checklist
+     * based on the PR creator's selected procurement category.
      *
-     * @return array<int, array{key: string, label: string, sublabel: string, required: bool}>
+     * @return array{svp_code: string, name: string, items: array<int, array<string, mixed>>}
      */
-    public function buildAttachmentChecklist(ProcurementFolder $folder): array
+    public function resolveSvpCategory(ProcurementFolder $folder): array
     {
-        $folder->loadMissing(['attachments', 'prItems']);
-        $items = [];
+        $selected = trim((string) ($folder->procurement_category ?? ''));
 
-        $hasPr = $folder->attachments->contains('attachment_type', 'SYSTEM_PR');
-        $items[] = [
-            'key' => 'system_pr',
-            'label' => 'Purchase Request (PR) Form',
-            'sublabel' => $hasPr
-                ? 'Verified PR details, quantities, and Creator + Recommending Officer signatures.'
-                : 'Purchase Request form generated and verified.',
-            'required' => true,
-        ];
+        if ($selected !== '') {
+            $category = ProcurementCategory::svpOnly()
+                ->where(function ($q) use ($selected) {
+                    $q->where('name', $selected)
+                        ->orWhere('svp_code', strtoupper($selected));
+                })
+                ->first();
 
-        $items[] = [
-            'key' => 'system_cover',
-            'label' => 'Transmittal / Cover Letter',
-            'sublabel' => 'Verified requesting office cover letter and signatory.',
-            'required' => true,
-        ];
+            if ($category && !empty($category->checklist_items)) {
+                return [
+                    'svp_code' => (string) $category->svp_code,
+                    'name' => (string) $category->name,
+                    'items' => $category->checklist_items,
+                ];
+            }
 
-        $hasAbc = $folder->prItems->sum(fn ($item) => (float) ($item->estimated_unit_cost ?? $item->unit_cost ?? 0.0)) > 0.0;
-        if ($hasAbc) {
-            $items[] = [
-                'key' => 'system_abc',
-                'label' => 'Approved Budget for the Contract (ABC)',
-                'sublabel' => 'Verified ABC amounts match the Purchase Request line items.',
-                'required' => true,
-            ];
-        }
-
-        if (!empty($folder->procurement_category)) {
-            $category = ProcurementCategory::where('name', $folder->procurement_category)->first();
-            if ($category && !empty($category->audit_requirement)) {
-                $items[] = [
-                    'key' => 'category_audit',
-                    'label' => "COA Audit Requirement ({$category->name})",
-                    'sublabel' => $category->audit_requirement,
-                    'required' => true,
+            $canonical = ProcurementCategory::findSvpDefinition($selected);
+            if ($canonical) {
+                return [
+                    'svp_code' => $canonical['svp_code'],
+                    'name' => $canonical['name'],
+                    'items' => $canonical['checklist_items'],
                 ];
             }
         }
 
-        $supportingAttachments = $folder->attachments->filter(
-            fn ($att) => !str_starts_with((string) $att->attachment_type, 'SYSTEM_')
-        );
+        // Fallback mapping for legacy/unmapped category labels so GSU always sees an official SVP checklist
+        $lower = mb_strtolower($selected);
+        $fallbackCode = match (true) {
+            str_contains($lower, 'catering') || str_contains($lower, 'training') || str_contains($lower, 'marketing') || str_contains($lower, 'give-away') || str_contains($lower, 'giveaway') || str_contains($lower, 'leasehold') => 'SVP1',
+            str_contains($lower, 'repair') || str_contains($lower, 'maintenance') => 'SVP2',
+            str_contains($lower, 'common-use') || str_contains($lower, 'office supplies') || str_contains($lower, 'office_supplies') || str_contains($lower, '(cse)') => 'SVP4',
+            default => 'SVP3',
+        };
 
-        foreach ($supportingAttachments as $att) {
-            $items[] = [
-                'key' => 'attachment_' . $att->id,
-                'label' => 'Supporting Attachment: ' . $att->original_name,
-                'sublabel' => 'Reviewed uploaded supporting document for completeness and legibility.',
-                'required' => true,
+        $fallbackDb = ProcurementCategory::svpOnly()->where('svp_code', $fallbackCode)->first();
+        if ($fallbackDb && !empty($fallbackDb->checklist_items)) {
+            return [
+                'svp_code' => (string) $fallbackDb->svp_code,
+                'name' => (string) $fallbackDb->name,
+                'items' => $fallbackDb->checklist_items,
             ];
         }
 
-        return $items;
+        $fallbackDef = ProcurementCategory::findSvpDefinition($fallbackCode) ?? ProcurementCategory::svpDefinitions()[2];
+
+        return [
+            'svp_code' => $fallbackDef['svp_code'],
+            'name' => $fallbackDef['name'],
+            'items' => $fallbackDef['checklist_items'],
+        ];
     }
 
     /**
-     * Validate GSU receipt + full checklist completion, assign official PR number, and queue for CU transmittal.
+     * Build the Small Value Procurement (SVP1–SVP4) manual verification checklist items
+     * for GSU Procurement Officer review based on the PR's selected category.
+     *
+     * @return array<int, array{key: string, number: int, svp_code: string, label: string, presentation: string, sublabel: string, required: bool}>
+     */
+    public function buildAttachmentChecklist(ProcurementFolder $folder): array
+    {
+        $svp = $this->resolveSvpCategory($folder);
+
+        return array_values(array_map(static function (array $item) use ($svp): array {
+            $presentation = (string) ($item['presentation'] ?? 'original');
+
+            return [
+                'key' => (string) $item['key'],
+                'number' => (int) ($item['number'] ?? 0),
+                'svp_code' => $svp['svp_code'],
+                'label' => (string) $item['label'],
+                'presentation' => $presentation,
+                'sublabel' => "Presentation: {$presentation}",
+                'required' => (bool) ($item['required'] ?? true),
+            ];
+        }, $svp['items']));
+    }
+
+    /**
+     * Validate GSU receipt + required SVP checklist completion, assign official PR number, and queue for CU transmittal.
      */
     public function verifyAndAssignPrNumber(
         ProcurementFolder $folder,
@@ -99,6 +122,7 @@ class TransmittalService
             throw new \RuntimeException('You must receive this Purchase Request first before verifying attachments or assigning an official PR Number.');
         }
 
+        $svp = $this->resolveSvpCategory($folder);
         $checklist = $this->buildAttachmentChecklist($folder);
         $missing = collect($checklist)
             ->filter(fn ($item) => $item['required'] && !in_array($item['key'], $checkedKeys, true))
@@ -106,17 +130,25 @@ class TransmittalService
             ->all();
 
         if (!empty($missing)) {
-            throw new \RuntimeException('All checklist items must be manually checked before assigning an official PR number.');
+            throw new \RuntimeException("All required {$svp['svp_code']} checklist items must be manually checked before assigning an official PR number.");
         }
 
+        $verifiedAt = now()->toIso8601String();
         $verifiedSnapshot = collect($checklist)->map(fn ($item) => [
             'key' => $item['key'],
+            'number' => $item['number'],
+            'svp_code' => $item['svp_code'],
             'label' => $item['label'],
-            'checked' => true,
-            'verified_at' => now()->toIso8601String(),
+            'presentation' => $item['presentation'],
+            'required' => $item['required'],
+            'checked' => in_array($item['key'], $checkedKeys, true),
+            'verified_at' => in_array($item['key'], $checkedKeys, true) ? $verifiedAt : null,
         ])->values()->all();
 
-        DB::transaction(function () use ($folder, $prNumber, $verifiedSnapshot, $actorEmployeeId) {
+        $requiredCount = collect($checklist)->where('required', true)->count();
+        $optionalCheckedCount = collect($verifiedSnapshot)->where('required', false)->where('checked', true)->count();
+
+        DB::transaction(function () use ($folder, $prNumber, $verifiedSnapshot, $actorEmployeeId, $svp, $requiredCount, $optionalCheckedCount) {
             $folder->update([
                 'pr_number' => $prNumber,
                 'status' => 'READY_FOR_TRANSMITTAL',
@@ -125,11 +157,13 @@ class TransmittalService
                 'gsu_checklist' => $verifiedSnapshot,
             ]);
 
+            $optionalNote = $optionalCheckedCount > 0 ? " + {$optionalCheckedCount} if-applicable" : '';
+
             ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
                 'action' => 'GSU_VERIFIED',
                 'actor_id' => $actorEmployeeId,
-                'remarks' => "All attachment checklist items manually verified by Procurement Officer. Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Processor).",
+                'remarks' => "Verified {$svp['svp_code']} document checklist ({$requiredCount}/{$requiredCount} required{$optionalNote}). Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Processor).",
             ]);
         });
 
@@ -148,117 +182,6 @@ class TransmittalService
             ->first();
 
         return $user?->employee;
-    }
-
-    /**
-     * Automatically create a formal Transmittal & log entry when a single PR transitions between workflow stages.
-     */
-    public function createAutoStageTransmittal(
-        ProcurementFolder $folder,
-        string $stage,
-        int $actorEmployeeId,
-        ?string $remarks = null
-    ): Transmittal {
-        $folder->loadMissing(['office', 'recommendedBy', 'approvedBy']);
-        $actor = Employee::find($actorEmployeeId);
-        $actorUserId = auth()->id();
-        $procOfficer = $stage === 'RECOMMENDING_TO_GSU' ? $this->resolveActiveProcurementOfficer() : null;
-
-        $meta = match ($stage) {
-            'CREATOR_TO_RECOMMENDING' => [
-                'from_office' => $folder->office?->name ?? $folder->requesting_unit ?? ($actor?->office_division ?: 'Requesting Unit'),
-                'from_office_id' => $folder->office_id,
-                'to_office' => $folder->recommendedBy
-                    ? ($folder->recommendedBy->fullname . ' (' . ($folder->recommendedBy->designation ?: 'Recommending Officer') . ')')
-                    : 'Recommending Officer',
-                'to_office_id' => null,
-                'to_employee_id' => $folder->recommended_by_id,
-                'to_role' => null,
-                'log_action' => 'FORWARDED_TO_RECOMMENDING',
-            ],
-            'RECOMMENDING_TO_GSU' => [
-                'from_office' => $actor
-                    ? ($actor->fullname . ' — ' . ($actor->office_division ?: 'Recommending Office'))
-                    : 'Recommending Office',
-                'from_office_id' => $folder->office_id,
-                'to_office' => $procOfficer
-                    ? ($procOfficer->fullname . ' (' . ($procOfficer->designation ?: 'Procurement Officer') . ')')
-                    : 'Procurement Officer',
-                'to_office_id' => Office::where('acronym', 'GSU')->value('id'),
-                'to_employee_id' => $procOfficer?->id,
-                'to_role' => 'Procurement Officer',
-                'log_action' => 'FORWARDED_TO_GSU',
-            ],
-            'BUDGET_TO_APPROVING' => [
-                'from_office' => 'Comptrollership Unit — Budget Officer',
-                'from_office_id' => null,
-                'to_office' => $folder->approvedBy
-                    ? ($folder->approvedBy->fullname . ' (' . ($folder->approvedBy->designation ?: 'Approving Officer') . ')')
-                    : 'Approving Officer',
-                'to_office_id' => null,
-                'to_employee_id' => $folder->approved_by_id,
-                'to_role' => null,
-                'log_action' => 'FORWARDED_TO_APPROVING',
-            ],
-            default => throw new \InvalidArgumentException("Unsupported auto transmittal stage: {$stage}"),
-        };
-
-        return DB::transaction(function () use ($folder, $stage, $meta, $actorEmployeeId, $actorUserId, $remarks) {
-            $now = now();
-
-            $transmittal = Transmittal::create([
-                'transmittal_number' => Transmittal::generateNextNumber(),
-                'stage' => $stage,
-                'from_office' => $meta['from_office'],
-                'from_office_id' => $meta['from_office_id'],
-                'to_office' => $meta['to_office'],
-                'to_office_id' => $meta['to_office_id'],
-                'to_employee_id' => $meta['to_employee_id'],
-                'to_role' => $meta['to_role'],
-                'forwarded_by_id' => $actorEmployeeId,
-                'forwarded_at' => $now,
-                'status' => 'IN_TRANSIT',
-                'remarks' => $remarks ?: null,
-            ]);
-
-            $transmittal->items()->create([
-                'procurement_folder_id' => $folder->id,
-            ]);
-
-            if ($meta['to_employee_id']) {
-                ApprovalTask::where('document_type', ProcurementFolder::class)
-                    ->where('document_id', $folder->id)
-                    ->where('target_employee_id', $meta['to_employee_id'])
-                    ->where('status', 'PENDING')
-                    ->update([
-                        'transmittal_id' => $transmittal->id,
-                        'received_at' => null,
-                        'received_by_employee_id' => null,
-                    ]);
-            }
-
-            TransmittalLog::create([
-                'transmittal_id' => $transmittal->id,
-                'procurement_folder_id' => $folder->id,
-                'action' => 'FORWARDED',
-                'actor_employee_id' => $actorEmployeeId,
-                'actor_user_id' => $actorUserId,
-                'from_office' => $meta['from_office'],
-                'to_office' => $meta['to_office'],
-                'to_employee_id' => $meta['to_employee_id'],
-                'remarks' => $remarks ?: "Forwarded via Transmittal {$transmittal->transmittal_number} ({$transmittal->stage_label}).",
-                'logged_at' => $now,
-            ]);
-
-            ProcurementLog::create([
-                'procurement_folder_id' => $folder->id,
-                'action' => $meta['log_action'],
-                'actor_id' => $actorEmployeeId,
-                'remarks' => "Forwarded to {$meta['to_office']} via Transmittal {$transmittal->transmittal_number}" . ($remarks ? " — {$remarks}" : '. Awaiting officer receipt.'),
-            ]);
-
-            return $transmittal->load(['folders.office', 'folders.prItems', 'forwardedBy', 'toEmployee']);
-        });
     }
 
     /**

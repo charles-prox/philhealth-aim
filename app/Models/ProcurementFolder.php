@@ -11,6 +11,47 @@ class ProcurementFolder extends Model
 {
     use HasUuids;
 
+    public const REQUEST_TYPES = [
+        'STANDARD_PROCUREMENT' => [
+            'label' => 'Standard Procurement',
+            'short' => 'Standard Procurement',
+            'description' => 'Follows the standard process: Canvass, Abstract of Canvass (AOC), PO/JO, Delivery, Inspection & Acceptance Report (IAR), then Payment.',
+            'badge' => 'bg-blue-50 text-[#001e40] border border-blue-200',
+            'requires_po' => true,
+        ],
+        'KALIWAAN' => [
+            'label' => 'Kaliwaan (Urgent)',
+            'short' => 'Kaliwaan',
+            'description' => 'Urgent payment-before-delivery process: PR to PO/JO to Disbursement Voucher (DV) for early check release, followed by Delivery and IAR.',
+            'badge' => 'bg-amber-50 text-amber-800 border border-amber-300',
+            'requires_po' => true,
+        ],
+        'REIMBURSEMENT_PETTY_CASH' => [
+            'label' => 'Reimbursement / Petty Cash',
+            'short' => 'Reimbursement / Petty Cash',
+            'description' => 'No PO/JO required. Once approved, the PR is returned to the requesting office / end-user for reimbursement or petty cash processing.',
+            'badge' => 'bg-teal-50 text-teal-800 border border-teal-200',
+            'requires_po' => false,
+        ],
+        'CASH_ADVANCE' => [
+            'label' => 'Cash Advance',
+            'short' => 'Cash Advance',
+            'description' => 'No PO/JO required. Once approved, the requesting office / end-user processes payment directly via cash advance.',
+            'badge' => 'bg-purple-50 text-purple-800 border border-purple-200',
+            'requires_po' => false,
+        ],
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    public static function requestTypeOptions(): array
+    {
+        return collect(self::REQUEST_TYPES)
+            ->map(fn (array $meta) => $meta['label'])
+            ->all();
+    }
+
     protected static function booted()
     {
         static::saving(function ($folder) {
@@ -158,6 +199,7 @@ class ProcurementFolder extends Model
         'budget_cob_year',
         'budget_remarks',
         'procurement_category',
+        'request_type',
         'event_start_date',
         'event_end_date',
     ];
@@ -302,6 +344,38 @@ class ProcurementFolder extends Model
         ];
 
         return $statuses[$this->status] ?? str_replace('_', ' ', $this->status);
+    }
+
+    public function getRequestTypeMetaAttribute(): array
+    {
+        $key = $this->request_type ?: 'STANDARD_PROCUREMENT';
+
+        return self::REQUEST_TYPES[$key] ?? self::REQUEST_TYPES['STANDARD_PROCUREMENT'];
+    }
+
+    public function getRequestTypeLabelAttribute(): string
+    {
+        return $this->request_type_meta['label'];
+    }
+
+    public function getRequestTypeShortAttribute(): string
+    {
+        return $this->request_type_meta['short'];
+    }
+
+    public function getRequestTypeDescriptionAttribute(): string
+    {
+        return $this->request_type_meta['description'];
+    }
+
+    public function getRequestTypeBadgeClassAttribute(): string
+    {
+        return $this->request_type_meta['badge'];
+    }
+
+    public function requiresPoJo(): bool
+    {
+        return (bool) ($this->request_type_meta['requires_po'] ?? true);
     }
 
     public function applySignature(int $employeeId): void

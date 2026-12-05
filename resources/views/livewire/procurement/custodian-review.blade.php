@@ -206,6 +206,10 @@ new #[Layout('layouts.app')] class extends Component
                     <h3 class="font-bold text-sm text-[#001e40]">Request Summary</h3>
                 </div>
                 <div class="p-5 space-y-3 text-xs">
+                    <div class="flex justify-between items-center gap-2">
+                        <span class="text-[#43474f] font-semibold">Type of Request</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $folder->request_type_badge_class }}">{{ $folder->request_type_label }}</span>
+                    </div>
                     <div class="flex justify-between">
                         <span class="text-[#43474f] font-semibold">Requesting Unit</span>
                         <span class="font-bold text-[#001e40] text-right">{{ $folder->requesting_unit ?? '—' }}</span>

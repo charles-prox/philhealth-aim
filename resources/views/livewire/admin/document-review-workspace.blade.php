@@ -267,7 +267,14 @@ new #[Layout('layouts.app')] class extends Component
             <span class="material-symbols-outlined text-sm">arrow_back</span>
             Back to Approval Desk
         </a>
-        <span class="text-xs text-[#43474f] font-mono">TASK-ID: #{{ $task->id }}</span>
+        <div class="flex items-center gap-2.5">
+            @if($task->document instanceof \App\Models\ProcurementFolder)
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $task->document->request_type_badge_class }}">
+                    {{ $task->document->request_type_label }}
+                </span>
+            @endif
+            <span class="text-xs text-[#43474f] font-mono">TASK-ID: #{{ $task->id }}</span>
+        </div>
     </div>
 
     {{-- Split-Screen Workspace Grid --}}

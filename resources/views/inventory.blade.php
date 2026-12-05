@@ -10,9 +10,7 @@
         $stockOptions = \App\Models\InventoryItem::orderBy('description')
             ->pluck('description', 'id')
             ->toArray();
-        $categoryOptions = \App\Models\ProcurementCategory::orderBy('name')
-            ->pluck('name', 'name')
-            ->toArray();
+        $categoryOptions = \App\Models\ProcurementCategory::groupedDropdownOptions();
     @endphp
 
     <div class="p-container-padding bg-background flex flex-col gap-6">

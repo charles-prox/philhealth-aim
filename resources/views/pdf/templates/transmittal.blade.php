@@ -362,7 +362,7 @@
                     <td>
                         <div>{{ \Illuminate\Support\Str::limit($folder->overall_purpose ?: '—', 140) }}</div>
                         <div class="muted" style="margin-top: 2px;">
-                            {{ $folder->procurement_category ?: 'Standard' }} · {{ $folder->prItems->count() }} {{ \Illuminate\Support\Str::plural('item', $folder->prItems->count()) }}
+                            <strong>{{ $folder->request_type_label }}</strong> · {{ $folder->procurement_category ?: 'Standard' }} · {{ $folder->prItems->count() }} {{ \Illuminate\Support\Str::plural('item', $folder->prItems->count()) }}
                         </div>
                     </td>
                     <td>

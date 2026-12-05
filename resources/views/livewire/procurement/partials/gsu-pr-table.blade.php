@@ -34,7 +34,12 @@
                         <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                            @forelse($folders as $folder)
                             <tr class="hover:bg-[#f4f3f8] transition-colors">
-                                <td class="p-table-cell-padding font-bold text-[#43474f] font-mono text-xs">{{ $folder->tracking_number }}</td>
+                                <td class="p-table-cell-padding">
+                                    <div class="font-bold text-[#43474f] font-mono text-xs">{{ $folder->tracking_number }}</div>
+                                    <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
+                                        {{ $folder->request_type_short }}
+                                    </span>
+                                </td>
                                 <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $folder->pr_number ?? '—' }}</td>
                                 <td class="p-table-cell-padding text-[#1a1c1f]">{{ $folder->created_at->format('M d, Y') }}</td>
                                 @php
@@ -226,9 +231,14 @@
                             <tr class="hover:bg-[#f4f3f8] transition-colors">
                                 <td class="p-table-cell-padding font-bold text-[#001e40]">
                                     <div>{{ $folder->tracking_number ?? '—' }}</div>
-                                    @if($incomingTrm)
-                                        <span class="font-mono text-[10px] text-[#43474f]">{{ $incomingTrm->transmittal_number }}</span>
-                                    @endif
+                                    <div class="flex flex-wrap items-center gap-1 mt-1">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
+                                            {{ $folder->request_type_short }}
+                                        </span>
+                                        @if($incomingTrm)
+                                            <span class="font-mono text-[10px] text-[#43474f]">{{ $incomingTrm->transmittal_number }}</span>
+                                        @endif
+                                    </div>
                                     @if($this->checkIsPossibleDuplicate($folder))
                                         <span class="inline-flex items-center gap-1 bg-[#fff3cd] text-[#856404] border border-[#ffeeba] px-1.5 py-0.5 rounded text-[10px] font-bold mt-1">
                                             <span class="material-symbols-outlined text-[12px] font-bold">warning</span> Potential Duplicate

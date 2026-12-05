@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\ProcurementController;
 use App\Livewire\Admin\CategoryManagementPortal;
-use App\Livewire\Admin\CategoryRequestPortal;
 use App\Livewire\Events\EventsPortal;
 use App\Livewire\Procurement\CuProcessorDesk;
 use App\Livewire\Procurement\TransmittalsPortal;
@@ -121,10 +120,6 @@ Volt::route('admin/unified-desk', 'admin.unified-approval-desk')
 Volt::route('admin/document-workspace/{taskId}', 'admin.document-review-workspace')
     ->middleware(['auth'])
     ->name('admin.document-workspace');
-
-Route::get('admin/category-requests', CategoryRequestPortal::class)
-    ->middleware(['auth'])
-    ->name('admin.category-requests');
 
 Route::get('admin/categories', CategoryManagementPortal::class)
     ->middleware(['auth'])

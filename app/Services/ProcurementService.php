@@ -66,6 +66,7 @@ class ProcurementService
                     'office_id' => auth()->user()->office_id,
                     'created_by_id' => auth()->id(),
                     'procurement_category' => $folderData['procurementCategory'],
+                    'request_type' => $folderData['requestType'] ?? 'STANDARD_PROCUREMENT',
                     'event_start_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
                     'event_end_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
                 ]);
@@ -87,6 +88,7 @@ class ProcurementService
                     'office_id' => auth()->user()->office_id,
                     'created_by_id' => auth()->id(),
                     'procurement_category' => $folderData['procurementCategory'],
+                    'request_type' => $folderData['requestType'] ?? 'STANDARD_PROCUREMENT',
                     'event_start_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
                     'event_end_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
                 ]);

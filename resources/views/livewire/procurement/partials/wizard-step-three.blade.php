@@ -12,6 +12,15 @@
             <div class="space-y-1.5">
                 <p class="text-[10px] uppercase font-bold tracking-widest text-[#43474f]/50">PhilHealth AIM · Region X</p>
                 <h4 class="text-lg font-bold text-[#001e40]">PR Proposal</h4>
+                @php
+                    $reviewReqMeta = \App\Models\ProcurementFolder::REQUEST_TYPES[$form->requestType] ?? \App\Models\ProcurementFolder::REQUEST_TYPES['STANDARD_PROCUREMENT'];
+                @endphp
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $reviewReqMeta['badge'] }}">
+                        {{ $reviewReqMeta['label'] }}
+                    </span>
+                    <span class="text-[11px] text-[#43474f]">{{ $reviewReqMeta['description'] }}</span>
+                </div>
                 @if($form->purpose)
                     <p class="text-[12px] text-[#43474f] leading-relaxed max-w-2xl"><strong class="text-[#001e40]">Purpose:</strong> {{ $form->purpose }}</p>
                 @endif

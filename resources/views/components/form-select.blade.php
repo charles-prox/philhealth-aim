@@ -1,4 +1,4 @@
-@props(['label', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom'])
+@props(['label', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom', 'wrap' => false])
 
 <div class="flex flex-col gap-2" 
      :class="open ? 'relative z-[9999]' : ''"
@@ -53,7 +53,11 @@
                     // It's a group
                     let groupItems = Object.entries(value);
                     if (this.searchTerm) {
-                        groupItems = groupItems.filter(([k, v]) => String(v).toLowerCase().includes(this.searchTerm.toLowerCase()));
+                        const term = this.searchTerm.toLowerCase();
+                        const groupMatches = String(key).toLowerCase().includes(term);
+                        if (!groupMatches) {
+                            groupItems = groupItems.filter(([k, v]) => String(v).toLowerCase().includes(term));
+                        }
                     }
                     if (groupItems.length > 0) {
                         result.push({ isGroup: true, label: key, items: groupItems });
@@ -144,7 +148,7 @@
                         {{ $icon }}
                     </span>
                 @endif
-                <span class="text-[#1a1c1f] whitespace-nowrap truncate pr-2" x-text="displayLabel"></span>
+                <span class="text-[#1a1c1f] text-left pr-2 {{ $wrap ? 'whitespace-normal break-words leading-snug' : 'whitespace-nowrap truncate' }}" x-text="displayLabel"></span>
             </div>
             <span class="material-symbols-outlined inline-block text-[#43474f] text-[20px] transition-transform duration-200 flex-shrink-0" :class="open ? 'rotate-180' : 'rotate-0'">
                 expand_more
@@ -171,7 +175,7 @@
                 </div>
             @endif
 
-            <div class="max-h-60 overflow-y-auto custom-scrollbar p-1">
+            <div class="max-h-72 overflow-y-auto custom-scrollbar p-1">
                 <template x-for="(item, index) in filteredOptions" :key="index">
                     <div>
                         <template x-if="item.isGroup">
@@ -190,7 +194,7 @@
                                                     </div>
                                                 </template>
                                                 <template x-if="!lab.includes(' — ')">
-                                                    <span class="whitespace-nowrap truncate block" :class="isSelected(val) ? 'font-bold text-[#001e40]' : ''" x-text="lab"></span>
+                                                    <span class="whitespace-normal break-words leading-snug block" :class="isSelected(val) ? 'font-bold text-[#001e40]' : ''" x-text="lab"></span>
                                                 </template>
                                             </div>
                                             <span x-show="isSelected(val)" class="material-symbols-outlined text-[18px] text-[#001e40] flex-shrink-0">check</span>
@@ -211,7 +215,7 @@
                                         </div>
                                     </template>
                                     <template x-if="!item.label.includes(' — ')">
-                                        <span class="whitespace-nowrap truncate block" :class="isSelected(item.value) ? 'font-bold text-[#001e40]' : ''" x-text="item.label"></span>
+                                        <span class="whitespace-normal break-words leading-snug block" :class="isSelected(item.value) ? 'font-bold text-[#001e40]' : ''" x-text="item.label"></span>
                                     </template>
                                 </div>
                                 <span x-show="isSelected(item.value)" class="material-symbols-outlined text-[18px] text-[#001e40] flex-shrink-0">check</span>

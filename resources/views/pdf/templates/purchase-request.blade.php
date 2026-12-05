@@ -446,6 +446,12 @@
                                     {{ $folder->created_at ? $folder->created_at->format('F d, Y') : now()->format('F d, Y') }}
                                 </td>
                             </tr>
+                            <tr>
+                                <td colspan="2" style="padding-top: 6px; font-size: 10.5px;">
+                                    <strong>Type of Request:</strong> {{ $folder->request_type_label }}
+                                </td>
+                                <td colspan="3"></td>
+                            </tr>
                         </table>
 
                         <table class="main-table">

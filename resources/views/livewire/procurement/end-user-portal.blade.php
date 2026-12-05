@@ -94,6 +94,7 @@ new class extends Component
         $this->currentStep = 1;
         $this->form->trackingNumber = $this->generateTrackingNumber();
         $this->form->procurementCategory = '';
+        $this->form->requestType = 'STANDARD_PROCUREMENT';
         $this->form->isTiedToEvent = null;
         $this->form->eventDate = null;
 
@@ -104,6 +105,7 @@ new class extends Component
             $this->form->recommendedById = $folder->recommended_by_id;
             $this->form->approvedById = $folder->approved_by_id;
             $this->form->procurementCategory = $folder->procurement_category ?? '';
+            $this->form->requestType = $folder->request_type ?: 'STANDARD_PROCUREMENT';
             $this->form->isTiedToEvent = $folder->event_start_date !== null;
             $this->form->eventDate = $folder->event_start_date ? $folder->event_start_date->format('Y-m-d') : null;
 
@@ -467,9 +469,19 @@ new class extends Component
     #[Computed]
     public function categories(): array
     {
-        return \App\Models\ProcurementCategory::alphabetical()
-            ->pluck('name', 'name')
-            ->toArray();
+        return \App\Models\ProcurementCategory::groupedDropdownOptions();
+    }
+
+    #[Computed]
+    public function selectedCategoryModel(): ?\App\Models\ProcurementCategory
+    {
+        if (empty($this->form->procurementCategory)) {
+            return null;
+        }
+
+        return \App\Models\ProcurementCategory::svpOnly()
+            ->where('name', $this->form->procurementCategory)
+            ->first();
     }
 }; ?>
 

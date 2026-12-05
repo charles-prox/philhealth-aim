@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Forms;
 
+use App\Models\ProcurementFolder;
 use Livewire\Attributes\Validate;
 use Livewire\Form;
 
@@ -16,6 +17,8 @@ class ProcurementForm extends Form
     public ?int $approvedById = null;
 
     public string $procurementCategory = '';
+
+    public string $requestType = 'STANDARD_PROCUREMENT';
 
     public ?bool $isTiedToEvent = null;
 
@@ -32,14 +35,17 @@ class ProcurementForm extends Form
             'recommendedById' => 'required|integer|in:' . $validRecommenderIds,
             'approvedById' => 'required|integer|in:' . $validApproverIds,
             'procurementCategory' => 'required|string',
+            'requestType' => 'required|string|in:' . implode(',', array_keys(ProcurementFolder::REQUEST_TYPES)),
             'isTiedToEvent' => 'required|boolean',
             'eventDate' => 'required_if:isTiedToEvent,true|nullable|date|after:today',
         ], [
             'recommendedById.in' => 'The selected recommending officer is not an authorized signatory for this PR.',
             'approvedById.in' => 'The selected approving officer is not an authorized signatory for this PR.',
-            'procurementCategory.required' => 'Operational Constraint: Please select a baseline procurement classification category.',
-            'eventDate.required_if' => 'Logistics Requirement: Because this request is tied to an event, you must specify the scheduled date of the event.',
-            'eventDate.after' => 'Timeline Violation: The targeted event date must be a future calendar date (after today).',
+            'procurementCategory.required' => 'Please select a procurement category.',
+            'requestType.required' => 'Please select the type of request for this Purchase Request.',
+            'requestType.in' => 'The selected type of request is invalid.',
+            'eventDate.required_if' => 'Because this request is tied to an event, please specify the date of the event.',
+            'eventDate.after' => 'The event date must be a future date (after today).',
         ]);
     }
 

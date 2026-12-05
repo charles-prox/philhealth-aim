@@ -1,76 +1,102 @@
 <div class="p-container-padding bg-background flex flex-col gap-6">
+    @section('header_title', 'Procurement Categories')
+
     <div class="flex flex-wrap justify-between items-center gap-4">
         <div>
-            <h1 class="text-xl font-bold text-on-surface">COA Category Management</h1>
-            <p class="text-xs text-on-surface-variant mt-1">Register and manage active procurement categories, budget classes, and UACS object codes.</p>
+            <h1 class="text-xl font-bold text-on-surface">Procurement Categories (Small Value Procurement)</h1>
+            <p class="text-xs text-on-surface-variant mt-1">
+                Official Small Value Procurement (Section 34) categories grouped per SVP checklist under PhilHealth Corporate Memorandum No. 2026-0001.
+            </p>
         </div>
-        <button wire:click="openCreateModal" class="px-4 py-2.5 bg-primary text-on-primary hover:bg-[#003366] rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
-            Add New Category
-        </button>
+        <span class="px-3 py-1.5 rounded-full bg-[#d5e3ff] text-[#001b3c] text-[11px] font-bold">
+            CM 2026-0001 · SVP1–SVP4
+        </span>
     </div>
 
-    <!-- Search Controls -->
+    {{-- Search Controls --}}
     <div class="flex gap-4">
-        <input type="text" wire:model.live="search" placeholder="Search by category name or UACS code..." class="w-full max-w-sm text-xs p-2.5 bg-surface border border-outline-variant rounded-lg focus:outline-primary shadow-sm" />
+        <input type="text"
+               wire:model.live="search"
+               placeholder="Search by SVP code (e.g. SVP1) or category name..."
+               class="w-full max-w-md text-xs p-2.5 bg-surface border border-outline-variant rounded-lg focus:outline-primary shadow-sm" />
     </div>
 
-    <!-- Categories List Table -->
-    <div class="bg-white border border-outline-variant rounded-xl overflow-hidden shadow-sm">
-        <div class="overflow-x-auto custom-scrollbar">
-        <table class="w-full border-collapse text-left text-xs">
-            <thead class="bg-surface-container-high border-b border-outline-variant font-bold text-on-surface-variant">
-                <tr>
-                    <th class="p-4">Category Name</th>
-                    <th class="p-4">UACS Code</th>
-                    <th class="p-4">Budget Classification</th>
-                    <th class="p-4">Tracking Requirement</th>
-                    <th class="p-4">Required Attachment</th>
-                    <th class="p-4 text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-outline-variant font-semibold text-on-surface">
-                @forelse($categories as $cat)
-                    <tr class="hover:bg-surface-container-low transition-colors">
-                        <td class="p-4 font-bold">{{ $cat->name }}</td>
-                        <td class="p-4 font-mono text-outline">{{ $cat->uacs_code }}</td>
-                        <td class="p-4">
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase {{ $cat->budget_class === 'MOOE' ? 'bg-[#d5e3ff] text-[#001b3c]' : 'bg-amber-100 text-amber-900' }}">
-                                {{ $cat->budget_class === 'MOOE' ? 'MOOE' : 'Capital Outlay' }}
+    {{-- Grouped SVP Categories List --}}
+    <div class="flex flex-col gap-5">
+        @forelse($groupedCategories as $svpCode => $items)
+            @php
+                $representative = $items->first();
+                $requiredCount = $representative->required_checklist_count;
+                $optionalCount = $representative->optional_checklist_count;
+                $totalChecklist = count($representative->checklist_items ?? []);
+            @endphp
+            <div class="bg-white border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+                {{-- SVP Group Header --}}
+                <div class="px-5 py-3.5 bg-surface-container-high border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-[#001e40] text-white font-mono text-xs font-bold tracking-wider">
+                            {{ $svpCode }}
+                        </span>
+                        <div>
+                            <h2 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">
+                                {{ $representative->mode_of_procurement }}
+                            </h2>
+                            <p class="text-[11px] text-on-surface-variant mt-0.5">
+                                {{ $items->count() }} {{ \Illuminate\Support\Str::plural('category', $items->count()) }} · {{ $totalChecklist }} checklist items ({{ $requiredCount }} required{{ $optionalCount > 0 ? ", {$optionalCount} if applicable" : '' }})
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                            {{ $requiredCount }} Required
+                        </span>
+                        @if($optionalCount > 0)
+                            <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                {{ $optionalCount }} If Applicable
                             </span>
-                        </td>
-                        <td class="p-4">
-                            <span class="px-2 py-0.5 rounded bg-surface-container-highest text-on-surface text-[10px] font-bold">
-                                {{ $cat->tracking_type }}
-                            </span>
-                        </td>
-                        <td class="p-4 text-on-surface-variant">{{ $cat->audit_requirement }}</td>
-                        <td class="p-4 text-right">
-                            <div class="flex items-center justify-end gap-1">
-                                <x-icon-button wire:click="openEditModal({{ $cat->id }})"
-                                               icon="edit"
+                        @endif
+                        <x-icon-button wire:click="openChecklistModal({{ $representative->id }})"
+                                       icon="checklist"
+                                       variant="tertiary"
+                                       size="sm"
+                                       tooltip="View {{ $svpCode }} Document Checklist" />
+                    </div>
+                </div>
+
+                {{-- Individual Categories List --}}
+                <ul class="divide-y divide-outline-variant">
+                    @foreach($items as $index => $cat)
+                        @php $prCount = $usageCounts[$cat->name] ?? 0; @endphp
+                        <li class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors">
+                            <div class="flex items-start gap-3 min-w-0 flex-1">
+                                <span class="mt-0.5 w-5 h-5 rounded-full bg-[#d5e3ff] text-[#001b3c] font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {{ $index + 1 }}
+                                </span>
+                                <span class="text-xs font-bold text-[#001e40] leading-snug break-words">
+                                    {{ $cat->name }}
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-3 shrink-0">
+                                <span class="px-2.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface text-[11px] font-bold" title="Linked Purchase Requests">
+                                    {{ $prCount }} {{ \Illuminate\Support\Str::plural('PR', $prCount) }}
+                                </span>
+                                <x-icon-button wire:click="openChecklistModal({{ $cat->id }})"
+                                               icon="checklist"
                                                variant="tertiary"
                                                size="sm"
-                                               tooltip="Edit Category" />
-                                <x-icon-button wire:click="openDeleteModal({{ $cat->id }})"
-                                               icon="delete"
-                                               variant="danger-ghost"
-                                               size="sm"
-                                               tooltip="Delete Category" />
+                                               tooltip="View {{ $svpCode }} Document Checklist" />
                             </div>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="p-8 text-center text-on-surface-variant">No matching categories found in the registry.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-        </div>
-        <x-pagination :paginator="$categories" label="categories" />
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @empty
+            <div class="bg-white border border-outline-variant rounded-xl p-8 text-center text-xs text-on-surface-variant shadow-sm">
+                No matching Small Value Procurement categories found.
+            </div>
+        @endforelse
     </div>
 
-    <!-- Compliant Partials Modal Inclusion -->
     @include('livewire.admin.category-management.partials.category-modals')
 </div>

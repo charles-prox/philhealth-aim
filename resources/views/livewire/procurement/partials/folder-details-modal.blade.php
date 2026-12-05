@@ -37,6 +37,11 @@
                                     <span class="px-2 py-0.5 bg-[#eeedf2] text-[#43474f]/60 rounded italic text-[11px] ml-1">Not assigned</span>
                                 @endif
                             </div>
+                            <div>
+                                <strong class="text-[#43474f]">Type of Request:</strong>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ml-1 {{ $vf->request_type_badge_class }}">{{ $vf->request_type_label }}</span>
+                                <p class="text-[11px] text-[#43474f] mt-1 leading-snug">{{ $vf->request_type_description }}</p>
+                            </div>
                             <div><strong class="text-[#43474f]">Procurement Method:</strong> {{ $vf->procurement_method ?: 'Shopping' }}</div>
                             <div><strong class="text-[#43474f]">Created At:</strong> {{ $vf->created_at ? $vf->created_at->format('Y-m-d H:i') : '' }}</div>
                         </div>
