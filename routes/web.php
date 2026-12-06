@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ProcurementController;
+use App\Livewire\Admin\AccountCodePortal;
 use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Events\EventsPortal;
 use App\Livewire\Procurement\CuProcessorDesk;
@@ -124,6 +125,10 @@ Volt::route('admin/document-workspace/{taskId}', 'admin.document-review-workspac
 Route::get('admin/categories', CategoryManagementPortal::class)
     ->middleware(['auth'])
     ->name('admin.categories');
+
+Route::get('admin/account-codes', AccountCodePortal::class)
+    ->middleware(['auth'])
+    ->name('admin.account-codes');
 
 // COB Management Module
 Volt::route('cob/registry', 'cob.cob-registry')

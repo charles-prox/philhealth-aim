@@ -122,12 +122,12 @@ new #[Layout('layouts.app')] class extends Component
         if ($this->isBudgetOfficer) {
             $this->validate([
                 'budgetPpaCode' => 'required|string|max:100',
-                'budgetCode'    => 'required|string|max:100',
+                'budgetCode'    => 'required|string|max:255',
                 'budgetCobYear' => 'required|string|max:50',
                 'budgetRemarks' => 'nullable|string|max:1000',
             ], [
                 'budgetPpaCode.required' => 'Operational Rule: You must verify and enter the Charge To / PPA Code.',
-                'budgetCode.required'    => 'Operational Rule: You must verify and enter the Expense Code.',
+                'budgetCode.required'    => 'Operational Rule: You must verify and select or enter the Account / Expense Code.',
                 'budgetCobYear.required' => 'Operational Rule: You must verify and enter the Fund C.O.R / COB Year.',
             ]);
 
@@ -436,15 +436,32 @@ new #[Layout('layouts.app')] class extends Component
                                         Verify the actual budget availability and CU stamp details below before affixing your Budget Officer signature onto the Comptrollership stamp.
                                     </p>
                                     <div class="space-y-2">
+                                        @php
+                                            $budgetYearInt = is_numeric($budgetCobYear) ? (int) $budgetCobYear : null;
+                                            $budgetAccountOptions = \App\Models\AccountCode::groupedOptionsForYear($budgetYearInt, $budgetCode);
+                                        @endphp
                                         <div>
                                             <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Fund C.O.R (COB Year) <span class="text-red-600">*</span></label>
-                                            <input type="text" wire:model="budgetCobYear" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. 2026">
+                                            <input type="text" wire:model.live.debounce.300ms="budgetCobYear" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. 2026">
                                             @error('budgetCobYear') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
                                         </div>
                                         <div>
-                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Expense Code <span class="text-red-600">*</span></label>
-                                            <input type="text" wire:model="budgetCode" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. Traveling Expenses / 5020101000">
-                                            @error('budgetCode') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
+                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Account / Expense Code <span class="text-red-600">*</span></label>
+                                            @if(!empty($budgetAccountOptions))
+                                                <x-form-select
+                                                    label=""
+                                                    placeholder="Select Account Code for FY {{ $budgetCobYear ?: now()->year }}..."
+                                                    icon="account_balance_wallet"
+                                                    searchable
+                                                    wrap
+                                                    wire:model="budgetCode"
+                                                    :options="$budgetAccountOptions"
+                                                    :error="$errors->first('budgetCode')"
+                                                />
+                                            @else
+                                                <input type="text" wire:model="budgetCode" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. 5020301001 - Office Supplies Expenses">
+                                                @error('budgetCode') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
+                                            @endif
                                         </div>
                                         <div>
                                             <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Charge To (PPA Code) <span class="text-red-600">*</span></label>

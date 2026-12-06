@@ -198,6 +198,10 @@ new class extends Component
             <x-sidebar-link :href="route('admin.categories')" :active="request()->routeIs('admin.categories')" icon="category">
                 Procurement Categories
             </x-sidebar-link>
+
+            <x-sidebar-link :href="route('admin.account-codes')" :active="request()->routeIs('admin.account-codes')" icon="account_balance_wallet">
+                Account Codes
+            </x-sidebar-link>
         @endrole
     </nav>
 </aside>

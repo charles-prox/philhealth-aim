@@ -46,16 +46,30 @@
 
                         <div>
                             <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Fund C.O.R / COB Year <span class="text-[#ba1a1a]">*</span></label>
-                            <input type="text" wire:model="budgetCobYear" required
+                            <input type="text" wire:model.live.debounce.300ms="budgetCobYear" required
                                    class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
                             @error('budgetCobYear') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
                         </div>
 
                         <div>
-                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Expense Code <span class="text-[#ba1a1a]">*</span></label>
-                            <input type="text" wire:model="budgetCode" required
-                                   class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
-                            @error('budgetCode') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Account / Expense Code <span class="text-[#ba1a1a]">*</span></label>
+                            @if(!empty($accountCodeOptions))
+                                <x-form-select
+                                    label=""
+                                    placeholder="Select Account Code for FY {{ $budgetCobYear ?: now()->year }}..."
+                                    icon="account_balance_wallet"
+                                    searchable
+                                    wrap
+                                    wire:model="budgetCode"
+                                    :options="$accountCodeOptions"
+                                    :error="$errors->first('budgetCode')"
+                                />
+                            @else
+                                <input type="text" wire:model="budgetCode" required
+                                       placeholder="e.g. 5020301001 - Office Supplies Expenses"
+                                       class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                                @error('budgetCode') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                            @endif
                         </div>
 
                         <div>

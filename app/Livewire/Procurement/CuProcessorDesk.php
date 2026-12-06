@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Procurement;
 
+use App\Models\AccountCode;
 use App\Models\BudgetYear;
 use App\Models\ProcurementFolder;
 use App\Models\Transmittal;
@@ -170,12 +171,12 @@ class CuProcessorDesk extends Component
     {
         $this->validate([
             'budgetCobYear' => 'required|string|max:50',
-            'budgetCode' => 'required|string|max:100',
+            'budgetCode' => 'required|string|max:255',
             'budgetPpaCode' => 'required|string|max:100',
             'budgetRemarks' => 'nullable|string|max:1000',
         ], [
             'budgetCobYear.required' => 'Please enter the Fund C.O.R / COB Year.',
-            'budgetCode.required' => 'Please enter the Expense Code.',
+            'budgetCode.required' => 'Please select or enter the Account / Expense Code.',
             'budgetPpaCode.required' => 'Please enter the Charge To / PPA Code.',
         ]);
 
@@ -280,6 +281,11 @@ class CuProcessorDesk extends Component
             ? Transmittal::with(['forwardedBy', 'items.folder.office', 'items.folder.prItems', 'items.receivedBy'])->find($this->receivingTransmittalId)
             : null;
 
+        $cobYearInt = is_numeric($this->budgetCobYear) ? (int) $this->budgetCobYear : null;
+        $accountCodeOptions = $this->showStampModal
+            ? AccountCode::groupedOptionsForYear($cobYearInt, $this->budgetCode)
+            : [];
+
         return view('livewire.procurement.cu-processor-desk', [
             'incomingTransmittals' => $incomingTransmittals,
             'receivedTransmittals' => $receivedTransmittals,
@@ -288,6 +294,7 @@ class CuProcessorDesk extends Component
             'budgetTransmittals' => $budgetTransmittals,
             'stampingFolder' => $stampingFolder,
             'receivingTransmittal' => $receivingTransmittal,
+            'accountCodeOptions' => $accountCodeOptions,
         ]);
     }
 }

@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             OfficeSeeder::class,
             SignatoryRegistrySeeder::class,
             ProcurementCategorySeeder::class,
+            AccountCodeSeeder::class,
         ]);
     }
 }
