@@ -476,7 +476,14 @@
                                 <tr>
                                     <td class="text-center">{{ $index + 1 }}</td>
                                     <td class="text-center">{{ $item->unit ?? 'pcs' }}</td>
-                                    <td>{{ $item->item_description_override }}</td>
+                                    <td>
+                                        <div>{{ $item->item_description_override }}</div>
+                                        @if($subCat = $item->expenditureSubCategory($folder))
+                                            <div style="font-size: 9px; color: #43474f; margin-top: 2px; font-style: italic;">
+                                                {{ $subCat['code'] }} ({{ $subCat['name'] }})
+                                            </div>
+                                        @endif
+                                    </td>
                                     <td class="text-center">{{ number_format($item->total_qty) }}</td>
                                     <td class="text-right">{{ number_format($item->estimated_unit_cost, 2) }}</td>
                                     <td class="text-right">{{ number_format($itemTotal, 2) }}</td>

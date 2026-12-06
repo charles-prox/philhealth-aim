@@ -186,6 +186,7 @@ class ProcurementFolder extends Model
         'gsu_accepted_at',
         'gsu_accepted_by_id',
         'gsu_checklist',
+        'philgeps_reference_number',
         'gsu_received_at',
         'gsu_received_by_id',
         'cu_received_at',
@@ -220,6 +221,62 @@ class ProcurementFolder extends Model
         'event_start_date' => 'date',
         'event_end_date' => 'date',
     ];
+
+    public const PHILGEPS_THRESHOLD = 50000.00;
+
+    public const CAPEX_UNIT_THRESHOLD = 50000.00;
+
+    /**
+     * Resolve the Small Value Procurement code (SVP1–SVP4) for this folder's selected category.
+     */
+    public function getSvpCodeAttribute(): ?string
+    {
+        $selected = trim((string) ($this->procurement_category ?? ''));
+        if ($selected === '') {
+            return null;
+        }
+
+        $definition = ProcurementCategory::findSvpDefinition($selected);
+        if ($definition) {
+            return $definition['svp_code'];
+        }
+
+        return ProcurementCategory::where('name', $selected)->value('svp_code');
+    }
+
+    /**
+     * Whether items in this PR should display CapEx / Semi-Ex expenditure sub-categories (SVP3 & SVP4).
+     */
+    public function usesExpenditureSubCategory(): bool
+    {
+        return in_array($this->svp_code, ['SVP3', 'SVP4'], true);
+    }
+
+    /**
+     * Total estimated PR amount across all line items.
+     */
+    public function getTotalAmountAttribute(): float
+    {
+        $items = $this->relationLoaded('prItems') ? $this->prItems : $this->prItems()->get();
+
+        return (float) $items->sum(function (PrItem $item): float {
+            if ($item->estimated_total_cost !== null && (float) $item->estimated_total_cost > 0) {
+                return (float) $item->estimated_total_cost;
+            }
+
+            $unitCost = (float) ($item->estimated_unit_cost ?? $item->unit_cost ?? 0.0);
+
+            return (float) ($item->total_qty ?? 0) * $unitCost;
+        });
+    }
+
+    /**
+     * Mandatory MPhilGEPS posting applies when total PR amount is strictly greater than ₱50,000.00.
+     */
+    public function requiresPhilgepsPosting(): bool
+    {
+        return $this->total_amount > self::PHILGEPS_THRESHOLD;
+    }
 
     public function prItems()
     {

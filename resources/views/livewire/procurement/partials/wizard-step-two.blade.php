@@ -56,6 +56,38 @@
                     </div>
                 </div>
 
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Event Scheduling Flag -->
+                    <div>
+                        <x-form-select 
+                            label="Is this request tied to an event?" 
+                            placeholder="Select Yes/No..." 
+                            icon="event" 
+                            required
+                            wire:model.live="form.isTiedToEvent" 
+                            :options="[
+                                '1' => 'Yes, scheduled event',
+                                '0' => 'No, regular purchase'
+                            ]" 
+                            :disabled="$inputsDisabled" 
+                            :error="$errors->first('form.isTiedToEvent')"
+                        />
+                    </div>
+
+                    <!-- Conditional Animated Date Field Input Element -->
+                    <div class="transition-all duration-200 {{ $form->isTiedToEvent ? 'opacity-100 scale-100' : 'opacity-40 pointer-events-none' }}">
+                        <x-form-input 
+                            type="date"
+                            label="Date of Event"
+                            icon="calendar_month"
+                            :required="$form->isTiedToEvent"
+                            wire:model="form.eventDate"
+                            :disabled="!$form->isTiedToEvent || $inputsDisabled"
+                            :error="$errors->first('form.eventDate')"
+                        />
+                    </div>
+                </div>
+
                 <div>
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Purpose / Justification <span class="text-[#ba1a1a]">*</span></label>
                     <textarea wire:model="form.purpose" placeholder="Provide the operational justification..." class="w-full px-4 py-3 bg-white border border-[#c3c6d1] rounded-xl text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all resize-none min-h-[100px]" {{ $inputsDisabled ? 'disabled' : '' }}></textarea>
@@ -71,6 +103,7 @@
 
                 <div class="space-y-4">
                     @php
+                        $isSvp3Or4 = in_array($this->selectedCategoryModel?->svp_code, ['SVP3', 'SVP4'], true);
                         $appLineItem = \App\Models\AppLineItem::find($selectedAppLineId);
                         $available = 0;
                         if ($appLineItem) {
@@ -110,6 +143,15 @@
                                             <div>
                                                 <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Item Particulars <span class="text-[#ba1a1a]">*</span></label>
                                                 <textarea wire:model.blur="basket.{{ $basketKey }}.description" x-model="basket['{{ $basketKey }}']['description']" placeholder="Enter detailed item particulars/description..." rows="3" class="w-full bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-[#001e40] outline-none text-[#001e40] resize-y" {{ $inputsDisabled ? 'disabled' : '' }}></textarea>
+                                                @if($isSvp3Or4)
+                                                    <div class="mt-1.5 flex items-center gap-1.5 text-[10px]">
+                                                        <span class="px-1.5 py-0.5 rounded font-bold uppercase tracking-wider text-[9px]"
+                                                              :class="parseFloat(basket['{{ $basketKey }}']?.unit_cost || 0) >= 50000 ? 'bg-indigo-50 text-indigo-800 border border-indigo-200' : 'bg-sky-50 text-sky-800 border border-sky-200'"
+                                                              x-text="parseFloat(basket['{{ $basketKey }}']?.unit_cost || 0) >= 50000 ? 'CapEx' : 'Semi-Ex'"></span>
+                                                        <span class="text-[#43474f] font-medium"
+                                                              x-text="parseFloat(basket['{{ $basketKey }}']?.unit_cost || 0) >= 50000 ? 'Capital Expenditure (Unit price ≥ ₱50,000)' : 'Semi-Expendable (Unit price below ₱50,000)'"></span>
+                                                    </div>
+                                                @endif
                                                 @error("basket.{$basketKey}.description")
                                                     <p class="text-[10px] text-[#ba1a1a] mt-1">{{ $message }}</p>
                                                 @enderror
@@ -190,7 +232,7 @@
                         <span class="material-symbols-outlined text-[18px]">category</span>
                     </div>
                     <div>
-                        <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">PR Categorization & Events</h4>
+                        <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">PR Categorization</h4>
                     </div>
                 </div>
                 
@@ -252,38 +294,13 @@
                                 <p class="text-[10px] text-[#43474f]">
                                     The Procurement Officer will verify your submitted attachments against the official <strong>{{ $svpCat->svp_code }}</strong> checklist under PhilHealth CM 2026-0001.
                                 </p>
+                                @if(in_array($svpCat->svp_code, ['SVP3', 'SVP4'], true))
+                                    <p class="text-[10px] text-[#001e40] font-semibold mt-1.5 pt-1.5 border-t border-[#c3c6d1]/60">
+                                        Auto Sub-Category: Items with unit price ≥ ₱50,000 are tagged <strong>CapEx</strong>; below ₱50,000 are tagged <strong>Semi-Ex</strong>.
+                                    </p>
+                                @endif
                             </div>
                         @endif
-                    </div>
-
-                    <!-- Event Scheduling Flag -->
-                    <div>
-                        <x-form-select 
-                            label="Is this request tied to an event?" 
-                            placeholder="Select Yes/No..." 
-                            icon="event" 
-                            required
-                            wire:model.live="form.isTiedToEvent" 
-                            :options="[
-                                '1' => 'Yes, scheduled event',
-                                '0' => 'No, regular purchase'
-                            ]" 
-                            :disabled="$inputsDisabled" 
-                            :error="$errors->first('form.isTiedToEvent')"
-                        />
-                    </div>
-
-                    <!-- Conditional Animated Date Field Input Element -->
-                    <div class="transition-all duration-200 {{ $form->isTiedToEvent ? 'opacity-100 scale-100' : 'opacity-40 pointer-events-none' }}">
-                        <x-form-input 
-                            type="date"
-                            label="Date of Event"
-                            icon="calendar_month"
-                            :required="$form->isTiedToEvent"
-                            wire:model="form.eventDate"
-                            :disabled="!$form->isTiedToEvent || $inputsDisabled"
-                            :error="$errors->first('form.eventDate')"
-                        />
                     </div>
                 </div>
             </div>

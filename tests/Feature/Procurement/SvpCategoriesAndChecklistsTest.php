@@ -218,3 +218,169 @@ it('matches the Procurement Officer GSU checklist to the selected individual SVP
         ->and(collect($svp4Folder->gsu_checklist)->where('checked', true)->count())->toBe(7)
         ->and(collect($svp4Folder->gsu_checklist)->where('checked', false)->count())->toBe(2);
 });
+
+it('classifies SVP3 and SVP4 PR items as CapEx (>= 50k unit cost) or Semi-Ex (< 50k) and renders them under item descriptions', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+    $this->seed(ProcurementCategorySeeder::class);
+
+    $svp3Folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-CAPEX-001',
+        'office_id' => $this->office->id,
+        'office_division' => 'GSU',
+        'requesting_unit' => $this->office->name,
+        'overall_purpose' => 'IT & Office Equipment',
+        'procurement_category' => 'Non-Common-Use Supplies and Equipment (Non-CSE), non-bulk procurement',
+        'status' => 'DRAFT',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->employee->id,
+    ]);
+
+    $capexItem = $svp3Folder->prItems()->create([
+        'item_description_override' => 'Enterprise Network Server',
+        'unit' => 'unit',
+        'total_qty' => 1,
+        'estimated_unit_cost' => 50000.00,
+    ]);
+
+    $semiExItem = $svp3Folder->prItems()->create([
+        'item_description_override' => 'Office Desktop Monitor',
+        'unit' => 'unit',
+        'total_qty' => 2,
+        'estimated_unit_cost' => 49999.99,
+    ]);
+
+    expect($svp3Folder->usesExpenditureSubCategory())->toBeTrue()
+        ->and($capexItem->expenditureSubCategory($svp3Folder)['code'])->toBe('CapEx')
+        ->and($semiExItem->expenditureSubCategory($svp3Folder)['code'])->toBe('Semi-Ex');
+
+    $prHtml = view('pdf.templates.purchase-request', [
+        'folder' => $svp3Folder->load(['prItems', 'office', 'requestedBy', 'recommendedBy', 'approvedBy']),
+    ])->render();
+
+    expect($prHtml)
+        ->toContain('CapEx (Capital Expenditure)')
+        ->toContain('Semi-Ex (Semi-Expendable)');
+
+    // SVP1 items should NOT receive CapEx/Semi-Ex sub-category
+    $svp1Folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-SVP1-NOCAPEX',
+        'office_id' => $this->office->id,
+        'office_division' => 'GSU',
+        'requesting_unit' => $this->office->name,
+        'overall_purpose' => 'Seminar Meals',
+        'procurement_category' => 'Catering Services',
+        'status' => 'DRAFT',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->employee->id,
+    ]);
+
+    $cateringItem = $svp1Folder->prItems()->create([
+        'item_description_override' => 'Buffet Catering Package',
+        'unit' => 'lot',
+        'total_qty' => 1,
+        'estimated_unit_cost' => 60000.00,
+    ]);
+
+    expect($svp1Folder->usesExpenditureSubCategory())->toBeFalse()
+        ->and($cateringItem->expenditureSubCategory($svp1Folder))->toBeNull();
+});
+
+it('requires mandatory MPhilGEPS Posting Notice and PhilGEPS Reference Number when total PR exceeds 50,000', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+    $this->seed(ProcurementCategorySeeder::class);
+
+    $service = app(TransmittalService::class);
+
+    // Exactly 50,000 does NOT trigger PhilGEPS posting (> 50K only)
+    $exact50k = ProcurementFolder::create([
+        'tracking_number' => 'TRK-GEPS-50K',
+        'office_id' => $this->office->id,
+        'office_division' => 'GSU',
+        'requesting_unit' => $this->office->name,
+        'overall_purpose' => 'Exact 50K Purchase',
+        'procurement_category' => 'Common-Use Supplies and Equipment (CSE)',
+        'status' => 'SUBMITTED_TO_GSU',
+        'gsu_received_at' => now(),
+        'gsu_received_by_id' => $this->employee->id,
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->employee->id,
+    ]);
+    $exact50k->prItems()->create([
+        'item_description_override' => 'A4 Bond Paper Bulk',
+        'unit' => 'box',
+        'total_qty' => 10,
+        'estimated_unit_cost' => 5000.00,
+    ]);
+
+    expect($exact50k->fresh('prItems')->requiresPhilgepsPosting())->toBeFalse()
+        ->and(collect($service->buildAttachmentChecklist($exact50k->fresh('prItems')))->pluck('key')->all())
+        ->not->toContain('philgeps_posting_notice');
+
+    // Over 50,000 (60,000) MUST require MPhilGEPS Posting Notice + Reference Number
+    $over50k = ProcurementFolder::create([
+        'tracking_number' => 'TRK-GEPS-60K',
+        'office_id' => $this->office->id,
+        'office_division' => 'GSU',
+        'requesting_unit' => $this->office->name,
+        'overall_purpose' => 'High-Value CSE Purchase',
+        'procurement_category' => 'Common-Use Supplies and Equipment (CSE)',
+        'status' => 'SUBMITTED_TO_GSU',
+        'gsu_received_at' => now(),
+        'gsu_received_by_id' => $this->employee->id,
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->employee->id,
+    ]);
+    $over50k->prItems()->create([
+        'item_description_override' => 'Printer Toner Cartridges',
+        'unit' => 'pcs',
+        'total_qty' => 12,
+        'estimated_unit_cost' => 5000.00,
+    ]);
+
+    $over50k = $over50k->fresh('prItems');
+    $checklist = $service->buildAttachmentChecklist($over50k);
+    $requiredKeys = collect($checklist)->where('required', true)->pluck('key')->values()->all();
+
+    expect($over50k->requiresPhilgepsPosting())->toBeTrue()
+        ->and($checklist)->toHaveCount(10)
+        ->and(collect($checklist)->pluck('key')->all())->toContain('philgeps_posting_notice');
+
+    $this->actingAs($this->adminUser);
+
+    // Missing PhilGEPS Reference Number must be blocked even when all checkboxes are checked
+    Volt::test('procurement.gsu-inbox-review', ['folderId' => $over50k->id])
+        ->assertSee('PhilGEPS Posting Notice (MPhilGEPS)')
+        ->assertSee('PhilGEPS Reference Number')
+        ->set('checkedItems', $requiredKeys)
+        ->set('philgepsReferenceNumber', '')
+        ->set('prNumber', '2612PR-555')
+        ->call('acceptAndRoute')
+        ->assertHasErrors('philgepsReferenceNumber');
+
+    // Providing PhilGEPS Reference Number succeeds and saves proof
+    Volt::test('procurement.gsu-inbox-review', ['folderId' => $over50k->id])
+        ->set('checkedItems', $requiredKeys)
+        ->set('philgepsReferenceNumber', 'MPHILGEPS-2026-998877')
+        ->set('prNumber', '2612PR-555')
+        ->call('acceptAndRoute')
+        ->assertRedirect(route('procurement.admin', ['tab' => 'transmittals']));
+
+    $over50k->refresh();
+    expect($over50k->status)->toBe('READY_FOR_TRANSMITTAL')
+        ->and($over50k->philgeps_reference_number)->toBe('MPHILGEPS-2026-998877')
+        ->and($over50k->logs()->where('action', 'GSU_VERIFIED')->value('remarks'))
+        ->toContain('MPHILGEPS-2026-998877');
+});
+
+it('places event fields above purpose in the PR wizard step two template', function () {
+    $template = file_get_contents(resource_path('views/livewire/procurement/partials/wizard-step-two.blade.php'));
+    $eventFlagPos = strpos($template, 'Is this request tied to an event?');
+    $eventDatePos = strpos($template, 'Date of Event');
+    $purposePos = strpos($template, 'Purpose / Justification');
+
+    expect($eventFlagPos)->not->toBeFalse()
+        ->and($eventDatePos)->not->toBeFalse()
+        ->and($purposePos)->not->toBeFalse()
+        ->and($eventFlagPos)->toBeLessThan($purposePos)
+        ->and($eventDatePos)->toBeLessThan($purposePos);
+});

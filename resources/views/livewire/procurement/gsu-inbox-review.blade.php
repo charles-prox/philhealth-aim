@@ -15,6 +15,8 @@ new #[Layout('layouts.app')] class extends Component
     public string $prNumber = '';
     public string $svpCode = '';
     public string $svpCategoryName = '';
+    public bool $requiresPhilgepsPosting = false;
+    public string $philgepsReferenceNumber = '';
     public array $checklist = [];
     public array $checkedItems = [];
 
@@ -43,6 +45,8 @@ new #[Layout('layouts.app')] class extends Component
         $svp = $transmittalService->resolveSvpCategory($this->folder);
         $this->svpCode = $svp['svp_code'];
         $this->svpCategoryName = $svp['name'];
+        $this->requiresPhilgepsPosting = $this->folder->requiresPhilgepsPosting();
+        $this->philgepsReferenceNumber = (string) ($this->folder->philgeps_reference_number ?? '');
         $this->checklist = $transmittalService->buildAttachmentChecklist($this->folder);
         $this->checkedItems = [];
 
@@ -95,6 +99,19 @@ new #[Layout('layouts.app')] class extends Component
         return true;
     }
 
+    public function getCanAssignPrNumberProperty(): bool
+    {
+        if (!$this->allChecklistChecked) {
+            return false;
+        }
+
+        if ($this->requiresPhilgepsPosting && trim($this->philgepsReferenceNumber) === '') {
+            return false;
+        }
+
+        return true;
+    }
+
     public function confirmGsuReceive(\App\Services\TransmittalService $transmittalService): void
     {
         $actor = auth()->user()->employee;
@@ -120,12 +137,20 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        $this->validate([
+        $rules = [
             'prNumber' => 'required|string|max:50|unique:procurement_folders,pr_number',
-        ], [
+        ];
+        $messages = [
             'prNumber.required' => 'An official PR Number is required to verify this request.',
             'prNumber.unique'   => 'This PR Number is already assigned. Please use the next sequential number.',
-        ]);
+        ];
+
+        if ($this->requiresPhilgepsPosting) {
+            $rules['philgepsReferenceNumber'] = 'required|string|max:100';
+            $messages['philgepsReferenceNumber.required'] = 'Please enter the PhilGEPS Reference Number from MPhilGEPS as proof of posting (required for PRs over ₱50,000.00).';
+        }
+
+        $this->validate($rules, $messages);
 
         $actor = auth()->user()->employee;
         if (!$actor) {
@@ -138,7 +163,8 @@ new #[Layout('layouts.app')] class extends Component
                 $this->folder,
                 $this->prNumber,
                 $this->checkedItems,
-                $actor->id
+                $actor->id,
+                $this->requiresPhilgepsPosting ? $this->philgepsReferenceNumber : null
             );
         } catch (\Exception $e) {
             $this->addError('checkedItems', $e->getMessage());
@@ -334,9 +360,16 @@ new #[Layout('layouts.app')] class extends Component
                         <span class="text-[#43474f] font-semibold">Date Submitted</span>
                         <span class="font-bold text-[#001e40]">{{ $folder->created_at->format('M d, Y') }}</span>
                     </div>
-                    <div class="flex justify-between">
+                    <div class="flex justify-between items-center gap-2">
                         <span class="text-[#43474f] font-semibold">Total Value</span>
-                        <span class="font-bold text-[#001e40]">₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}</span>
+                        <div class="text-right">
+                            <span class="font-bold text-[#001e40]">₱{{ number_format($folder->total_amount, 2) }}</span>
+                            @if($requiresPhilgepsPosting)
+                                <span class="block text-[9px] font-bold uppercase tracking-wider text-indigo-700 mt-0.5">
+                                    MPhilGEPS Posting Required (&gt; ₱50,000)
+                                </span>
+                            @endif
+                        </div>
                     </div>
                     <div class="pt-1 border-t border-[#eeedf2]">
                         <span class="text-[#43474f] font-semibold block mb-1">Purpose / Description</span>
@@ -388,26 +421,47 @@ new #[Layout('layouts.app')] class extends Component
                                 @php
                                     $isChecked = in_array($item['key'], $checkedItems, true);
                                     $isRequired = (bool) ($item['required'] ?? true);
+                                    $isPhilgepsItem = !empty($item['requires_philgeps_ref']);
                                 @endphp
-                                <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all {{ $isChecked ? 'bg-emerald-50/60 border-emerald-300' : 'bg-[#f9f9fe] border-[#c3c6d1] hover:border-[#001e40]' }}">
-                                    <input type="checkbox"
-                                           wire:model.live="checkedItems"
-                                           value="{{ $item['key'] }}"
-                                           class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
-                                    <div class="min-w-0 flex-1">
-                                        <p class="text-[11px] font-bold leading-snug {{ $isChecked ? 'text-emerald-900' : 'text-[#001e40]' }}">
-                                            <span class="font-mono mr-1">{{ $item['number'] }}.</span>{{ $item['label'] }}
-                                        </p>
-                                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $isRequired ? 'bg-[#d5e3ff] text-[#001b3c]' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
-                                                {{ $item['presentation'] ?? 'original' }}
-                                            </span>
-                                            <span class="text-[10px] font-semibold {{ $isRequired ? 'text-[#43474f]' : 'text-amber-700' }}">
-                                                {{ $isRequired ? 'Required' : 'If Applicable' }}
-                                            </span>
+                                <div class="rounded-xl border transition-all {{ $isPhilgepsItem ? ($isChecked ? 'bg-indigo-50/70 border-indigo-300' : 'bg-indigo-50/40 border-indigo-300') : ($isChecked ? 'bg-emerald-50/60 border-emerald-300' : 'bg-[#f9f9fe] border-[#c3c6d1] hover:border-[#001e40]') }}">
+                                    <label class="flex items-start gap-2.5 p-3 cursor-pointer">
+                                        <input type="checkbox"
+                                               wire:model.live="checkedItems"
+                                               value="{{ $item['key'] }}"
+                                               class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-[11px] font-bold leading-snug {{ $isChecked ? ($isPhilgepsItem ? 'text-indigo-950' : 'text-emerald-900') : 'text-[#001e40]' }}">
+                                                <span class="font-mono mr-1">{{ $item['number'] }}.</span>{{ $item['label'] }}
+                                            </p>
+                                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $isPhilgepsItem ? 'bg-indigo-100 text-indigo-900 border border-indigo-200' : ($isRequired ? 'bg-[#d5e3ff] text-[#001b3c]' : 'bg-amber-50 text-amber-800 border border-amber-200') }}">
+                                                    {{ $item['presentation'] ?? 'original' }}
+                                                </span>
+                                                <span class="text-[10px] font-semibold {{ $isRequired ? 'text-[#43474f]' : 'text-amber-700' }}">
+                                                    {{ $isRequired ? 'Required' : 'If Applicable' }}
+                                                </span>
+                                            </div>
                                         </div>
-                                    </div>
-                                </label>
+                                    </label>
+
+                                    @if($isPhilgepsItem)
+                                        <div class="px-3 pb-3 pt-1 border-t border-indigo-200/70 space-y-1.5">
+                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-indigo-950">
+                                                PhilGEPS Reference Number (MPhilGEPS Proof of Posting) <span class="text-[#ba1a1a]">*</span>
+                                            </label>
+                                            <input type="text"
+                                                   wire:model.live="philgepsReferenceNumber"
+                                                   placeholder="Enter MPhilGEPS Reference Number..."
+                                                   class="w-full px-3 py-2 bg-white border border-indigo-300 rounded-lg text-xs font-mono font-bold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                                            <p class="text-[10px] text-indigo-900/80 leading-snug">
+                                                Mandatory for PRs exceeding ₱50,000.00. Post this PR on MPhilGEPS and enter the reference number above as proof.
+                                            </p>
+                                            @error('philgepsReferenceNumber')
+                                                <p class="text-[10px] font-bold text-[#ba1a1a]">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                    @endif
+                                </div>
                             @endforeach
                         </div>
                         @error('checkedItems')
@@ -415,19 +469,23 @@ new #[Layout('layouts.app')] class extends Component
                         @enderror
                     </div>
 
-                    {{-- Step 2: Assign Official PR Number (Unlocked when all REQUIRED SVP checklist items are checked) --}}
+                    {{-- Step 2: Assign Official PR Number (Unlocked when all REQUIRED items + PhilGEPS ref when > ₱50K are completed) --}}
                     <div class="border-t border-[#eeedf2] pt-5 space-y-3">
                         <div class="space-y-1.5">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f]">
                                 Assign Official PR Number <span class="text-[#ba1a1a]">*</span>
                             </label>
                             <input type="text" wire:model="prNumber"
-                                   @disabled(!$this->allChecklistChecked)
+                                   @disabled(!$this->canAssignPrNumber)
                                    placeholder="YYMMPR-XXX"
                                    class="w-full px-4 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all font-mono font-bold text-[#001e40] disabled:opacity-50 disabled:cursor-not-allowed"/>
                             @if(!$this->allChecklistChecked)
                                 <p class="text-[10px] text-amber-800 font-semibold">
                                     Check all {{ $this->requiredChecklistCount }} required {{ $svpCode }} items above to unlock official PR numbering.
+                                </p>
+                            @elseif($this->requiresPhilgepsPosting && trim($this->philgepsReferenceNumber) === '')
+                                <p class="text-[10px] text-indigo-800 font-semibold">
+                                    Enter the MPhilGEPS Reference Number above to unlock official PR numbering.
                                 </p>
                             @endif
                             @error('prNumber') <p class="text-[10px] font-bold text-[#ba1a1a] mt-0.5">{{ $message }}</p> @enderror
@@ -435,7 +493,7 @@ new #[Layout('layouts.app')] class extends Component
 
                         <button wire:click="acceptAndRoute"
                                 wire:loading.attr="disabled"
-                                @disabled(!$this->allChecklistChecked)
+                                @disabled(!$this->canAssignPrNumber)
                                 class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-40 disabled:cursor-not-allowed">
                             <span class="material-symbols-outlined" wire:loading.remove wire:target="acceptAndRoute">done_all</span>
                             <span class="material-symbols-outlined animate-spin" wire:loading wire:target="acceptAndRoute" style="display:none">progress_activity</span>

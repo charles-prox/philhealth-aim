@@ -82,15 +82,17 @@ class TransmittalService
 
     /**
      * Build the Small Value Procurement (SVP1–SVP4) manual verification checklist items
-     * for GSU Procurement Officer review based on the PR's selected category.
+     * for GSU Procurement Officer review based on the PR's selected category,
+     * plus mandatory MPhilGEPS Posting Notice when total PR amount exceeds ₱50,000.00.
      *
-     * @return array<int, array{key: string, number: int, svp_code: string, label: string, presentation: string, sublabel: string, required: bool}>
+     * @return array<int, array{key: string, number: int, svp_code: string, label: string, presentation: string, sublabel: string, required: bool, requires_philgeps_ref: bool}>
      */
     public function buildAttachmentChecklist(ProcurementFolder $folder): array
     {
+        $folder->loadMissing('prItems');
         $svp = $this->resolveSvpCategory($folder);
 
-        return array_values(array_map(static function (array $item) use ($svp): array {
+        $items = array_values(array_map(static function (array $item) use ($svp): array {
             $presentation = (string) ($item['presentation'] ?? 'original');
 
             return [
@@ -101,18 +103,36 @@ class TransmittalService
                 'presentation' => $presentation,
                 'sublabel' => "Presentation: {$presentation}",
                 'required' => (bool) ($item['required'] ?? true),
+                'requires_philgeps_ref' => false,
             ];
         }, $svp['items']));
+
+        if ($folder->requiresPhilgepsPosting()) {
+            $items[] = [
+                'key' => 'philgeps_posting_notice',
+                'number' => count($items) + 1,
+                'svp_code' => $svp['svp_code'],
+                'label' => 'PhilGEPS Posting Notice (MPhilGEPS) — Mandatory posting by Procurement Officer for PRs above ₱50,000.00',
+                'presentation' => 'Procurement Officer Action — MPhilGEPS Ref. No. required',
+                'sublabel' => 'Mandatory MPhilGEPS posting with PhilGEPS Reference Number as proof of posting.',
+                'required' => true,
+                'requires_philgeps_ref' => true,
+            ];
+        }
+
+        return $items;
     }
 
     /**
-     * Validate GSU receipt + required SVP checklist completion, assign official PR number, and queue for CU transmittal.
+     * Validate GSU receipt + required SVP checklist completion (+ PhilGEPS reference number when > ₱50,000),
+     * assign official PR number, and queue for CU transmittal.
      */
     public function verifyAndAssignPrNumber(
         ProcurementFolder $folder,
         string $prNumber,
         array $checkedKeys,
-        int $actorEmployeeId
+        int $actorEmployeeId,
+        ?string $philgepsReferenceNumber = null
     ): ProcurementFolder {
         if ($folder->status !== 'SUBMITTED_TO_GSU') {
             throw new \RuntimeException('This PR is not pending GSU checklist verification.');
@@ -122,6 +142,7 @@ class TransmittalService
             throw new \RuntimeException('You must receive this Purchase Request first before verifying attachments or assigning an official PR Number.');
         }
 
+        $folder->loadMissing('prItems');
         $svp = $this->resolveSvpCategory($folder);
         $checklist = $this->buildAttachmentChecklist($folder);
         $missing = collect($checklist)
@@ -131,6 +152,12 @@ class TransmittalService
 
         if (!empty($missing)) {
             throw new \RuntimeException("All required {$svp['svp_code']} checklist items must be manually checked before assigning an official PR number.");
+        }
+
+        $requiresPhilgeps = $folder->requiresPhilgepsPosting();
+        $cleanPhilgepsRef = $philgepsReferenceNumber !== null ? trim($philgepsReferenceNumber) : '';
+        if ($requiresPhilgeps && $cleanPhilgepsRef === '') {
+            throw new \RuntimeException('PhilGEPS Reference Number is required as proof of MPhilGEPS posting for Purchase Requests exceeding ₱50,000.00.');
         }
 
         $verifiedAt = now()->toIso8601String();
@@ -143,27 +170,30 @@ class TransmittalService
             'required' => $item['required'],
             'checked' => in_array($item['key'], $checkedKeys, true),
             'verified_at' => in_array($item['key'], $checkedKeys, true) ? $verifiedAt : null,
+            'philgeps_reference_number' => !empty($item['requires_philgeps_ref']) ? $cleanPhilgepsRef : null,
         ])->values()->all();
 
         $requiredCount = collect($checklist)->where('required', true)->count();
         $optionalCheckedCount = collect($verifiedSnapshot)->where('required', false)->where('checked', true)->count();
 
-        DB::transaction(function () use ($folder, $prNumber, $verifiedSnapshot, $actorEmployeeId, $svp, $requiredCount, $optionalCheckedCount) {
+        DB::transaction(function () use ($folder, $prNumber, $verifiedSnapshot, $actorEmployeeId, $svp, $requiredCount, $optionalCheckedCount, $requiresPhilgeps, $cleanPhilgepsRef) {
             $folder->update([
                 'pr_number' => $prNumber,
                 'status' => 'READY_FOR_TRANSMITTAL',
                 'gsu_accepted_at' => now(),
                 'gsu_accepted_by_id' => $actorEmployeeId,
                 'gsu_checklist' => $verifiedSnapshot,
+                'philgeps_reference_number' => $requiresPhilgeps ? $cleanPhilgepsRef : null,
             ]);
 
             $optionalNote = $optionalCheckedCount > 0 ? " + {$optionalCheckedCount} if-applicable" : '';
+            $philgepsNote = $requiresPhilgeps ? " MPhilGEPS Ref. No.: {$cleanPhilgepsRef}." : '';
 
             ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
                 'action' => 'GSU_VERIFIED',
                 'actor_id' => $actorEmployeeId,
-                'remarks' => "Verified {$svp['svp_code']} document checklist ({$requiredCount}/{$requiredCount} required{$optionalNote}). Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Processor).",
+                'remarks' => "Verified {$svp['svp_code']} document checklist ({$requiredCount}/{$requiredCount} required{$optionalNote}).{$philgepsNote} Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Processor).",
             ]);
         });
 

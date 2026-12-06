@@ -79,6 +79,47 @@ class PrItem extends Model
         return $this->total_qty;
     }
 
+    /**
+     * Classify an item's expenditure sub-category for SVP3 & SVP4 PRs based on the ₱50,000 unit price threshold.
+     *
+     * @return array{code: string, name: string, label: string, badge: string}
+     */
+    public static function classifyExpenditureSubCategory(float $unitPrice): array
+    {
+        if ($unitPrice >= ProcurementFolder::CAPEX_UNIT_THRESHOLD) {
+            return [
+                'code' => 'CapEx',
+                'name' => 'Capital Expenditure',
+                'label' => 'CapEx (Capital Expenditure)',
+                'badge' => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+            ];
+        }
+
+        return [
+            'code' => 'Semi-Ex',
+            'name' => 'Semi-Expendable',
+            'label' => 'Semi-Ex (Semi-Expendable)',
+            'badge' => 'bg-sky-50 text-sky-800 border border-sky-200',
+        ];
+    }
+
+    /**
+     * Return the CapEx / Semi-Ex sub-category metadata when this item belongs to an SVP3 or SVP4 PR.
+     *
+     * @return array{code: string, name: string, label: string, badge: string}|null
+     */
+    public function expenditureSubCategory(?ProcurementFolder $folder = null): ?array
+    {
+        $resolvedFolder = $folder ?? $this->folder;
+        if (!$resolvedFolder || !$resolvedFolder->usesExpenditureSubCategory()) {
+            return null;
+        }
+
+        $unitCost = (float) ($this->estimated_unit_cost ?? $this->unit_cost ?? 0.0);
+
+        return self::classifyExpenditureSubCategory($unitCost);
+    }
+
     // -------------------------------------------------------------------------
     // Relationships
     // -------------------------------------------------------------------------

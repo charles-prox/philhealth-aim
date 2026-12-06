@@ -43,6 +43,12 @@
                                 <p class="text-[11px] text-[#43474f] mt-1 leading-snug">{{ $vf->request_type_description }}</p>
                             </div>
                             <div><strong class="text-[#43474f]">Procurement Method:</strong> {{ $vf->procurement_method ?: 'Shopping' }}</div>
+                            @if($vf->philgeps_reference_number)
+                                <div>
+                                    <strong class="text-[#43474f]">PhilGEPS Ref. No.:</strong>
+                                    <span class="px-2 py-0.5 bg-indigo-50 text-indigo-800 rounded font-bold font-mono text-[11px] border border-indigo-200 ml-1">{{ $vf->philgeps_reference_number }}</span>
+                                </div>
+                            @endif
                             <div><strong class="text-[#43474f]">Created At:</strong> {{ $vf->created_at ? $vf->created_at->format('Y-m-d H:i') : '' }}</div>
                         </div>
 
@@ -105,7 +111,14 @@
                                     $totalCost += $total;
                                 @endphp
                                 <tr class="border-b border-[#eeedf2]/60 hover:bg-[#f9f9fe]/40">
-                                    <td class="p-3 font-medium text-[#001e40]">{{ $desc }}</td>
+                                    <td class="p-3 font-medium text-[#001e40]">
+                                        <div>{{ $desc }}</div>
+                                        @if($subCat = $item->expenditureSubCategory($vf))
+                                            <div class="text-[10px] text-[#43474f] mt-0.5 font-normal">
+                                                <span class="font-bold text-[#001e40]">{{ $subCat['code'] }}</span> ({{ $subCat['name'] }})
+                                            </div>
+                                        @endif
+                                    </td>
                                     <td class="p-3 text-center text-[#43474f] font-semibold">{{ $item->total_qty }}</td>
                                     <td class="p-3 text-center text-[#43474f]">{{ $item->unit ?: 'pcs' }}</td>
                                     <td class="p-3 text-right text-[#43474f]">₱{{ number_format($cost, 2) }}</td>

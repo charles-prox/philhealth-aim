@@ -45,10 +45,25 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#eeedf2]">
+                    @php
+                        $reviewIsSvp3Or4 = in_array($this->selectedCategoryModel?->svp_code, ['SVP3', 'SVP4'], true);
+                    @endphp
                     @foreach($basket as $item)
+                        @php
+                            $itemSubCat = $reviewIsSvp3Or4
+                                ? \App\Models\PrItem::classifyExpenditureSubCategory((float) ($item['unit_cost'] ?? 0))
+                                : null;
+                        @endphp
                         <tr>
                             <td class="px-4 py-3 text-xs text-[#43474f] font-bold">{{ $item['project_title'] }}</td>
-                            <td class="px-4 py-3 text-xs text-[#1a1c1f]">{{ $item['description'] }}</td>
+                            <td class="px-4 py-3 text-xs text-[#1a1c1f]">
+                                <div>{{ $item['description'] }}</div>
+                                @if($itemSubCat)
+                                    <div class="text-[10px] text-[#43474f] mt-0.5">
+                                        <span class="font-bold text-[#001e40]">{{ $itemSubCat['code'] }}</span> ({{ $itemSubCat['name'] }})
+                                    </div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 text-xs text-center text-[#43474f]">{{ $item['unit'] }}</td>
                             <td class="px-4 py-3 text-xs text-right font-bold text-[#001e40]">{{ $item['qty'] }}</td>
                             <td class="px-4 py-3 text-xs text-right text-[#43474f]">₱{{ number_format($item['unit_cost'], 2) }}</td>
