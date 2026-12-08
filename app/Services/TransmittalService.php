@@ -13,6 +13,11 @@ use App\Models\SignatoryRegistry;
 use App\Models\Transmittal;
 use App\Models\TransmittalLog;
 use App\Models\User;
+use App\Notifications\DocumentReadyToForwardNotification;
+use App\Notifications\IncomingTransmittalNotification;
+use App\Notifications\TransmittalReceivedNotification;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class TransmittalService
@@ -199,7 +204,10 @@ class TransmittalService
 
         GenerateProcurementDocumentsJob::dispatchSync($folder->fresh());
 
-        return $folder->fresh();
+        $freshFolder = $folder->fresh();
+        $this->notifyReadyToForward($freshFolder);
+
+        return $freshFolder;
     }
 
     protected function resolveActiveProcurementOfficer(): ?Employee
@@ -296,7 +304,7 @@ class TransmittalService
         $actor = Employee::find($actorEmployeeId);
         $actorUserId = auth()->id();
 
-        return DB::transaction(function () use ($folderIds, $stage, $actor, $actorEmployeeId, $actorUserId, $remarks) {
+        $transmittal = DB::transaction(function () use ($folderIds, $stage, $actor, $actorEmployeeId, $actorUserId, $remarks) {
             $folders = ProcurementFolder::with(['office', 'recommendedBy', 'approvedBy'])
                 ->whereIn('id', $folderIds)
                 ->lockForUpdate()
@@ -461,6 +469,11 @@ class TransmittalService
 
             return $transmittal->load(['folders.office', 'folders.prItems', 'forwardedBy', 'toEmployee']);
         });
+
+        $this->markForwardNotificationsReadForFolders($folderIds);
+        $this->notifyIncomingTransmittal($transmittal);
+
+        return $transmittal;
     }
 
     /**
@@ -508,7 +521,7 @@ class TransmittalService
                 ? ($toEmployee->fullname . ($toEmployee->office_division ? " ({$toEmployee->office_division})" : ''))
                 : ($toOfficeModel?->name ?? $toRole ?? 'Receiving Office'));
 
-        return DB::transaction(function () use (
+        $transmittal = DB::transaction(function () use (
             $folderIds,
             $actorEmployeeId,
             $actorUser,
@@ -571,6 +584,10 @@ class TransmittalService
 
             return $transmittal->load(['folders.office', 'folders.prItems', 'forwardedBy', 'toEmployee']);
         });
+
+        $this->notifyIncomingTransmittal($transmittal);
+
+        return $transmittal;
     }
 
     /**
@@ -612,7 +629,10 @@ class TransmittalService
 
         $actorUserId = $actorUserId ?? auth()->id();
 
-        return DB::transaction(function () use ($transmittal, $receivedFolderIds, $actorEmployeeId, $actorUserId, $remarks) {
+        $receivedCount = 0;
+        $remainingUnreceived = 0;
+
+        $updated = DB::transaction(function () use ($transmittal, $receivedFolderIds, $actorEmployeeId, $actorUserId, $remarks, &$receivedCount, &$remainingUnreceived) {
             $now = now();
             $transmittal->load(['items.folder']);
 
@@ -622,6 +642,8 @@ class TransmittalService
             if ($matchingItems->isEmpty()) {
                 throw new \RuntimeException('The selected document(s) have already been received or do not belong to this transmittal.');
             }
+
+            $receivedCount = $matchingItems->count();
 
             foreach ($matchingItems as $item) {
                 $item->update([
@@ -707,6 +729,11 @@ class TransmittalService
 
             return $transmittal->fresh(['items.folder', 'folders', 'forwardedBy', 'receivedBy', 'toEmployee']);
         });
+
+        $this->markIncomingNotificationsReadForTransmittal($updated, $remainingUnreceived === 0 ? null : $actorUserId);
+        $this->notifyTransmittalReceived($updated, $actorEmployeeId, $receivedCount, $remainingUnreceived);
+
+        return $updated;
     }
 
     /**
@@ -848,6 +875,261 @@ class TransmittalService
 
         GenerateProcurementDocumentsJob::dispatchSync($folder->fresh());
 
-        return $folder->fresh();
+        $freshFolder = $folder->fresh();
+        $this->notifyReadyToForward($freshFolder);
+
+        return $freshFolder;
+    }
+
+    /**
+     * Resolve all active User accounts that are designated receiving officers for a Transmittal.
+     *
+     * @return Collection<int, User>
+     */
+    public function resolveIncomingRecipients(Transmittal $transmittal): Collection
+    {
+        $recipients = collect();
+
+        if ($transmittal->to_employee_id) {
+            $recipients = $recipients->merge(
+                User::where('employee_id', $transmittal->to_employee_id)
+                    ->where('is_active', true)
+                    ->get()
+            );
+        }
+
+        if ($transmittal->to_role) {
+            $recipients = $recipients->merge(
+                User::role($transmittal->to_role)
+                    ->where('is_active', true)
+                    ->get()
+            );
+        }
+
+        if ($transmittal->to_office_id && !$transmittal->to_employee_id && !$transmittal->to_role) {
+            $recipients = $recipients->merge(
+                User::where('office_id', $transmittal->to_office_id)
+                    ->where('is_active', true)
+                    ->get()
+            );
+        }
+
+        return $recipients->unique('id')->values();
+    }
+
+    /**
+     * Notify all designated receiving officer(s) when a transmittal is forwarded to them.
+     */
+    public function notifyIncomingTransmittal(Transmittal $transmittal): void
+    {
+        $recipients = $this->resolveIncomingRecipients($transmittal);
+
+        foreach ($recipients as $user) {
+            $user->notify(new IncomingTransmittalNotification($transmittal));
+        }
+    }
+
+    /**
+     * Notify the responsible user(s) when a PR becomes signed/processed and ready to be forwarded via Transmittal.
+     */
+    public function notifyReadyToForward(ProcurementFolder $folder): void
+    {
+        $meta = $this->resolveWorkflowForwardMeta($folder);
+        if (!$meta) {
+            return;
+        }
+
+        $recipients = collect();
+
+        switch ($folder->status) {
+            case 'CREATOR_SIGNED':
+                if ($folder->created_by_id) {
+                    $creator = User::where('id', $folder->created_by_id)->where('is_active', true)->first();
+                    if ($creator) {
+                        $recipients->push($creator);
+                    }
+                }
+                if ($folder->requested_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->requested_by_id)->where('is_active', true)->get()
+                    );
+                }
+                break;
+
+            case 'RECOMMENDED_SIGNED':
+                if ($folder->recommended_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->recommended_by_id)->where('is_active', true)->get()
+                    );
+                }
+                break;
+
+            case 'READY_FOR_TRANSMITTAL':
+                $recipients = $recipients->merge(
+                    User::role('Procurement Officer')->where('is_active', true)->get()
+                );
+                break;
+
+            case 'CU_STAMPED':
+                $recipients = $recipients->merge(
+                    User::role('CU Processor')->where('is_active', true)->get()
+                );
+                break;
+
+            case 'BUDGET_SIGNED':
+                $budgetOfficerId = SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
+                if ($budgetOfficerId) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $budgetOfficerId)->where('is_active', true)->get()
+                    );
+                }
+                $recipients = $recipients->merge(
+                    User::role('Budget Officer')->where('is_active', true)->get()
+                );
+                break;
+        }
+
+        foreach ($recipients->unique('id') as $user) {
+            $user->notify(new DocumentReadyToForwardNotification($folder, $meta['to_office'], $meta['stage']));
+        }
+    }
+
+    /**
+     * Notify the forwarding officer when the receiving officer receives (partially or fully) a transmittal.
+     */
+    public function notifyTransmittalReceived(
+        Transmittal $transmittal,
+        int $actorEmployeeId,
+        int $receivedCount,
+        int $remainingCount
+    ): void {
+        if (!$transmittal->forwarded_by_id) {
+            return;
+        }
+
+        $receiverName = Employee::find($actorEmployeeId)?->fullname ?? 'Receiving Officer';
+        $senders = User::where('employee_id', $transmittal->forwarded_by_id)
+            ->where('is_active', true)
+            ->get();
+
+        foreach ($senders as $sender) {
+            $sender->notify(new TransmittalReceivedNotification($transmittal, $receiverName, $receivedCount, $remainingCount));
+        }
+    }
+
+    /**
+     * Mark unread "PR Ready to Forward" notifications as read once those folders have been forwarded.
+     *
+     * @param  array<int, string>  $folderIds
+     */
+    public function markForwardNotificationsReadForFolders(array $folderIds): void
+    {
+        if (empty($folderIds)) {
+            return;
+        }
+
+        DatabaseNotification::whereNull('read_at')
+            ->where('type', DocumentReadyToForwardNotification::class)
+            ->get()
+            ->each(function (DatabaseNotification $notification) use ($folderIds) {
+                $folderId = $notification->data['folder_id'] ?? null;
+                if ($folderId && in_array($folderId, $folderIds, true)) {
+                    $notification->markAsRead();
+                }
+            });
+    }
+
+    /**
+     * Mark unread "Incoming Transmittal" notifications as read once received.
+     */
+    public function markIncomingNotificationsReadForTransmittal(Transmittal $transmittal, ?int $onlyForUserId = null): void
+    {
+        $query = DatabaseNotification::whereNull('read_at')
+            ->where('type', IncomingTransmittalNotification::class);
+
+        if ($onlyForUserId !== null) {
+            $query->where('notifiable_type', User::class)
+                ->where('notifiable_id', $onlyForUserId);
+        }
+
+        $query->get()->each(function (DatabaseNotification $notification) use ($transmittal) {
+            if (($notification->data['transmittal_id'] ?? null) === $transmittal->id) {
+                $notification->markAsRead();
+            }
+        });
+    }
+
+    /**
+     * Count how many workflow-signed PRs are currently waiting for this user to forward via Transmittal.
+     */
+    public function countWorkflowForwardableForUser(User $user): int
+    {
+        $isAdmin = $user->hasRole('Admin');
+        $empId = $user->employee_id;
+
+        $query = ProcurementFolder::whereIn('status', [
+            'CREATOR_SIGNED',
+            'RECOMMENDED_SIGNED',
+            'READY_FOR_TRANSMITTAL',
+            'CU_STAMPED',
+            'BUDGET_SIGNED',
+        ]);
+
+        if (!$isAdmin) {
+            $query->where(function ($q) use ($user, $empId) {
+                $q->where(function ($sub) use ($user, $empId) {
+                    $sub->where('status', 'CREATOR_SIGNED')
+                        ->where(function ($own) use ($user, $empId) {
+                            $own->where('created_by_id', $user->id);
+                            if ($user->office_id) {
+                                $own->orWhere('office_id', $user->office_id);
+                            }
+                            if ($empId) {
+                                $own->orWhere('requested_by_id', $empId);
+                            }
+                        });
+                });
+
+                if ($empId) {
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'RECOMMENDED_SIGNED')
+                            ->where('recommended_by_id', $empId);
+                    });
+                }
+
+                if ($user->hasRole('Procurement Officer')) {
+                    $q->orWhere('status', 'READY_FOR_TRANSMITTAL');
+                }
+
+                if ($user->hasRole('CU Processor')) {
+                    $q->orWhere('status', 'CU_STAMPED');
+                }
+
+                if ($user->hasRole('Budget Officer') || ($empId && $empId === SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'))) {
+                    $q->orWhere('status', 'BUDGET_SIGNED');
+                }
+            });
+        }
+
+        return $query->count();
+    }
+
+    /**
+     * Return live actionable transmittal counts for a user (incoming pending receipt + PRs ready to forward).
+     *
+     * @return array{incoming: int, forward: int}
+     */
+    public function getUserActionCounts(User $user): array
+    {
+        $incoming = Transmittal::incomingForUser($user)
+            ->whereNull('received_at')
+            ->count();
+
+        $forward = $this->countWorkflowForwardableForUser($user);
+
+        return [
+            'incoming' => $incoming,
+            'forward' => $forward,
+        ];
     }
 }

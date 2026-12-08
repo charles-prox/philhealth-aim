@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Procurement;
 
+use App\Models\AppHeader;
+use App\Models\BudgetYear;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\ProcurementFolder;
@@ -11,6 +13,7 @@ use App\Models\TransmittalLog;
 use App\Services\TransmittalService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -60,6 +63,50 @@ class TransmittalsPortal extends Component
     public string $logSearch = '';
 
     public string $logActionFilter = 'all';
+
+    // New PR Compiler Modal state
+    public bool $isCreatingPr = false;
+
+    public ?string $editingFolderId = null;
+
+    public function canCreatePr(): bool
+    {
+        $user = auth()->user();
+
+        return $user && $user->hasAnyRole(['Admin', 'Procurement Officer', 'Document custodian']);
+    }
+
+    public function openNewPr(): void
+    {
+        if (!$this->canCreatePr()) {
+            $this->dispatch('toast', type: 'error', message: 'You do not have permission to create a Purchase Request.');
+
+            return;
+        }
+
+        $currentYear = BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
+        $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
+            ->where('is_approved', true)
+            ->exists();
+
+        if (!$appGateCleared) {
+            $this->dispatch('toast', type: 'error', message: "PR Creation Suspended: The Annual Procurement Plan (APP) for fiscal year {$currentYear} has not been approved yet.");
+
+            return;
+        }
+
+        $this->editingFolderId = null;
+        $this->isCreatingPr = true;
+    }
+
+    #[On('close-pr-creation')]
+    #[On('pr-cancelled')]
+    #[On('pr-created')]
+    public function closePrCreation(): void
+    {
+        $this->isCreatingPr = false;
+        $this->editingFolderId = null;
+    }
 
     public function updatedLogSearch(): void
     {
@@ -493,6 +540,11 @@ class TransmittalsPortal extends Component
             ? Transmittal::with(['forwardedBy', 'items.folder.office', 'items.folder.prItems', 'items.receivedBy'])->find($this->receivingTransmittalId)
             : null;
 
+        $currentYear = BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
+        $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
+            ->where('is_approved', true)
+            ->exists();
+
         return view('livewire.procurement.transmittals-portal', [
             'incomingTransmittals' => $incomingTransmittals,
             'pendingIncomingCount' => $pendingIncomingCount,
@@ -505,6 +557,8 @@ class TransmittalsPortal extends Component
             'offices' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
             'movementLogs' => $movementLogs,
             'totalLogsCount' => TransmittalLog::count(),
+            'canCreatePr' => $this->canCreatePr(),
+            'appGateCleared' => $appGateCleared,
         ]);
     }
 }

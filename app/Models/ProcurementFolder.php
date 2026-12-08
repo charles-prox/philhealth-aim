@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Jobs\GenerateProcurementDocumentsJob;
+use App\Services\TransmittalService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
@@ -10,6 +12,11 @@ use Illuminate\Support\Facades\Storage;
 class ProcurementFolder extends Model
 {
     use HasUuids;
+
+    /**
+     * Allow saving partial/work-in-progress PR drafts without triggering synchronous PDF compilation.
+     */
+    public static bool $skipAutoDocumentGeneration = false;
 
     public const REQUEST_TYPES = [
         'STANDARD_PROCUREMENT' => [
@@ -143,6 +150,10 @@ class ProcurementFolder extends Model
         });
 
         static::created(function ($folder) {
+            if (self::$skipAutoDocumentGeneration) {
+                return;
+            }
+
             \Illuminate\Support\Facades\DB::afterCommit(function () use ($folder) {
                 GenerateProcurementDocumentsJob::dispatchSync($folder);
             });
@@ -186,6 +197,7 @@ class ProcurementFolder extends Model
         'gsu_accepted_at',
         'gsu_accepted_by_id',
         'gsu_checklist',
+        'creator_checklist',
         'philgeps_reference_number',
         'gsu_received_at',
         'gsu_received_by_id',
@@ -203,6 +215,7 @@ class ProcurementFolder extends Model
         'request_type',
         'event_start_date',
         'event_end_date',
+        'event_dates',
     ];
 
     protected $casts = [
@@ -214,12 +227,14 @@ class ProcurementFolder extends Model
         'approved_signed_at' => 'datetime',
         'gsu_accepted_at' => 'datetime',
         'gsu_checklist' => 'array',
+        'creator_checklist' => 'array',
         'gsu_received_at' => 'datetime',
         'cu_received_at' => 'datetime',
         'cu_stamped_at' => 'datetime',
         'budget_signed_at' => 'datetime',
         'event_start_date' => 'date',
         'event_end_date' => 'date',
+        'event_dates' => 'array',
     ];
 
     public const PHILGEPS_THRESHOLD = 50000.00;
@@ -242,6 +257,172 @@ class ProcurementFolder extends Model
         }
 
         return ProcurementCategory::where('name', $selected)->value('svp_code');
+    }
+
+    /**
+     * Resolve the official CM 2026-0001 SVP document checklist for this folder's selected category.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSvpChecklistAttribute(): array
+    {
+        $selected = trim((string) ($this->procurement_category ?? ''));
+        if ($selected === '') {
+            return [];
+        }
+
+        $category = ProcurementCategory::svpOnly()
+            ->where('name', $selected)
+            ->first();
+
+        if ($category && is_array($category->checklist_items) && !empty($category->checklist_items)) {
+            return $category->checklist_items;
+        }
+
+        $definition = ProcurementCategory::findSvpDefinition($selected);
+
+        return $definition['checklist_items'] ?? [];
+    }
+
+    /**
+     * Normalize an array of date strings into sorted, unique YYYY-MM-DD strings.
+     *
+     * @param  array<int, mixed>  $dates
+     * @return array<int, string>
+     */
+    public static function normalizeEventDates(array $dates): array
+    {
+        $normalized = [];
+
+        foreach ($dates as $date) {
+            if (!is_string($date) && !is_numeric($date)) {
+                continue;
+            }
+            $value = trim((string) $date);
+            if ($value === '') {
+                continue;
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+                try {
+                    $parsed = Carbon::createFromFormat('Y-m-d', $value);
+                    if ($parsed && $parsed->format('Y-m-d') === $value) {
+                        $normalized[$value] = $value;
+                    }
+                } catch (\Throwable) {
+                    // Ignore malformed dates
+                }
+            }
+        }
+
+        ksort($normalized);
+
+        return array_values($normalized);
+    }
+
+    /**
+     * Resolve all scheduled event dates (sorted unique YYYY-MM-DD strings),
+     * falling back to expanding event_start_date..event_end_date for legacy folders.
+     *
+     * @return array<int, string>
+     */
+    public function getResolvedEventDatesAttribute(): array
+    {
+        $stored = is_array($this->event_dates) ? self::normalizeEventDates($this->event_dates) : [];
+        if (!empty($stored)) {
+            return $stored;
+        }
+
+        if (!$this->event_start_date) {
+            return [];
+        }
+
+        $start = $this->event_start_date->copy()->startOfDay();
+        $end = ($this->event_end_date ?? $this->event_start_date)->copy()->startOfDay();
+        if ($end->lt($start)) {
+            $end = $start->copy();
+        }
+
+        $expanded = [];
+        $cursor = $start->copy();
+        while ($cursor->lte($end) && count($expanded) < 366) {
+            $expanded[] = $cursor->toDateString();
+            $cursor->addDay();
+        }
+
+        return $expanded;
+    }
+
+    /**
+     * Format a list of YYYY-MM-DD event dates cleanly into ranges and individual dates.
+     * Examples:
+     *  - ['2026-12-15'] => "Dec 15, 2026"
+     *  - ['2026-12-15', '2026-12-16', '2026-12-17'] => "Dec 15–17, 2026"
+     *  - ['2026-12-15', '2026-12-18', '2026-12-22'] => "Dec 15, Dec 18, Dec 22, 2026"
+     *
+     * @param  array<int, string>  $dates
+     */
+    public static function formatEventDatesList(array $dates): string
+    {
+        $sorted = self::normalizeEventDates($dates);
+        if (empty($sorted)) {
+            return '—';
+        }
+
+        // Group consecutive days into runs
+        $runs = [];
+        $currentRun = [];
+        foreach ($sorted as $dateStr) {
+            $carbon = Carbon::createFromFormat('Y-m-d', $dateStr);
+            if (empty($currentRun)) {
+                $currentRun = [$carbon];
+
+                continue;
+            }
+
+            $prev = end($currentRun);
+            if ($prev->copy()->addDay()->isSameDay($carbon)) {
+                $currentRun[] = $carbon;
+            } else {
+                $runs[] = $currentRun;
+                $currentRun = [$carbon];
+            }
+        }
+        if (!empty($currentRun)) {
+            $runs[] = $currentRun;
+        }
+
+        $years = array_unique(array_map(fn ($d) => substr($d, 0, 4), $sorted));
+        $singleYear = count($years) === 1;
+
+        $parts = array_map(function (array $run) use ($singleYear): string {
+            $first = $run[0];
+            $last = end($run);
+
+            if ($first->isSameDay($last)) {
+                return $singleYear ? $first->format('M d') : $first->format('M d, Y');
+            }
+
+            if ($first->year === $last->year && $first->month === $last->month) {
+                $range = $first->format('M d') . '–' . $last->format('d');
+
+                return $singleYear ? $range : ($range . ', ' . $first->format('Y'));
+            }
+
+            if ($singleYear) {
+                return $first->format('M d') . ' – ' . $last->format('M d');
+            }
+
+            return $first->format('M d, Y') . ' – ' . $last->format('M d, Y');
+        }, $runs);
+
+        $formatted = implode(', ', $parts);
+
+        return $singleYear ? ($formatted . ', ' . $years[0]) : $formatted;
+    }
+
+    public function getFormattedEventDatesAttribute(): string
+    {
+        return self::formatEventDatesList($this->resolved_event_dates);
     }
 
     /**
@@ -459,6 +640,7 @@ class ProcurementFolder extends Model
 
             // Re-compile core documents to stamp recommendation signature
             GenerateProcurementDocumentsJob::dispatchSync($this);
+            app(TransmittalService::class)->notifyReadyToForward($this->fresh());
         } elseif (empty($this->budget_signed_at)) {
             $this->update([
                 'budget_signed_at' => now(),
@@ -479,6 +661,7 @@ class ProcurementFolder extends Model
 
             // Re-compile core documents to stamp budget certification signature
             GenerateProcurementDocumentsJob::dispatchSync($this);
+            app(TransmittalService::class)->notifyReadyToForward($this->fresh());
         } elseif (empty($this->approved_signed_at)) {
             $this->update([
                 'status' => 'APPROVED',

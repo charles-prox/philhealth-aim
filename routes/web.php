@@ -29,7 +29,7 @@ Route::get('/', function () {
 });
 
 Route::get('dashboard', function (DashboardService $dashboardService) {
-    return view('dashboard', $dashboardService->getSnapshot(auth()->user()));
+    return view('dashboard', $dashboardService->getSnapshot());
 })
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
@@ -219,6 +219,15 @@ Route::post('/notifications/read', function () {
 
     return response()->json(['success' => true]);
 })->middleware('auth')->name('notifications.read');
+
+Route::post('/notifications/{id}/read', function (string $id) {
+    $notification = auth()->user()->notifications()->where('id', $id)->first();
+    if ($notification && is_null($notification->read_at)) {
+        $notification->markAsRead();
+    }
+
+    return response()->json(['success' => true]);
+})->middleware('auth')->name('notifications.read-one');
 
 Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmentId) {
     $attachment = ProcurementAttachment::findOrFail($attachmentId);

@@ -100,9 +100,22 @@ class EventCalendarService
 
         $folders = $query->orderBy('event_start_date')->orderBy('created_at')->get();
 
-        if ($statusFilter !== 'all') {
-            $folders = $folders->filter(fn (ProcurementFolder $f) => self::resolveStatusGroup($f->status) === $statusFilter)->values();
-        }
+        $gridStartStr = $gridStart->toDateString();
+        $gridEndStr = $gridEnd->toDateString();
+
+        $folders = $folders->filter(function (ProcurementFolder $folder) use ($gridStartStr, $gridEndStr, $statusFilter) {
+            if ($statusFilter !== 'all' && self::resolveStatusGroup($folder->status) !== $statusFilter) {
+                return false;
+            }
+
+            foreach ($folder->resolved_event_dates as $dateStr) {
+                if ($dateStr >= $gridStartStr && $dateStr <= $gridEndStr) {
+                    return true;
+                }
+            }
+
+            return false;
+        })->values();
 
         return $folders->map(fn (ProcurementFolder $folder) => $this->formatEvent($folder));
     }
@@ -122,6 +135,10 @@ class EventCalendarService
         while ($cursor->lte($gridEnd)) {
             $dateStr = $cursor->toDateString();
             $dayEvents = $events->filter(function (array $event) use ($dateStr) {
+                if (!empty($event['event_dates'])) {
+                    return in_array($dateStr, $event['event_dates'], true);
+                }
+
                 return $dateStr >= $event['start_date'] && $dateStr <= $event['end_date'];
             })->values()->all();
 
@@ -168,8 +185,22 @@ class EventCalendarService
             'cancelled' => 0,
         ];
 
-        foreach ($query->pluck('status') as $status) {
-            $group = self::resolveStatusGroup($status);
+        $monthStartStr = $monthStart->toDateString();
+        $monthEndStr = $monthEnd->toDateString();
+
+        foreach ($query->get(['id', 'status', 'event_start_date', 'event_end_date', 'event_dates']) as $folder) {
+            $hasDateInMonth = false;
+            foreach ($folder->resolved_event_dates as $dateStr) {
+                if ($dateStr >= $monthStartStr && $dateStr <= $monthEndStr) {
+                    $hasDateInMonth = true;
+                    break;
+                }
+            }
+            if (!$hasDateInMonth) {
+                continue;
+            }
+
+            $group = self::resolveStatusGroup($folder->status);
             $counts[$group]++;
             $counts['all']++;
         }
@@ -215,8 +246,9 @@ class EventCalendarService
 
     private function formatEvent(ProcurementFolder $folder, bool $includeItems = false): array
     {
-        $start = $folder->event_start_date?->toDateString();
-        $end = ($folder->event_end_date ?? $folder->event_start_date)?->toDateString();
+        $resolvedDates = $folder->resolved_event_dates;
+        $start = $resolvedDates[0] ?? $folder->event_start_date?->toDateString();
+        $end = (!empty($resolvedDates) ? end($resolvedDates) : ($folder->event_end_date ?? $folder->event_start_date)?->toDateString());
         $group = self::resolveStatusGroup($folder->status);
         $meta = self::STATUS_META[$group];
 
@@ -239,8 +271,9 @@ class EventCalendarService
             'dot_class' => $meta['dot'],
             'start_date' => $start,
             'end_date' => $end,
-            'is_multi_day' => $start && $end && $start !== $end,
-            'date_range_label' => $this->formatDateRange($folder->event_start_date, $folder->event_end_date),
+            'event_dates' => $resolvedDates,
+            'is_multi_day' => count($resolvedDates) > 1,
+            'date_range_label' => $folder->formatted_event_dates,
             'purpose' => trim((string) ($folder->overall_purpose ?: $folder->project_title ?: 'Event Procurement Request')),
             'category' => $folder->procurement_category ?: 'Uncategorized',
             'office' => $folder->office?->acronym ?? $folder->requesting_unit ?? '—',
@@ -261,20 +294,5 @@ class EventCalendarService
         }
 
         return $data;
-    }
-
-    private function formatDateRange(?Carbon $start, ?Carbon $end): string
-    {
-        if (!$start) {
-            return '—';
-        }
-        if (!$end || $start->isSameDay($end)) {
-            return $start->format('M d, Y');
-        }
-        if ($start->year === $end->year && $start->month === $end->month) {
-            return $start->format('M d') . '–' . $end->format('d, Y');
-        }
-
-        return $start->format('M d, Y') . ' – ' . $end->format('M d, Y');
     }
 }

@@ -35,7 +35,22 @@ class ProcurementService
 
         $status = 'DRAFT';
 
-        $folder = DB::transaction(function () use ($status, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId) {
+        $resolvedEventDates = [];
+        if (!empty($folderData['isTiedToEvent'])) {
+            $rawDates = !empty($folderData['eventDates']) && is_array($folderData['eventDates'])
+                ? $folderData['eventDates']
+                : (!empty($folderData['eventDate']) ? [$folderData['eventDate']] : []);
+            $resolvedEventDates = ProcurementFolder::normalizeEventDates($rawDates);
+        }
+
+        $eventStartDate = $resolvedEventDates[0] ?? null;
+        $eventEndDate = !empty($resolvedEventDates) ? end($resolvedEventDates) : null;
+        $eventDatesPayload = !empty($resolvedEventDates) ? $resolvedEventDates : null;
+        $creatorChecklistPayload = array_key_exists('creatorChecklist', $folderData) && is_array($folderData['creatorChecklist'])
+            ? array_values(array_unique($folderData['creatorChecklist']))
+            : null;
+
+        $folder = DB::transaction(function () use ($status, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId, $eventStartDate, $eventEndDate, $eventDatesPayload, $creatorChecklistPayload) {
             if ($folderId) {
                 $folder = ProcurementFolder::findOrFail($folderId);
 
@@ -67,8 +82,10 @@ class ProcurementService
                     'created_by_id' => auth()->id(),
                     'procurement_category' => $folderData['procurementCategory'],
                     'request_type' => $folderData['requestType'] ?? 'STANDARD_PROCUREMENT',
-                    'event_start_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
-                    'event_end_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
+                    'event_start_date' => $eventStartDate,
+                    'event_end_date' => $eventEndDate,
+                    'event_dates' => $eventDatesPayload,
+                    'creator_checklist' => $creatorChecklistPayload ?? $folder->creator_checklist,
                 ]);
             } else {
                 $folder = ProcurementFolder::create([
@@ -89,8 +106,10 @@ class ProcurementService
                     'created_by_id' => auth()->id(),
                     'procurement_category' => $folderData['procurementCategory'],
                     'request_type' => $folderData['requestType'] ?? 'STANDARD_PROCUREMENT',
-                    'event_start_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
-                    'event_end_date' => $folderData['isTiedToEvent'] ? ($folderData['eventDate'] ?? null) : null,
+                    'event_start_date' => $eventStartDate,
+                    'event_end_date' => $eventEndDate,
+                    'event_dates' => $eventDatesPayload,
+                    'creator_checklist' => $creatorChecklistPayload,
                 ]);
             }
 
@@ -163,6 +182,205 @@ class ProcurementService
         GenerateProcurementDocumentsJob::dispatchSync($folder);
 
         return $folder;
+    }
+
+    /**
+     * Save an in-progress Purchase Request as a Draft from Step 2 or Step 3 without requiring
+     * every final compilation field or blocking on synchronous PDF compilation.
+     */
+    public function saveDraftPr(
+        array $basket,
+        array $stagedFiles,
+        array $stagedFileNames,
+        array $folderData,
+        ?string $folderId = null
+    ): ProcurementFolder {
+        $requestedEmployee = auth()->user()->employee;
+        $requestedById = $requestedEmployee?->id;
+        $requestedByDesignation = $requestedEmployee?->designation ?? 'Requesting Officer';
+
+        $recommendedEmployee = !empty($folderData['recommendedById'])
+            ? Employee::find((int) $folderData['recommendedById'])
+            : null;
+        $approvedEmployee = !empty($folderData['approvedById'])
+            ? Employee::find((int) $folderData['approvedById'])
+            : null;
+
+        $resolvedEventDates = [];
+        if (!empty($folderData['isTiedToEvent'])) {
+            $rawDates = !empty($folderData['eventDates']) && is_array($folderData['eventDates'])
+                ? $folderData['eventDates']
+                : (!empty($folderData['eventDate']) ? [$folderData['eventDate']] : []);
+            $resolvedEventDates = ProcurementFolder::normalizeEventDates($rawDates);
+        }
+
+        $eventStartDate = $resolvedEventDates[0] ?? null;
+        $eventEndDate = !empty($resolvedEventDates) ? end($resolvedEventDates) : null;
+        $eventDatesPayload = !empty($resolvedEventDates) ? $resolvedEventDates : null;
+        $creatorChecklistPayload = array_key_exists('creatorChecklist', $folderData) && is_array($folderData['creatorChecklist'])
+            ? array_values(array_unique($folderData['creatorChecklist']))
+            : null;
+
+        ProcurementFolder::$skipAutoDocumentGeneration = true;
+
+        try {
+            return DB::transaction(function () use (
+                $requestedEmployee,
+                $requestedById,
+                $requestedByDesignation,
+                $recommendedEmployee,
+                $approvedEmployee,
+                $folderData,
+                $basket,
+                $stagedFiles,
+                $stagedFileNames,
+                $folderId,
+                $eventStartDate,
+                $eventEndDate,
+                $eventDatesPayload,
+                $creatorChecklistPayload
+            ) {
+                $requestType = !empty($folderData['requestType']) && array_key_exists($folderData['requestType'], ProcurementFolder::REQUEST_TYPES)
+                    ? $folderData['requestType']
+                    : 'STANDARD_PROCUREMENT';
+
+                if ($folderId) {
+                    $folder = ProcurementFolder::findOrFail($folderId);
+
+                    foreach ($folder->prItems as $oldItem) {
+                        if ($oldItem->app_line_item_id) {
+                            $appLineItem = AppLineItem::find($oldItem->app_line_item_id);
+                            if ($appLineItem) {
+                                $appLineItem->decrement('utilized_budget', $oldItem->estimated_total_cost);
+                            }
+                        }
+                    }
+
+                    $folder->prItems()->delete();
+
+                    $preservedStatus = in_array($folder->status, ['RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'], true)
+                        ? $folder->status
+                        : 'DRAFT';
+
+                    $folder->update([
+                        'tracking_number' => $folderData['trackingNumber'] ?: $folder->tracking_number,
+                        'overall_purpose' => $folderData['purpose'] ?? '',
+                        'status' => $preservedStatus,
+                        'requested_signed_at' => null,
+                        'requesting_unit' => $requestedEmployee?->office_division,
+                        'requested_by_id' => $requestedById,
+                        'requested_by_designation' => $requestedByDesignation,
+                        'recommended_by_id' => $recommendedEmployee?->id,
+                        'recommended_by_designation' => $recommendedEmployee?->designation,
+                        'approved_by_id' => $approvedEmployee?->id,
+                        'approved_by_designation' => $approvedEmployee?->designation,
+                        'office_id' => auth()->user()->office_id,
+                        'created_by_id' => auth()->id(),
+                        'procurement_category' => ($folderData['procurementCategory'] ?? '') !== '' ? $folderData['procurementCategory'] : null,
+                        'request_type' => $requestType,
+                        'event_start_date' => $eventStartDate,
+                        'event_end_date' => $eventEndDate,
+                        'event_dates' => $eventDatesPayload,
+                        'creator_checklist' => $creatorChecklistPayload ?? $folder->creator_checklist,
+                    ]);
+                } else {
+                    $folder = ProcurementFolder::create([
+                        'tracking_number' => $folderData['trackingNumber'],
+                        'project_title' => 'PR draft saved from APP on ' . now()->format('Y-m-d H:i'),
+                        'procurement_method' => 'Shopping',
+                        'overall_purpose' => $folderData['purpose'] ?? '',
+                        'status' => 'DRAFT',
+                        'requested_signed_at' => null,
+                        'requesting_unit' => $requestedEmployee?->office_division,
+                        'requested_by_id' => $requestedById,
+                        'requested_by_designation' => $requestedByDesignation,
+                        'recommended_by_id' => $recommendedEmployee?->id,
+                        'recommended_by_designation' => $recommendedEmployee?->designation,
+                        'approved_by_id' => $approvedEmployee?->id,
+                        'approved_by_designation' => $approvedEmployee?->designation,
+                        'office_id' => auth()->user()->office_id,
+                        'created_by_id' => auth()->id(),
+                        'procurement_category' => ($folderData['procurementCategory'] ?? '') !== '' ? $folderData['procurementCategory'] : null,
+                        'request_type' => $requestType,
+                        'event_start_date' => $eventStartDate,
+                        'event_end_date' => $eventEndDate,
+                        'event_dates' => $eventDatesPayload,
+                        'creator_checklist' => $creatorChecklistPayload,
+                    ]);
+                }
+
+                if (!empty($stagedFiles)) {
+                    $folderName = preg_replace('/[^A-Za-z0-9\-]/', '_', $folder->tracking_number);
+                    $employeeId = auth()->user()->employee_id ?? 1;
+
+                    Storage::disk('secure_procurement')->makeDirectory("{$folderName}/uploaded");
+
+                    foreach ($stagedFiles as $index => $extraFile) {
+                        $extension = $extraFile->getClientOriginalExtension();
+                        $fileName = 'SUPPORTING_' . ($index + 1) . '_' . time() . '.' . $extension;
+
+                        $storedPath = $extraFile->storeAs(
+                            "{$folderName}/uploaded",
+                            $fileName,
+                            'secure_procurement'
+                        );
+
+                        $customName = trim((string) ($stagedFileNames[$index] ?? ''));
+                        if ($customName === '') {
+                            $customName = pathinfo($extraFile->getClientOriginalName(), PATHINFO_FILENAME);
+                        }
+                        if ($extension !== '' && !str_ends_with(strtolower($customName), '.' . strtolower($extension))) {
+                            $customName .= '.' . $extension;
+                        }
+
+                        $folder->attachments()->create([
+                            'attachment_type' => 'USER_OTHER',
+                            'file_path' => $storedPath,
+                            'original_name' => $customName,
+                            'mime_type' => $extraFile->getMimeType(),
+                            'file_size' => $extraFile->getSize(),
+                            'uploaded_by_employee_id' => $employeeId,
+                        ]);
+                    }
+                }
+
+                foreach ($basket as $itemData) {
+                    if (empty($itemData['app_line_item_id'])) {
+                        continue;
+                    }
+
+                    $qty = max(1, (int) ($itemData['qty'] ?? 1));
+                    $unitCost = max(0.0, (float) ($itemData['unit_cost'] ?? 0.0));
+
+                    $prItem = PrItem::create([
+                        'folder_id' => $folder->id,
+                        'cob_item_id' => null,
+                        'app_line_item_id' => $itemData['app_line_item_id'],
+                        'item_description_override' => (string) ($itemData['description'] ?? ''),
+                        'total_qty' => $qty,
+                        'unit' => !empty($itemData['unit']) ? (string) $itemData['unit'] : 'pcs',
+                        'unit_cost' => $unitCost,
+                        'estimated_unit_cost' => $unitCost,
+                    ]);
+
+                    $appLineItem = AppLineItem::find($itemData['app_line_item_id']);
+                    if ($appLineItem) {
+                        $appLineItem->increment('utilized_budget', $prItem->estimated_total_cost);
+                    }
+                }
+
+                ProcurementLog::create([
+                    'procurement_folder_id' => $folder->id,
+                    'action' => 'DRAFT_SAVED',
+                    'actor_id' => $requestedById,
+                    'remarks' => 'Purchase Request saved as draft.',
+                ]);
+
+                return $folder->fresh(['prItems', 'attachments']);
+            });
+        } finally {
+            ProcurementFolder::$skipAutoDocumentGeneration = false;
+        }
     }
 
     /**

@@ -19,8 +19,28 @@
                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $reviewReqMeta['badge'] }}">
                         {{ $reviewReqMeta['label'] }}
                     </span>
-                    <span class="text-[11px] text-[#43474f]">{{ $reviewReqMeta['description'] }}</span>
+                    @if($form->procurementCategory)
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#001e40] text-white">
+                            {{ $this->creatorSvpMeta['svp_code'] }} · {{ $this->creatorSvpMeta['name'] }}
+                        </span>
+                    @endif
                 </div>
+                <p class="text-[11px] text-[#43474f]">{{ $reviewReqMeta['description'] }}</p>
+                @if($form->isTiedToEvent && !empty($form->eventDates))
+                    @php
+                        $reviewNormalizedDates = \App\Models\ProcurementFolder::normalizeEventDates($form->eventDates);
+                    @endphp
+                    <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span class="inline-flex items-center gap-1 text-[11px] font-bold text-[#001e40]">
+                            <x-icon name="event" class="text-[15px]" />
+                            Event Schedule:
+                        </span>
+                        <span class="text-[11px] font-semibold text-[#001e40] bg-white border border-[#c3c6d1] px-2 py-0.5 rounded-md">
+                            {{ \App\Models\ProcurementFolder::formatEventDatesList($reviewNormalizedDates) }}
+                            ({{ count($reviewNormalizedDates) }} {{ \Illuminate\Support\Str::plural('day', count($reviewNormalizedDates)) }})
+                        </span>
+                    </div>
+                @endif
                 @if($form->purpose)
                     <p class="text-[12px] text-[#43474f] leading-relaxed max-w-2xl"><strong class="text-[#001e40]">Purpose:</strong> {{ $form->purpose }}</p>
                 @endif
@@ -102,6 +122,9 @@
             @endif
         @endif
     </div>
+
+    {{-- SVP Pre-Submission Attachment Checklist (PhilHealth CM 2026-0001) --}}
+    @include('livewire.procurement.partials.creator-svp-checklist')
 
     {{-- Supporting Attachments Card --}}
     <div class="border-t border-[#eeedf2] pt-6 space-y-3">
@@ -195,13 +218,25 @@
     </div>
 
     {{-- Actions --}}
-    <div class="border-t border-[#eeedf2] pt-6 flex justify-between items-center">
-        <button wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
+    <div class="border-t border-[#eeedf2] pt-6 flex flex-wrap justify-between items-center gap-3">
+        <button type="button" wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
             <x-icon name="arrow_back" class="text-[18px]" /> Back to Details
         </button>
         @if(!$entirelyLocked)
-            <div class="flex items-center gap-3">
-                <button wire:click="processPrGeneration" wire:loading.attr="disabled" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md disabled:opacity-60">
+            <div class="flex flex-wrap items-center gap-3">
+                @if($draftSavedAt)
+                    <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                        <x-icon name="check_circle" class="text-[14px]" />
+                        Saved at {{ $draftSavedAt }}
+                    </span>
+                @endif
+                <button type="button" wire:click="saveDraft" wire:loading.attr="disabled" wire:target="saveDraft"
+                        class="px-5 py-2.5 bg-white hover:bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40] font-bold text-sm rounded-xl active:scale-95 transition-all flex items-center gap-2 shadow-2xs disabled:opacity-60">
+                    <span wire:loading wire:target="saveDraft" class="w-4 h-4 border-2 border-[#001e40] border-t-transparent rounded-full animate-spin"></span>
+                    <x-icon name="save" wire:loading.remove wire:target="saveDraft" class="text-[18px]" />
+                    <span>Save as Draft</span>
+                </button>
+                <button type="button" wire:click="processPrGeneration" wire:loading.attr="disabled" wire:target="processPrGeneration" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md disabled:opacity-60">
                     <span wire:loading wire:target="processPrGeneration" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                     <x-icon name="visibility" wire:loading.remove wire:target="processPrGeneration" class="text-[18px]" /> 
                     <span>Compile & Review PR</span>

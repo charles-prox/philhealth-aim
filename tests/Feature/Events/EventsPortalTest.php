@@ -129,3 +129,49 @@ test('events calendar plots event-linked PRs with status filtering, month naviga
         ->call('closeEventDetail')
         ->assertSet('selectedEventId', null);
 });
+
+test('events calendar plots non-consecutive event dates only on selected dates and skips gap days', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    $employee = Employee::create([
+        'id_number' => '12340002',
+        'fullname' => 'NON CONSEC ADMIN',
+        'designation' => 'Admin Officer',
+        'salary_grade' => 15,
+        'office_division' => 'GSU',
+        'employment_status' => 'PERMANENT',
+    ]);
+
+    $admin = User::factory()->create([
+        'username' => '12340002',
+        'office_id' => $this->office->id,
+        'employee_id' => $employee->id,
+    ]);
+    $admin->assignRole('Admin');
+
+    $year = now()->year;
+    $month = now()->month;
+    $day1 = now()->startOfMonth()->addDays(4)->toDateString();
+    $gapDay = now()->startOfMonth()->addDays(5)->toDateString();
+    $day2 = now()->startOfMonth()->addDays(7)->toDateString();
+
+    ProcurementFolder::create([
+        'tracking_number' => 'TRK-NONCONSEC-01',
+        'status' => 'APPROVED',
+        'overall_purpose' => 'Staggered Training Sessions',
+        'procurement_category' => 'Training Providers',
+        'event_start_date' => $day1,
+        'event_end_date' => $day2,
+        'event_dates' => [$day1, $day2],
+        'office_id' => $this->office->id,
+        'created_by_id' => $admin->id,
+    ]);
+
+    $service = app(EventCalendarService::class);
+    $events = $service->getMonthEvents($admin, $year, $month);
+    $grid = collect($service->buildCalendarGrid($year, $month, $events))->keyBy('date');
+
+    expect(collect($grid[$day1]['events'])->pluck('tracking_number')->all())->toContain('TRK-NONCONSEC-01')
+        ->and(collect($grid[$day2]['events'])->pluck('tracking_number')->all())->toContain('TRK-NONCONSEC-01')
+        ->and(collect($grid[$gapDay]['events'])->pluck('tracking_number')->all())->not->toContain('TRK-NONCONSEC-01');
+});

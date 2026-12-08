@@ -24,11 +24,44 @@ class ProcurementForm extends Form
 
     public ?string $eventDate = null;
 
+    /** @var array<int, string> */
+    public array $eventDates = [];
+
+    /**
+     * Synchronize single eventDate and multi-date eventDates so both single-date
+     * callers and multi-date / range selections stay consistent before validation.
+     */
+    public function syncEventDates(): void
+    {
+        if (!$this->isTiedToEvent) {
+            $this->eventDate = null;
+            $this->eventDates = [];
+
+            return;
+        }
+
+        if (!empty($this->eventDates)) {
+            $cleaned = array_values(array_unique(array_filter(
+                array_map(fn ($d) => is_string($d) ? trim($d) : '', $this->eventDates),
+                fn ($d) => $d !== ''
+            )));
+            sort($cleaned);
+            $this->eventDates = $cleaned;
+            $this->eventDate = $cleaned[0] ?? null;
+        } elseif (!empty($this->eventDate)) {
+            $single = trim((string) $this->eventDate);
+            $this->eventDate = $single;
+            $this->eventDates = [$single];
+        }
+    }
+
     /**
      * Validate Step 2 metadata inputs specifically.
      */
     public function validateStepTwo(string $validRecommenderIds, string $validApproverIds, ?string $folderId = null): void
     {
+        $this->syncEventDates();
+
         $this->validate([
             'trackingNumber' => 'required|string|max:50|unique:procurement_folders,tracking_number,' . ($folderId ?? 'NULL') . ',id',
             'purpose' => 'required|string|max:1000',
@@ -38,14 +71,19 @@ class ProcurementForm extends Form
             'requestType' => 'required|string|in:' . implode(',', array_keys(ProcurementFolder::REQUEST_TYPES)),
             'isTiedToEvent' => 'required|boolean',
             'eventDate' => 'required_if:isTiedToEvent,true|nullable|date|after:today',
+            'eventDates' => 'required_if:isTiedToEvent,true|array',
+            'eventDates.*' => 'required|date|after:today',
         ], [
             'recommendedById.in' => 'The selected recommending officer is not an authorized signatory for this PR.',
             'approvedById.in' => 'The selected approving officer is not an authorized signatory for this PR.',
             'procurementCategory.required' => 'Please select a procurement category.',
             'requestType.required' => 'Please select the type of request for this Purchase Request.',
             'requestType.in' => 'The selected type of request is invalid.',
-            'eventDate.required_if' => 'Because this request is tied to an event, please specify the date of the event.',
-            'eventDate.after' => 'The event date must be a future date (after today).',
+            'eventDate.required_if' => 'Because this request is tied to an event, please specify at least one event date.',
+            'eventDate.after' => 'Every selected event date must be a future date (after today).',
+            'eventDates.required_if' => 'Because this request is tied to an event, please specify at least one event date.',
+            'eventDates.*.date' => 'One or more selected event dates are invalid.',
+            'eventDates.*.after' => 'Every selected event date must be a future date (after today).',
         ]);
     }
 

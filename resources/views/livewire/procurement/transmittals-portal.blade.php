@@ -1,6 +1,13 @@
 <div class="p-container-padding bg-background flex flex-col gap-6"
-     x-on:open-pdf.window="window.open($event.detail.url, '_blank')">
+     x-on:open-pdf.window="window.open($event.detail.url, '_blank')"
+     x-on:open-new-pr.window="$wire.openNewPr()">
     @section('header_title', 'Document Transmittals & Movement Log')
+
+    @push('header_actions')
+        @if ($canCreatePr && $appGateCleared)
+            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
+        @endif
+    @endpush
 
     @if (session('status'))
         <x-alert type="success" dismissible>{{ session('status') }}</x-alert>
@@ -117,4 +124,5 @@
     </div>
 
     @include('livewire.procurement.partials.transmittals-receive-modal')
+    @include('livewire.procurement.partials.pr-compiler-modal')
 </div>

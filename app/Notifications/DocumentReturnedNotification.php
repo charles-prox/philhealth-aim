@@ -37,12 +37,16 @@ class DocumentReturnedNotification extends Notification
     public function toArray(object $notifiable): array
     {
         return [
+            'category' => 'document_returned',
+            'icon' => 'assignment_return',
+            'tone' => 'red',
             'tracking_number' => $this->data['tracking_number'],
             'type' => $this->data['type'],
             'remarks' => $this->data['remarks'],
             'officer_name' => $this->data['officer_name'],
             'title' => 'Document Returned',
-            'message' => 'Your document <strong>(' . $this->data['tracking_number'] . ')</strong> has been returned for <strong>' . str_replace('_', ' ', $this->data['type']) . '</strong> by <strong>' . $this->data['officer_name'] . '</strong>.',
+            'message' => 'Your document (' . $this->data['tracking_number'] . ') has been returned for ' . str_replace('_', ' ', $this->data['type']) . ' by ' . $this->data['officer_name'] . '.',
+            'action_url' => route('procurement.portal'),
         ];
     }
 }

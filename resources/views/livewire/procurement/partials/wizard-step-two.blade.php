@@ -75,15 +75,15 @@
                     </div>
 
                     <!-- Conditional Animated Date Field Input Element -->
-                    <div class="transition-all duration-200 {{ $form->isTiedToEvent ? 'opacity-100 scale-100' : 'opacity-40 pointer-events-none' }}">
-                        <x-form-input 
-                            type="date"
+                    <div wire:key="event-date-picker-{{ $form->isTiedToEvent ? 'enabled' : 'disabled' }}-{{ $inputsDisabled ? 'locked' : 'open' }}"
+                         class="transition-opacity duration-200 {{ $form->isTiedToEvent ? 'opacity-100' : 'opacity-40 pointer-events-none' }}">
+                        <x-event-date-picker
                             label="Date of Event"
-                            icon="calendar_month"
-                            :required="$form->isTiedToEvent"
-                            wire:model="form.eventDate"
+                            placeholder="Select date, range, or multiple dates..."
+                            :required="(bool) $form->isTiedToEvent"
+                            wire:model.live="form.eventDates"
                             :disabled="!$form->isTiedToEvent || $inputsDisabled"
-                            :error="$errors->first('form.eventDate')"
+                            :error="$errors->first('form.eventDates') ?: $errors->first('form.eventDates.*') ?: $errors->first('form.eventDate')"
                         />
                     </div>
                 </div>
@@ -352,12 +352,28 @@
     </div>
 
     {{-- Buttons --}}
-    <div class="border-t border-[#eeedf2] pt-6 flex justify-between items-center">
-        <button wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
+    <div class="border-t border-[#eeedf2] pt-6 flex flex-wrap justify-between items-center gap-3">
+        <button type="button" wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
             <x-icon name="arrow_back" class="text-[18px]" /> Back to Catalog
         </button>
-        <button wire:click="nextStep" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md">
-            Next: Review & Submit <x-icon name="arrow_forward" class="text-[18px]" />
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+            @if($draftSavedAt)
+                <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                    <x-icon name="check_circle" class="text-[14px]" />
+                    Saved at {{ $draftSavedAt }}
+                </span>
+            @endif
+            @if(!$entirelyLocked)
+                <button type="button" wire:click="saveDraft" wire:loading.attr="disabled" wire:target="saveDraft"
+                        class="px-5 py-2.5 bg-white hover:bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40] font-bold text-sm rounded-xl active:scale-95 transition-all flex items-center gap-2 shadow-2xs disabled:opacity-60">
+                    <span wire:loading wire:target="saveDraft" class="w-4 h-4 border-2 border-[#001e40] border-t-transparent rounded-full animate-spin"></span>
+                    <x-icon name="save" wire:loading.remove wire:target="saveDraft" class="text-[18px]" />
+                    <span>Save as Draft</span>
+                </button>
+            @endif
+            <button type="button" wire:click="nextStep" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md">
+                Next: Review & Submit <x-icon name="arrow_forward" class="text-[18px]" />
+            </button>
+        </div>
     </div>
 </div>

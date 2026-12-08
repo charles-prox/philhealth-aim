@@ -48,16 +48,21 @@ new class extends Component
 
         @auth
             @php
-                $pendingTransmittalCount = \App\Models\Transmittal::incomingForUser(auth()->user())
-                    ->whereNull('received_at')
-                    ->count();
+                $navTransmittalCounts = app(\App\Services\TransmittalService::class)->getUserActionCounts(auth()->user());
+                $pendingTransmittalCount = $navTransmittalCounts['incoming'];
+                $readyToForwardCount = $navTransmittalCounts['forward'];
             @endphp
             <x-sidebar-link :href="route('transmittals.index')" :active="request()->routeIs('transmittals.*')" icon="move_to_inbox">
-                <span class="flex items-center justify-between w-full">
+                <span class="flex items-center justify-between w-full gap-1">
                     <span x-show="!sidebarCollapsed">Transmittals</span>
-                    @if($pendingTransmittalCount > 0)
-                        <span class="ml-auto bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingTransmittalCount }}</span>
-                    @endif
+                    <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
+                        @if($pendingTransmittalCount > 0)
+                            <span title="{{ $pendingTransmittalCount }} incoming transmittal(s) to receive" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingTransmittalCount }}</span>
+                        @endif
+                        @if($readyToForwardCount > 0)
+                            <span title="{{ $readyToForwardCount }} PR(s) ready to forward" class="bg-teal-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $readyToForwardCount }}</span>
+                        @endif
+                    </span>
                 </span>
             </x-sidebar-link>
         @endauth

@@ -43,6 +43,21 @@
                                 <p class="text-[11px] text-[#43474f] mt-1 leading-snug">{{ $vf->request_type_description }}</p>
                             </div>
                             <div><strong class="text-[#43474f]">Procurement Method:</strong> {{ $vf->procurement_method ?: 'Shopping' }}</div>
+                            @if($vf->procurement_category)
+                                <div>
+                                    <strong class="text-[#43474f]">Category:</strong>
+                                    @if($vf->svp_code)
+                                        <span class="px-1.5 py-0.5 bg-[#001e40] text-white rounded font-mono text-[10px] font-bold ml-1">{{ $vf->svp_code }}</span>
+                                    @endif
+                                    <span class="ml-1">{{ $vf->procurement_category }}</span>
+                                </div>
+                            @endif
+                            @if(!empty($vf->resolved_event_dates))
+                                <div>
+                                    <strong class="text-[#43474f]">Event Schedule:</strong>
+                                    <span class="font-semibold text-[#001e40] ml-1">{{ $vf->formatted_event_dates }}</span>
+                                </div>
+                            @endif
                             @if($vf->philgeps_reference_number)
                                 <div>
                                     <strong class="text-[#43474f]">PhilGEPS Ref. No.:</strong>

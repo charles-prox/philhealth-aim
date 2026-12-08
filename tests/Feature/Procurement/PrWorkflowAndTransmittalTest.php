@@ -3,7 +3,9 @@
 use App\Jobs\GenerateProcurementDocumentsJob;
 use App\Livewire\Procurement\CuProcessorDesk;
 use App\Livewire\Procurement\TransmittalsPortal;
+use App\Models\AppHeader;
 use App\Models\ApprovalTask;
+use App\Models\BudgetYear;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\ProcurementFolder;
@@ -11,6 +13,9 @@ use App\Models\SignatoryRegistry;
 use App\Models\Transmittal;
 use App\Models\TransmittalLog;
 use App\Models\User;
+use App\Notifications\DocumentReadyToForwardNotification;
+use App\Notifications\IncomingTransmittalNotification;
+use App\Notifications\TransmittalReceivedNotification;
 use App\Services\TransmittalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -411,4 +416,102 @@ it('allows any user to forward documents via general transmittal and logs forwar
         ->assertSee($generalTrm->transmittal_number)
         ->assertSee('Forwarded')
         ->assertSee('Received');
+});
+
+it('delivers incoming transmittal and ready-to-forward notifications and exposes New PR button on Transmittals page', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    // 0. Ensure APP Gate is cleared so New PR button renders on /transmittals
+    $year = now()->year;
+    BudgetYear::firstOrCreate(['fiscal_year' => $year], ['status' => 'OPEN']);
+    AppHeader::firstOrCreate(
+        ['fiscal_year' => $year],
+        ['is_approved' => true, 'uploaded_by_id' => $this->creatorEmp->id]
+    );
+
+    // 1. Authorized PR Creator sees New PR button on /transmittals and can open the wizard modal
+    $this->actingAs($this->creatorUser);
+    $this->get(route('transmittals.index'))
+        ->assertOk()
+        ->assertSee('New PR');
+
+    Livewire::test(TransmittalsPortal::class)
+        ->call('openNewPr')
+        ->assertSet('isCreatingPr', true)
+        ->call('closePrCreation')
+        ->assertSet('isCreatingPr', false);
+
+    // 2. Creator signs a PR -> receives DocumentReadyToForwardNotification
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-NOTIF-001',
+        'status' => 'DRAFT',
+        'overall_purpose' => 'Notification Test Supplies',
+        'procurement_category' => 'Common-Use Supplies and Equipment (CSE)',
+        'office_id' => $this->office->id,
+        'created_by_id' => $this->creatorUser->id,
+        'requested_by_id' => $this->creatorEmp->id,
+        'recommended_by_id' => $this->recEmp->id,
+        'approved_by_id' => $this->approverEmp->id,
+    ]);
+
+    Volt::test('procurement.custodian-review', ['folderId' => $folder->id])
+        ->call('submitToGsu');
+
+    $creatorReadyNotif = $this->creatorUser->fresh()->unreadNotifications()->first();
+    expect($creatorReadyNotif)->not->toBeNull()
+        ->and($creatorReadyNotif->type)->toBe(DocumentReadyToForwardNotification::class)
+        ->and($creatorReadyNotif->data['title'])->toContain('TRK-NOTIF-001');
+
+    // Creator topbar bell on dashboard shows live PRs Ready to Be Forwarded alert (without redundant dashboard cards)
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee('Asset Lifecycle Pipeline')
+        ->assertDontSee('System Alerts')
+        ->assertSee('PRs Ready to Be Forwarded')
+        ->assertSee('PR Ready to Forward (TRK-NOTIF-001)');
+
+    // 3. Creator forwards PR via Transmittal -> Recommending Officer receives IncomingTransmittalNotification
+    //    and Creator's Ready-to-Forward notification is automatically marked read
+    $service = app(TransmittalService::class);
+    $trm = $service->createBulkTransmittal(
+        [$folder->id],
+        'CREATOR_TO_RECOMMENDING',
+        $this->creatorEmp->id,
+        'For recommendation signature'
+    );
+
+    expect($this->creatorUser->fresh()->unreadNotifications()->where('type', DocumentReadyToForwardNotification::class)->count())->toBe(0);
+
+    $recNotif = $this->recUser->fresh()->unreadNotifications()->first();
+    expect($recNotif)->not->toBeNull()
+        ->and($recNotif->type)->toBe(IncomingTransmittalNotification::class)
+        ->and($recNotif->data['transmittal_number'])->toBe($trm->transmittal_number)
+        ->and($recNotif->data['action_url'])->toBe(route('transmittals.index', ['tab' => 'incoming']));
+
+    // Recommending Officer sees the incoming transmittal notification in topbar & dashboard
+    $this->actingAs($this->recUser);
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Incoming Transmittals to Receive')
+        ->assertSee("Incoming Transmittal ({$trm->transmittal_number})");
+
+    // 4. Recommending Officer receives transmittal -> Incoming notification marked read,
+    //    and Forwarding Officer (Creator) receives TransmittalReceivedNotification
+    $service->receiveTransmittalItems($trm, [$folder->id], $this->recEmp->id, $this->recUser->id);
+
+    expect($this->recUser->fresh()->unreadNotifications()->where('type', IncomingTransmittalNotification::class)->count())->toBe(0);
+
+    $receivedNotif = $this->creatorUser->fresh()->unreadNotifications()
+        ->where('type', TransmittalReceivedNotification::class)
+        ->first();
+    expect($receivedNotif)->not->toBeNull()
+        ->and($receivedNotif->data['title'])->toContain("Transmittal Received ({$trm->transmittal_number})");
+
+    // 5. Single notification mark-as-read endpoint works
+    $this->actingAs($this->creatorUser)
+        ->postJson(route('notifications.read-one', $receivedNotif->id))
+        ->assertOk()
+        ->assertJson(['success' => true]);
+
+    expect($this->creatorUser->fresh()->unreadNotifications()->where('id', $receivedNotif->id)->count())->toBe(0);
 });

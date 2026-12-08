@@ -98,9 +98,27 @@
                         </button>
                         
                         <!-- Notifications Bell with Dropdown -->
+                        @php
+                            $authUser = auth()->user();
+                            $notifications = $authUser ? $authUser->unreadNotifications()->latest()->limit(15)->get() : collect();
+                            $dbUnreadCount = $authUser ? $authUser->unreadNotifications()->count() : 0;
+                            $transmittalActionCounts = $authUser
+                                ? app(\App\Services\TransmittalService::class)->getUserActionCounts($authUser)
+                                : ['incoming' => 0, 'forward' => 0];
+                            $incomingPendingCount = (int) ($transmittalActionCounts['incoming'] ?? 0);
+                            $forwardReadyCount = (int) ($transmittalActionCounts['forward'] ?? 0);
+                            $liveActionAlerts = ($incomingPendingCount > 0 ? 1 : 0) + ($forwardReadyCount > 0 ? 1 : 0);
+                        @endphp
                         <div class="relative" x-data="{ 
                             open: false,
-                            unreadCount: {{ auth()->user() ? auth()->user()->unreadNotifications->count() : 0 }},
+                            unreadCount: {{ $dbUnreadCount }},
+                            liveActionAlerts: {{ $liveActionAlerts }},
+                            get totalBadgeCount() {
+                                return this.unreadCount > 0 ? this.unreadCount : ({{ $incomingPendingCount }} + {{ $forwardReadyCount }});
+                            },
+                            get hasAnyItems() {
+                                return this.unreadCount > 0 || this.liveActionAlerts > 0;
+                            },
                             markAllAsRead() {
                                 fetch('{{ route('notifications.read') }}', {
                                     method: 'POST',
@@ -111,11 +129,28 @@
                                 }).then(() => {
                                     this.unreadCount = 0;
                                 });
+                            },
+                            openNotification(id, url) {
+                                fetch('/notifications/' + id + '/read', {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                        'Content-Type': 'application/json'
+                                    }
+                                }).finally(() => {
+                                    if (this.unreadCount > 0) this.unreadCount--;
+                                    if (url) {
+                                        window.location.href = url;
+                                    }
+                                });
                             }
                         }">
-                            <button @click="open = !open" class="relative p-1.5 hover:bg-gray-100 rounded-lg transition-all active:scale-95 flex items-center justify-center">
+                            <button @click="open = !open" title="Notifications & Action Alerts" class="relative p-1.5 hover:bg-gray-100 rounded-lg transition-all active:scale-95 flex items-center justify-center">
                                 <x-icon name="notifications" class="text-[#001e40]" />
-                                <span x-show="unreadCount > 0" class="absolute top-1 right-1 w-2.5 h-2.5 bg-[#ba1a1a] rounded-full border-2 border-white"></span>
+                                <span x-show="totalBadgeCount > 0"
+                                      x-text="totalBadgeCount > 99 ? '99+' : totalBadgeCount"
+                                      style="display: none;"
+                                      class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-[#ba1a1a] text-white text-[9px] font-extrabold rounded-full border-2 border-white flex items-center justify-center leading-none"></span>
                             </button>
 
                             <!-- Dropdown Menu -->
@@ -123,33 +158,90 @@
                                  x-transition:enter="transition ease-out duration-100"
                                  x-transition:enter-start="transform opacity-0 scale-95"
                                  x-transition:enter-end="transform opacity-100 scale-100"
-                                 class="absolute right-0 mt-2 w-80 bg-white border border-[#c3c6d1] rounded-xl shadow-xl z-50 overflow-hidden"
+                                 class="absolute right-0 mt-2 w-96 max-w-[92vw] bg-white border border-[#c3c6d1] rounded-xl shadow-xl z-50 overflow-hidden"
                                  style="display: none;">
                                 <div class="p-3 border-b border-[#eeedf2] bg-[#f9f9fe] flex justify-between items-center">
-                                    <span class="text-xs font-bold text-[#001e40] uppercase tracking-wider">System Alerts</span>
+                                    <span class="text-xs font-bold text-[#001e40] uppercase tracking-wider">Notifications &amp; Action Alerts</span>
                                     <button x-show="unreadCount > 0" @click="markAllAsRead()" class="text-[10px] text-[#001e40] font-bold hover:underline">Mark all read</button>
                                 </div>
-                                <div class="max-h-64 overflow-y-auto divide-y divide-[#eeedf2] custom-scrollbar">
-                                    @php
-                                        $notifications = auth()->user() ? auth()->user()->unreadNotifications : collect();
-                                    @endphp
+                                <div class="max-h-96 overflow-y-auto divide-y divide-[#eeedf2] custom-scrollbar">
+                                    {{-- Live Action Alerts for Incoming Transmittals & PRs Ready to Forward --}}
+                                    @if($incomingPendingCount > 0)
+                                        <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}" wire:navigate @click="open = false"
+                                           class="p-3 bg-amber-50/70 hover:bg-amber-50 transition-colors flex gap-2.5 items-start">
+                                            <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                                                <x-icon name="move_to_inbox" class="text-[18px]" />
+                                            </div>
+                                            <div class="flex-1 min-w-0 text-left">
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <p class="text-[11px] font-bold text-amber-950">Incoming Transmittals to Receive</p>
+                                                    <span class="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[9px] font-bold leading-none">{{ $incomingPendingCount }}</span>
+                                                </div>
+                                                <p class="text-[10px] text-amber-900/90 leading-relaxed mt-0.5">
+                                                    You have <strong>{{ $incomingPendingCount }}</strong> incoming {{ \Illuminate\Support\Str::plural('transmittal', $incomingPendingCount) }} awaiting your receipt checklist.
+                                                </p>
+                                            </div>
+                                        </a>
+                                    @endif
+
+                                    @if($forwardReadyCount > 0)
+                                        <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate @click="open = false"
+                                           class="p-3 bg-teal-50/70 hover:bg-teal-50 transition-colors flex gap-2.5 items-start">
+                                            <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
+                                                <x-icon name="send" class="text-[18px]" />
+                                            </div>
+                                            <div class="flex-1 min-w-0 text-left">
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <p class="text-[11px] font-bold text-teal-950">PRs Ready to Be Forwarded</p>
+                                                    <span class="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[9px] font-bold leading-none">{{ $forwardReadyCount }}</span>
+                                                </div>
+                                                <p class="text-[10px] text-teal-900/90 leading-relaxed mt-0.5">
+                                                    You have <strong>{{ $forwardReadyCount }}</strong> signed/processed {{ \Illuminate\Support\Str::plural('PR', $forwardReadyCount) }} ready to forward via Transmittal.
+                                                </p>
+                                            </div>
+                                        </a>
+                                    @endif
+
+                                    {{-- Database Notifications --}}
                                     <template x-if="unreadCount > 0">
                                         <div class="divide-y divide-[#eeedf2]">
                                             @foreach($notifications as $notification)
-                                                <div class="p-3 hover:bg-[#f4f3f8] transition-colors flex gap-2.5 items-start">
-                                                    <x-icon name="swap_horiz" class="text-[#001e40] text-[18px] mt-0.5" />
-                                                    <div class="flex-1 min-w-0 text-left">
-                                                        <p class="text-[11px] font-bold text-[#1a1c1f]">{{ $notification->data['title'] ?? 'PR Update' }}</p>
-                                                        <p class="text-[10px] text-[#43474f] leading-relaxed mt-0.5 whitespace-normal">
-                                                            Your PR <strong>{{ $notification->data['pr_number'] ?? '' }}</strong> has been automatically re-routed to <strong>{{ $notification->data['new_signatory'] ?? '' }}</strong>.
-                                                        </p>
-                                                        <span class="text-[8px] text-[#43474f]/60 mt-1 block">{{ $notification->created_at->diffForHumans() }}</span>
+                                                @php
+                                                    $data = $notification->data ?? [];
+                                                    $nIcon = $data['icon'] ?? 'notifications';
+                                                    $nTitle = $data['title'] ?? 'System Update';
+                                                    $nMessage = $data['message']
+                                                        ?? (!empty($data['new_signatory'])
+                                                            ? 'PR ' . ($data['pr_number'] ?? '') . ' has been re-routed to ' . $data['new_signatory'] . '.'
+                                                            : 'You have a new procurement update.');
+                                                    $nUrl = $data['action_url'] ?? route('transmittals.index');
+                                                    $nTone = match($data['tone'] ?? 'blue') {
+                                                        'amber' => 'bg-amber-50 text-amber-800',
+                                                        'teal' => 'bg-teal-50 text-teal-800',
+                                                        'emerald' => 'bg-emerald-50 text-emerald-700',
+                                                        'red' => 'bg-red-50 text-[#ba1a1a]',
+                                                        default => 'bg-[#001e40]/10 text-[#001e40]',
+                                                    };
+                                                @endphp
+                                                <button type="button"
+                                                        @click="openNotification('{{ $notification->id }}', '{{ $nUrl }}')"
+                                                        class="w-full p-3 hover:bg-[#f4f3f8] transition-colors flex gap-2.5 items-start text-left">
+                                                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 {{ $nTone }}">
+                                                        <x-icon :name="$nIcon" class="text-[17px]" />
                                                     </div>
-                                                </div>
+                                                    <div class="flex-1 min-w-0">
+                                                        <p class="text-[11px] font-bold text-[#001e40] leading-snug">{{ $nTitle }}</p>
+                                                        <p class="text-[10px] text-[#43474f] leading-relaxed mt-0.5 whitespace-normal">
+                                                            {{ strip_tags($nMessage) }}
+                                                        </p>
+                                                        <span class="text-[9px] text-[#43474f]/60 mt-1 block">{{ $notification->created_at->diffForHumans() }}</span>
+                                                    </div>
+                                                </button>
                                             @endforeach
                                         </div>
                                     </template>
-                                    <div x-show="unreadCount === 0" class="p-8 text-center text-[#43474f]/60 italic text-xs flex flex-col items-center gap-2">
+
+                                    <div x-show="!hasAnyItems" class="p-8 text-center text-[#43474f]/60 italic text-xs flex flex-col items-center gap-2">
                                         <x-icon name="notifications_off" class="text-[32px] text-[#c3c6d1]" />
                                         No new notifications
                                     </div>

@@ -355,8 +355,8 @@
                         @if($folder->requestedBy)
                             <div class="muted">{{ $folder->requestedBy->fullname }}</div>
                         @endif
-                        @if($folder->event_start_date)
-                            <div class="muted">Event: {{ $folder->event_start_date->format('M d, Y') }}</div>
+                        @if(!empty($folder->resolved_event_dates))
+                            <div class="muted">Event: {{ $folder->formatted_event_dates }}</div>
                         @endif
                     </td>
                     <td>

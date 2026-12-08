@@ -7,11 +7,10 @@ use App\Models\InventoryUnit;
 use App\Models\ProcurementFolder;
 use App\Models\PropertyAccountability;
 use App\Models\PurchaseOrder;
-use App\Models\User;
 
 class DashboardService
 {
-    public function getSnapshot(User $user): array
+    public function getSnapshot(): array
     {
         $activePrCount = ProcurementFolder::whereNotIn('status', ['PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER'])->count();
         $todayPrCount = ProcurementFolder::whereDate('created_at', today())->count();
@@ -19,7 +18,14 @@ class DashboardService
         $trackedAssetsCount = InventoryUnit::count();
         $accountabilityCount = PropertyAccountability::count();
         $eventPrCount = ProcurementFolder::whereNotNull('event_start_date')
-            ->whereDate('event_start_date', '>=', today()->toDateString())
+            ->where(function ($q) {
+                $today = today()->toDateString();
+                $q->whereDate('event_end_date', '>=', $today)
+                    ->orWhere(function ($sub) use ($today) {
+                        $sub->whereNull('event_end_date')
+                            ->whereDate('event_start_date', '>=', $today);
+                    });
+            })
             ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER'])
             ->count();
 
@@ -33,8 +39,6 @@ class DashboardService
             ->limit(5)
             ->get();
 
-        $unreadNotifications = $user->unreadNotifications()->limit(5)->get();
-
         return [
             'activePrCount' => $activePrCount,
             'todayPrCount' => $todayPrCount,
@@ -47,7 +51,6 @@ class DashboardService
             'cobBalance' => $cobBalance,
             'cobRemainingPct' => $cobRemainingPct,
             'recentFolders' => $recentFolders,
-            'unreadNotifications' => $unreadNotifications,
         ];
     }
 }

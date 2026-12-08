@@ -22,6 +22,7 @@ new class extends Component
     public $fileOthers = [];
     public array $stagedFiles = [];
     public array $stagedFileNames = [];
+    public array $creatorCheckedItems = [];
 
     // Search and Input State
     public string $search = '';
@@ -30,6 +31,7 @@ new class extends Component
     public array $basket = [];
 
     public ?string $successMessage = null;
+    public ?string $draftSavedAt = null;
 
     #[Computed]
     public function availableBudget(): float
@@ -87,6 +89,8 @@ new class extends Component
         $this->basket = [];
         $this->stagedFiles = [];
         $this->stagedFileNames = [];
+        $this->creatorCheckedItems = [];
+        $this->draftSavedAt = null;
         $this->selectedAppLineId = null;
         $this->form->purpose = '';
         $this->form->recommendedById = null;
@@ -97,6 +101,7 @@ new class extends Component
         $this->form->requestType = 'STANDARD_PROCUREMENT';
         $this->form->isTiedToEvent = null;
         $this->form->eventDate = null;
+        $this->form->eventDates = [];
 
         if ($this->folderId) {
             $folder = ProcurementFolder::findOrFail($this->folderId);
@@ -106,8 +111,11 @@ new class extends Component
             $this->form->approvedById = $folder->approved_by_id;
             $this->form->procurementCategory = $folder->procurement_category ?? '';
             $this->form->requestType = $folder->request_type ?: 'STANDARD_PROCUREMENT';
-            $this->form->isTiedToEvent = $folder->event_start_date !== null;
-            $this->form->eventDate = $folder->event_start_date ? $folder->event_start_date->format('Y-m-d') : null;
+            $resolvedDates = $folder->resolved_event_dates;
+            $this->form->isTiedToEvent = !empty($resolvedDates);
+            $this->form->eventDates = $resolvedDates;
+            $this->form->eventDate = $resolvedDates[0] ?? null;
+            $this->creatorCheckedItems = is_array($folder->creator_checklist) ? $folder->creator_checklist : [];
 
             // Restore basket from pr_items
             foreach ($folder->prItems as $item) {
@@ -132,7 +140,14 @@ new class extends Component
     {
         if (!$value) {
             $this->form->eventDate = null;
+            $this->form->eventDates = [];
         }
+    }
+
+    public function updatedFormProcurementCategory(): void
+    {
+        $validKeys = collect($this->creatorChecklist)->pluck('key')->all();
+        $this->creatorCheckedItems = array_values(array_intersect($this->creatorCheckedItems, $validKeys));
     }
 
     public function updatedFileOthers(): void
@@ -310,6 +325,83 @@ new class extends Component
         }
     }
 
+    public function saveDraft(\App\Services\ProcurementService $service): void
+    {
+        if ($this->folder && $this->folder->status === 'REJECTED') {
+            $this->dispatch('toast', type: 'error', message: 'This Purchase Request is locked and cannot be edited.');
+            return;
+        }
+
+        if (count($this->stagedFiles) > 5) {
+            $this->addError('fileOthers', 'You can upload a maximum of 5 supporting files.');
+            return;
+        }
+
+        $this->form->syncEventDates();
+
+        $this->validate([
+            'form.trackingNumber' => 'required|string|max:50|unique:procurement_folders,tracking_number,' . ($this->folderId ?? 'NULL') . ',id',
+            'form.purpose' => 'nullable|string|max:1000',
+            'form.requestType' => 'nullable|string|in:' . implode(',', array_keys(ProcurementFolder::REQUEST_TYPES)),
+            'form.eventDates.*' => 'date|after:today',
+            'stagedFiles.*' => 'nullable|file|mimes:pdf,docx,xlsx,png,jpg|max:10240',
+        ], [
+            'form.eventDates.*.after' => 'Every selected event date must be a future date (after today).',
+            'stagedFiles.*.mimes' => 'Supporting attachments must be valid documents (PDF, DOCX, XLSX, PNG, JPG).',
+            'stagedFiles.*.max' => 'Supporting attachments must not exceed 10MB in size.',
+        ]);
+
+        // Verify combined item cost does not exceed available APP budget before reserving draft budget
+        if (!empty($this->basket)) {
+            $totalsByAppLine = collect($this->basket)
+                ->filter(fn ($i) => !empty($i['app_line_item_id']))
+                ->groupBy('app_line_item_id')
+                ->map(fn ($items) => $items->sum(fn ($i) => max(1, (int) ($i['qty'] ?? 1)) * max(0.0, (float) ($i['unit_cost'] ?? 0.0))));
+
+            foreach ($totalsByAppLine as $appLineItemId => $totalCost) {
+                $appLineItem = AppLineItem::find($appLineItemId);
+                if (!$appLineItem) {
+                    continue;
+                }
+                $available = $appLineItem->approved_budget - $appLineItem->utilized_budget;
+                if ($this->folderId) {
+                    $available += PrItem::where('folder_id', $this->folderId)
+                        ->where('app_line_item_id', $appLineItemId)
+                        ->sum('estimated_total_cost');
+                }
+                if ($totalCost > $available) {
+                    $this->addError('basket', sprintf(
+                        'Combined items cost (₱%s) exceeds available budget of ₱%s for %s.',
+                        number_format($totalCost, 2),
+                        number_format($available, 2),
+                        $appLineItem->project_title
+                    ));
+                    return;
+                }
+            }
+        }
+
+        $folderPayload = $this->form->all();
+        $folderPayload['creatorChecklist'] = $this->creatorCheckedItems;
+
+        $folder = $service->saveDraftPr(
+            $this->basket,
+            $this->stagedFiles,
+            $this->stagedFileNames,
+            $folderPayload,
+            $this->folderId
+        );
+
+        $this->folderId = $folder->id;
+        $this->stagedFiles = [];
+        $this->stagedFileNames = [];
+        $this->draftSavedAt = now()->format('h:i A');
+        unset($this->folder);
+
+        $this->dispatch('pr-draft-saved', folderId: $folder->id);
+        $this->dispatch('toast', type: 'success', message: "Draft saved ({$folder->tracking_number}). You can continue editing or resume anytime from your Procurement Registry.");
+    }
+
     public function processPrGeneration(\App\Services\ProcurementService $service): void
     {
         // Re-validate with the narrow containment check at final submission too
@@ -353,11 +445,14 @@ new class extends Component
         }
 
         // Compile and save the PR using the Service
+        $folderPayload = $this->form->all();
+        $folderPayload['creatorChecklist'] = $this->creatorCheckedItems;
+
         $folder = $service->compileAndSavePr(
             $this->basket,
             $this->stagedFiles,
             $this->stagedFileNames,
-            $this->form->all(),
+            $folderPayload,
             $this->folderId
         );
 
@@ -482,6 +577,52 @@ new class extends Component
         return \App\Models\ProcurementCategory::svpOnly()
             ->where('name', $this->form->procurementCategory)
             ->first();
+    }
+
+    #[Computed]
+    public function creatorSvpMeta(): array
+    {
+        $model = $this->selectedCategoryModel;
+        if ($model) {
+            return [
+                'svp_code' => $model->svp_code,
+                'name' => $model->name,
+            ];
+        }
+
+        $definition = \App\Models\ProcurementCategory::findSvpDefinition($this->form->procurementCategory);
+
+        return [
+            'svp_code' => $definition['svp_code'] ?? 'SVP',
+            'name' => $definition['name'] ?? ($this->form->procurementCategory ?: 'Small Value Procurement'),
+        ];
+    }
+
+    #[Computed]
+    public function creatorChecklist(): array
+    {
+        $model = $this->selectedCategoryModel;
+        if ($model && is_array($model->checklist_items) && !empty($model->checklist_items)) {
+            return $model->checklist_items;
+        }
+
+        $definition = \App\Models\ProcurementCategory::findSvpDefinition($this->form->procurementCategory);
+
+        return $definition['checklist_items'] ?? [];
+    }
+
+    #[Computed]
+    public function creatorRequiredCount(): int
+    {
+        return collect($this->creatorChecklist)->where('required', true)->count();
+    }
+
+    #[Computed]
+    public function creatorCheckedRequiredCount(): int
+    {
+        return collect($this->creatorChecklist)
+            ->filter(fn ($item) => !empty($item['required']) && in_array($item['key'], $this->creatorCheckedItems, true))
+            ->count();
     }
 }; ?>
 

@@ -40,11 +40,15 @@ class DocumentReRoutedNotification extends Notification
     public function toArray(object $notifiable): array
     {
         return [
+            'category' => 'document_rerouted',
+            'icon' => 'swap_horiz',
+            'tone' => 'blue',
             'folder_id' => $this->folder->id,
             'pr_number' => $this->folder->pr_number ?: $this->folder->tracking_number,
             'title' => 'PR Tracking Update',
             'new_signatory' => $this->newSignatoryName,
-            'message' => 'Your PR <strong>(' . ($this->folder->pr_number ?: $this->folder->tracking_number) . ")</strong> has been automatically re-routed to <strong>{$this->newSignatoryName}</strong> due to a change in the active office signatory matrix.",
+            'message' => 'Your PR (' . ($this->folder->pr_number ?: $this->folder->tracking_number) . ") has been automatically re-routed to {$this->newSignatoryName} due to a change in the active office signatory matrix.",
+            'action_url' => route('procurement.portal'),
         ];
     }
 }

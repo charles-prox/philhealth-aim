@@ -10,6 +10,10 @@ new #[Layout('layouts.app')] class extends Component
 {
     public ProcurementFolder $folder;
     public int $activeTab = 0;
+    public array $creatorCheckedItems = [];
+    public array $svpChecklist = [];
+    public string $svpCode = '';
+    public string $svpCategoryName = '';
 
     public function mount(string $folderId)
     {
@@ -54,6 +58,31 @@ new #[Layout('layouts.app')] class extends Component
                 break;
             }
         }
+
+        $this->svpChecklist = $this->folder->svp_checklist;
+        $this->svpCode = $this->folder->svp_code ?? 'SVP';
+        $this->svpCategoryName = $this->folder->procurement_category ?: 'Small Value Procurement';
+        $this->creatorCheckedItems = is_array($this->folder->creator_checklist) ? $this->folder->creator_checklist : [];
+    }
+
+    public function updatedCreatorCheckedItems(): void
+    {
+        $validKeys = collect($this->svpChecklist)->pluck('key')->all();
+        $clean = array_values(array_intersect($this->creatorCheckedItems, $validKeys));
+        $this->creatorCheckedItems = $clean;
+        $this->folder->update(['creator_checklist' => $clean]);
+    }
+
+    public function getRequiredChecklistCountProperty(): int
+    {
+        return collect($this->svpChecklist)->where('required', true)->count();
+    }
+
+    public function getCheckedRequiredCountProperty(): int
+    {
+        return collect($this->svpChecklist)
+            ->filter(fn ($item) => !empty($item['required']) && in_array($item['key'], $this->creatorCheckedItems, true))
+            ->count();
     }
 
     public function submitToGsu()
@@ -90,7 +119,9 @@ new #[Layout('layouts.app')] class extends Component
         });
 
         // Regenerate PDFs with end-user signature stamp
-        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($this->folder->fresh());
+        $freshFolder = $this->folder->fresh();
+        \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($freshFolder);
+        app(\App\Services\TransmittalService::class)->notifyReadyToForward($freshFolder);
 
         session()->flash('status', 'Purchase Request signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to the Recommending Officer.');
 
@@ -208,6 +239,21 @@ new #[Layout('layouts.app')] class extends Component
                         <span class="text-[#43474f] font-semibold">Type of Request</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $folder->request_type_badge_class }}">{{ $folder->request_type_label }}</span>
                     </div>
+                    @if($folder->procurement_category)
+                        <div class="pt-1 border-t border-[#eeedf2] space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[#43474f] font-semibold">SVP Category</span>
+                                <span class="px-2 py-0.5 rounded bg-[#001e40] text-white font-mono text-[10px] font-bold">{{ $svpCode }}</span>
+                            </div>
+                            <p class="text-[11px] font-bold text-[#001e40] leading-snug">{{ $svpCategoryName }}</p>
+                        </div>
+                    @endif
+                    @if(!empty($folder->resolved_event_dates))
+                        <div class="flex justify-between items-start gap-2">
+                            <span class="text-[#43474f] font-semibold shrink-0">Event Schedule</span>
+                            <span class="font-bold text-[#001e40] text-right">{{ $folder->formatted_event_dates }}</span>
+                        </div>
+                    @endif
                     <div class="flex justify-between">
                         <span class="text-[#43474f] font-semibold">Requesting Unit</span>
                         <span class="font-bold text-[#001e40] text-right">{{ $folder->requesting_unit ?? '—' }}</span>
@@ -230,6 +276,50 @@ new #[Layout('layouts.app')] class extends Component
                     </div>
                 </div>
             </div>
+
+            {{-- SVP Attachment Checklist Reference Card --}}
+            @if(!empty($svpChecklist))
+                <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
+                    <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <x-icon name="checklist" class="text-[18px] text-[#001e40] shrink-0" />
+                            <h3 class="font-bold text-sm text-[#001e40] truncate">{{ $svpCode }} Attachment Checklist</h3>
+                        </div>
+                        <span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full {{ $this->requiredChecklistCount > 0 && $this->checkedRequiredCount >= $this->requiredChecklistCount ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
+                            {{ $this->checkedRequiredCount }} / {{ $this->requiredChecklistCount }} Required
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-2 max-h-[340px] overflow-y-auto custom-scrollbar">
+                        @foreach($svpChecklist as $item)
+                            @php
+                                $isChecked = in_array($item['key'], $creatorCheckedItems, true);
+                                $isRequired = (bool) ($item['required'] ?? true);
+                            @endphp
+                            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer {{ $isChecked ? 'bg-emerald-50/60 border-emerald-300' : 'bg-[#f9f9fe] border-[#c3c6d1] hover:border-[#001e40]' }}">
+                                <input
+                                    type="checkbox"
+                                    wire:model.live="creatorCheckedItems"
+                                    value="{{ $item['key'] }}"
+                                    class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"
+                                />
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[11px] font-bold leading-snug {{ $isChecked ? 'text-emerald-900' : 'text-[#001e40]' }}">
+                                        <span class="font-mono mr-1">{{ $item['number'] }}.</span>{{ $item['label'] }}
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold {{ $isRequired ? 'bg-[#d5e3ff] text-[#001b3c]' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
+                                            {{ $item['presentation'] ?? 'original' }}
+                                        </span>
+                                        <span class="text-[9px] font-semibold {{ $isRequired ? 'text-[#43474f]' : 'text-amber-700' }}">
+                                            {{ $isRequired ? 'Required' : 'If Applicable' }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
 
             {{-- Review & Sign Action Card --}}
             <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">

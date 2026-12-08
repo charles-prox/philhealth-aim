@@ -29,9 +29,18 @@
                     <div class="p-4 rounded-xl bg-[#f9f9fe] border border-[#eeedf2]">
                         <p class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider">Event Schedule</p>
                         <p class="text-sm font-bold text-[#001e40] mt-1 flex items-center gap-1.5">
-                            <x-icon name="event" class="text-[18px]" />
-                            {{ $activeEvent['date_range_label'] }}
+                            <x-icon name="event" class="text-[18px] shrink-0" />
+                            <span>{{ $activeEvent['date_range_label'] }}</span>
                         </p>
+                        @if (!empty($activeEvent['event_dates']) && count($activeEvent['event_dates']) > 1)
+                            <div class="mt-2 flex flex-wrap gap-1">
+                                @foreach ($activeEvent['event_dates'] as $d)
+                                    <span class="px-1.5 py-0.5 rounded bg-white border border-[#c3c6d1] text-[10px] font-semibold text-[#001e40]">
+                                        {{ \Carbon\Carbon::parse($d)->format('M d, Y') }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                     <div class="p-4 rounded-xl bg-[#f9f9fe] border border-[#eeedf2]">
                         <p class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider">Estimated Total Value</p>
