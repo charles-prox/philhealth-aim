@@ -26,7 +26,12 @@ class ProcurementService
         array $folderData,
         ?string $folderId = null
     ): ProcurementFolder {
-        $requestedEmployee = auth()->user()->employee;
+        $creatorEmployee = auth()->user()->employee;
+        $actorEmployeeId = $creatorEmployee?->id;
+
+        $requestedEmployee = !empty($folderData['requestedById'])
+            ? Employee::findOrFail((int) $folderData['requestedById'])
+            : $creatorEmployee;
         $requestedById = $requestedEmployee?->id;
         $requestedByDesignation = $requestedEmployee?->designation ?? 'Requesting Officer';
 
@@ -50,7 +55,7 @@ class ProcurementService
             ? array_values(array_unique($folderData['creatorChecklist']))
             : null;
 
-        $folder = DB::transaction(function () use ($status, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId, $eventStartDate, $eventEndDate, $eventDatesPayload, $creatorChecklistPayload) {
+        $folder = DB::transaction(function () use ($status, $actorEmployeeId, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId, $eventStartDate, $eventEndDate, $eventDatesPayload, $creatorChecklistPayload) {
             if ($folderId) {
                 $folder = ProcurementFolder::findOrFail($folderId);
 
@@ -172,7 +177,7 @@ class ProcurementService
             ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
                 'action' => $logAction,
-                'actor_id' => $requestedById,
+                'actor_id' => $actorEmployeeId ?? $requestedById,
                 'remarks' => $logRemarks,
             ]);
 
@@ -195,7 +200,12 @@ class ProcurementService
         array $folderData,
         ?string $folderId = null
     ): ProcurementFolder {
-        $requestedEmployee = auth()->user()->employee;
+        $creatorEmployee = auth()->user()->employee;
+        $actorEmployeeId = $creatorEmployee?->id;
+
+        $requestedEmployee = !empty($folderData['requestedById'])
+            ? (Employee::find((int) $folderData['requestedById']) ?? $creatorEmployee)
+            : $creatorEmployee;
         $requestedById = $requestedEmployee?->id;
         $requestedByDesignation = $requestedEmployee?->designation ?? 'Requesting Officer';
 
@@ -225,6 +235,7 @@ class ProcurementService
 
         try {
             return DB::transaction(function () use (
+                $actorEmployeeId,
                 $requestedEmployee,
                 $requestedById,
                 $requestedByDesignation,
@@ -372,7 +383,7 @@ class ProcurementService
                 ProcurementLog::create([
                     'procurement_folder_id' => $folder->id,
                     'action' => 'DRAFT_SAVED',
-                    'actor_id' => $requestedById,
+                    'actor_id' => $actorEmployeeId ?? $requestedById,
                     'remarks' => 'Purchase Request saved as draft.',
                 ]);
 

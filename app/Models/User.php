@@ -52,6 +52,67 @@ class User extends Authenticatable
     }
 
     /**
+     * Officer roles that review, process, or oversee procurement documents across offices.
+     *
+     * @var list<string>
+     */
+    public const OFFICER_ROLES = [
+        'Admin',
+        'Procurement Officer',
+        'CU Processor',
+        'Budget Officer',
+        'Admin Head',
+        'MSD Head',
+        'Office Head',
+        'Regional Vice President',
+        'Auditor',
+        'Canvasser',
+    ];
+
+    /**
+     * Whether this user acts as an officer/signatory (eligible to see End-User/Office columns).
+     * Users who only hold the "Document custodian" role return false.
+     */
+    public function isOfficerViewer(): bool
+    {
+        if ($this->hasAnyRole(self::OFFICER_ROLES)) {
+            return true;
+        }
+
+        return (bool) ($this->employee_id && SignatoryRegistry::isEmployeeSignatory($this->employee_id));
+    }
+
+    /**
+     * Whether this user can view documents across all offices and use the Office filter dropdown.
+     */
+    public function canFilterByAllOffices(): bool
+    {
+        if ($this->hasAnyRole([
+            'Admin',
+            'Procurement Officer',
+            'CU Processor',
+            'Budget Officer',
+            'Admin Head',
+            'MSD Head',
+            'Regional Vice President',
+            'Auditor',
+            'Canvasser',
+        ])) {
+            return true;
+        }
+
+        return (bool) ($this->employee_id && SignatoryRegistry::isEmployeeSignatory($this->employee_id));
+    }
+
+    /**
+     * Whether this user is strictly a Document Custodian (non-officer end-user).
+     */
+    public function isDocumentCustodianOnly(): bool
+    {
+        return !$this->isOfficerViewer();
+    }
+
+    /**
      * Generate and save a new 2FA code.
      */
     public function generateTwoFactorCode(): void

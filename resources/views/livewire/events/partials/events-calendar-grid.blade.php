@@ -1,6 +1,6 @@
 <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden flex flex-col relative">
     {{-- Loading Overlay --}}
-    <div wire:loading wire:target="previousMonth, nextMonth, goToToday, setStatusFilter, search"
+    <div wire:loading wire:target="previousMonth, nextMonth, goToToday, setStatusFilter, officeFilter, search"
          class="absolute inset-x-0 bottom-0 top-[68px] bg-white/60 backdrop-blur-[2px] z-30 flex items-center justify-center">
         <div class="flex flex-col items-center gap-2">
             <div class="w-9 h-9 border-4 border-[#eeedf2] border-t-[#001e40] rounded-full animate-spin"></div>

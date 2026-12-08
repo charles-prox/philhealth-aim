@@ -93,8 +93,13 @@ new class extends Component
         $this->draftSavedAt = null;
         $this->selectedAppLineId = null;
         $this->form->purpose = '';
-        $this->form->recommendedById = null;
-        $this->form->approvedById = null;
+        $this->form->recommendedById = \App\Services\SignatoryService::getRecommendedSignatory(0.0, auth()->user()->office);
+        $this->form->approvedById = \App\Services\SignatoryService::getApprovedSignatory(0.0);
+        $this->form->requestedById = \App\Services\SignatoryService::getDefaultRequesterForOffice(
+            auth()->user()->office,
+            auth()->user()->employee,
+            [$this->form->recommendedById, $this->form->approvedById]
+        );
         $this->currentStep = 1;
         $this->form->trackingNumber = $this->generateTrackingNumber();
         $this->form->procurementCategory = '';
@@ -109,6 +114,12 @@ new class extends Component
             $this->form->purpose = $folder->overall_purpose;
             $this->form->recommendedById = $folder->recommended_by_id;
             $this->form->approvedById = $folder->approved_by_id;
+            $this->form->requestedById = $folder->requested_by_id
+                ?: \App\Services\SignatoryService::getDefaultRequesterForOffice(
+                    auth()->user()->office,
+                    auth()->user()->employee,
+                    [$folder->recommended_by_id, $folder->approved_by_id]
+                );
             $this->form->procurementCategory = $folder->procurement_category ?? '';
             $this->form->requestType = $folder->request_type ?: 'STANDARD_PROCUREMENT';
             $resolvedDates = $folder->resolved_event_dates;
@@ -148,6 +159,28 @@ new class extends Component
     {
         $validKeys = collect($this->creatorChecklist)->pluck('key')->all();
         $this->creatorCheckedItems = array_values(array_intersect($this->creatorCheckedItems, $validKeys));
+    }
+
+    public function updatedFormRecommendedById(): void
+    {
+        $this->reconcileRequestedBySelection();
+    }
+
+    public function updatedFormApprovedById(): void
+    {
+        $this->reconcileRequestedBySelection();
+    }
+
+    protected function reconcileRequestedBySelection(): void
+    {
+        $excluded = $this->disabledRequesterIds;
+        if ($this->form->requestedById && in_array((int) $this->form->requestedById, $excluded, true)) {
+            $this->form->requestedById = \App\Services\SignatoryService::getDefaultRequesterForOffice(
+                auth()->user()->office,
+                auth()->user()->employee,
+                $excluded
+            );
+        }
     }
 
     public function updatedFileOthers(): void
@@ -293,10 +326,11 @@ new class extends Component
             $this->currentStep = 2;
         } elseif ($this->currentStep === 2) {
             // Narrow containment validation — prevents forged IDs from bypassing the dropdown
+            $validRequesterIds   = $this->validRequesters->keys()->implode(',');
             $validRecommenderIds = $this->validRecommenders->keys()->implode(',');
             $validApproverIds    = $this->validApprovers->keys()->implode(',');
 
-            $this->form->validateStepTwo($validRecommenderIds, $validApproverIds, $this->folderId);
+            $this->form->validateStepTwo($validRecommenderIds, $validApproverIds, $this->folderId, $validRequesterIds);
 
             if (empty($this->basket)) {
                 $this->addError('basket', 'Please add at least one line item row to configure details.');
@@ -405,6 +439,7 @@ new class extends Component
     public function processPrGeneration(\App\Services\ProcurementService $service): void
     {
         // Re-validate with the narrow containment check at final submission too
+        $validRequesterIds   = $this->validRequesters->keys()->implode(',');
         $validRecommenderIds = $this->validRecommenders->keys()->implode(',');
         $validApproverIds    = $this->validApprovers->keys()->implode(',');
 
@@ -413,7 +448,7 @@ new class extends Component
             return;
         }
 
-        $this->form->validateFinal($validRecommenderIds, $validApproverIds, $this->folderId);
+        $this->form->validateFinal($validRecommenderIds, $validApproverIds, $this->folderId, $validRequesterIds);
 
         $this->validate([
             'stagedFiles.*'     => 'nullable|file|mimes:pdf,docx,xlsx,png,jpg|max:10240',
@@ -515,6 +550,38 @@ new class extends Component
 
         $this->form->recommendedById = \App\Services\SignatoryService::getRecommendedSignatory($totalCost, auth()->user()->office);
         $this->form->approvedById = \App\Services\SignatoryService::getApprovedSignatory($totalCost);
+
+        $excluded = $this->disabledRequesterIds;
+        if (empty($this->form->requestedById) || in_array((int) $this->form->requestedById, $excluded, true)) {
+            $this->form->requestedById = \App\Services\SignatoryService::getDefaultRequesterForOffice(
+                auth()->user()->office,
+                auth()->user()->employee,
+                $excluded
+            );
+        }
+    }
+
+    /**
+     * Employee IDs currently selected as Recommended By or Approved By (disabled in Requested By).
+     *
+     * @return array<int, int>
+     */
+    #[Computed]
+    public function disabledRequesterIds(): array
+    {
+        return array_values(array_unique(array_map('intval', array_filter([
+            $this->form->recommendedById,
+            $this->form->approvedById,
+        ], fn ($id) => $id !== null && $id !== ''))));
+    }
+
+    /**
+     * Same-Office Requesting Officers Pool (sorted by largest Salary Grade first).
+     */
+    #[Computed]
+    public function validRequesters(): \Illuminate\Support\Collection
+    {
+        return \App\Services\SignatoryService::getValidRequestersOptions(auth()->user()->office, auth()->user()->employee);
     }
 
     /**

@@ -1,14 +1,16 @@
-@props(['label', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom', 'wrap' => false])
+@props(['label', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'disabledOptions' => [], 'disabledHint' => 'Already assigned as signatory', 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom', 'wrap' => false])
 
 <div class="flex flex-col gap-2" 
      :class="open ? 'relative z-[9999]' : ''"
      data-options="{{ json_encode($options) }}"
+     data-disabled-options="{{ json_encode(array_values(array_map('strval', $disabledOptions))) }}"
      x-data="{ 
         open: false, 
         multiple: {{ $multiple ? 'true' : 'false' }},
         selected: @if($attributes->wire('model')->value() && isset($__livewire)) @entangle($attributes->wire('model')) @else null @endif,
         searchTerm: '',
         options: {{ json_encode($options) }},
+        disabledOptions: {{ json_encode(array_values(array_map('strval', $disabledOptions))) }},
         
         getDropdownStyles() {
             if (!this.open || !this.$refs.button) return {};
@@ -41,9 +43,16 @@
                     if (mutation.type === 'attributes' && mutation.attributeName === 'data-options') {
                         this.options = JSON.parse(this.$el.getAttribute('data-options') || '{}');
                     }
+                    if (mutation.type === 'attributes' && mutation.attributeName === 'data-disabled-options') {
+                        this.disabledOptions = JSON.parse(this.$el.getAttribute('data-disabled-options') || '[]');
+                    }
                 });
             });
             observer.observe(this.$el, { attributes: true });
+        },
+
+        isOptionDisabled(val) {
+            return Array.isArray(this.disabledOptions) && this.disabledOptions.includes(String(val));
         },
         
         get filteredOptions() {
@@ -96,6 +105,9 @@
         },
 
         select(val) {
+            if (this.isOptionDisabled(val)) {
+                return;
+            }
             if (this.multiple) {
                 // Ensure selected is an array
                 if (!Array.isArray(this.selected)) this.selected = [];
@@ -181,7 +193,9 @@
                                     <template x-for="[val, lab] in item.items" :key="val">
                                         <button type="button" 
                                                 @click="select(val)"
-                                                class="w-full text-left px-3 pl-4 py-2 text-sm text-[#43474f] hover:bg-[#eeedf2] hover:text-[#001e40] transition-colors flex items-center justify-between rounded-lg group">
+                                                :disabled="isOptionDisabled(val)"
+                                                class="w-full text-left px-3 pl-4 py-2 text-sm transition-colors flex items-center justify-between rounded-lg group"
+                                                :class="isOptionDisabled(val) ? 'opacity-45 cursor-not-allowed bg-[#f4f3f8]/60 text-[#43474f]' : 'text-[#43474f] hover:bg-[#eeedf2] hover:text-[#001e40]'">
                                             <div class="flex-1 min-w-0 pr-2">
                                                 <template x-if="lab.includes(' — ')">
                                                     <div class="flex flex-col py-0.5">
@@ -193,7 +207,8 @@
                                                     <span class="whitespace-normal break-words leading-snug block" :class="isSelected(val) ? 'font-bold text-[#001e40]' : ''" x-text="lab"></span>
                                                 </template>
                                             </div>
-                                            <x-icon name="check" x-show="isSelected(val)" class="text-[18px] text-[#001e40] flex-shrink-0" />
+                                            <span x-show="isOptionDisabled(val)" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#eeedf2] text-[#43474f] shrink-0">{{ $disabledHint }}</span>
+                                            <x-icon name="check" x-show="!isOptionDisabled(val) && isSelected(val)" class="text-[18px] text-[#001e40] flex-shrink-0" />
                                         </button>
                                     </template>
                                 </div>
@@ -202,7 +217,9 @@
                         <template x-if="!item.isGroup">
                             <button type="button" 
                                     @click="select(item.value)"
-                                    class="w-full text-left px-3 py-2 text-sm text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] transition-colors flex items-center justify-between rounded-lg group">
+                                    :disabled="isOptionDisabled(item.value)"
+                                    class="w-full text-left px-3 py-2 text-sm transition-colors flex items-center justify-between rounded-lg group"
+                                    :class="isOptionDisabled(item.value) ? 'opacity-45 cursor-not-allowed bg-[#f4f3f8]/60 text-[#43474f]' : 'text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40]'">
                                 <div class="flex-1 min-w-0 pr-2">
                                     <template x-if="item.label.includes(' — ')">
                                         <div class="flex flex-col py-0.5">
@@ -214,7 +231,8 @@
                                         <span class="whitespace-normal break-words leading-snug block" :class="isSelected(item.value) ? 'font-bold text-[#001e40]' : ''" x-text="item.label"></span>
                                     </template>
                                 </div>
-                                <x-icon name="check" x-show="isSelected(item.value)" class="text-[18px] text-[#001e40] flex-shrink-0" />
+                                <span x-show="isOptionDisabled(item.value)" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#eeedf2] text-[#43474f] shrink-0">{{ $disabledHint }}</span>
+                                <x-icon name="check" x-show="!isOptionDisabled(item.value) && isSelected(item.value)" class="text-[18px] text-[#001e40] flex-shrink-0" />
                             </button>
                         </template>
                     </div>

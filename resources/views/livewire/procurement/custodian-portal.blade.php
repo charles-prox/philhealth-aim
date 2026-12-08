@@ -26,6 +26,7 @@ new #[Layout('layouts.app')] class extends Component
 
     #[Url]
     public $search = '';
+    public string $officeFilter = 'all';
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
@@ -71,6 +72,11 @@ new #[Layout('layouts.app')] class extends Component
     }
 
     public function updatingSearch()
+    {
+        $this->resetPage();
+    }
+
+    public function updatedOfficeFilter(): void
     {
         $this->resetPage();
     }
@@ -315,24 +321,37 @@ new #[Layout('layouts.app')] class extends Component
         $isOfficeHead = $user->hasRole('Office Head') && !$isAdmin;
 
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
+        $canFilterOffices = $user->canFilterByAllOffices();
+        $showEndUserColumn = $user->isOfficerViewer();
 
-        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory']);
+        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office']);
 
         // Enforce RBAC Database Scoping
-        if ($isAdmin || $isProcurementOfficer) {
-            // Admins and Procurement Officers see all PRs globally
+        if ($canFilterOffices) {
+            // Officers with cross-office visibility can see all PRs and filter by office
+            if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+                $query->where('office_id', (int) $this->officeFilter);
+            }
         } elseif ($isOfficeHead) {
-            // Office Heads: see PRs from their division or where they are a signatory
-            $query->where(function($q) use ($employeeId, $employee) {
+            // Office Heads: see PRs from their office/division or where they are a signatory
+            $query->where(function($q) use ($user, $employeeId, $employee) {
                 $q->where('requested_by_id', $employeeId)
                   ->orWhere('current_signatory_id', $employeeId);
+                if ($user->office_id) {
+                    $q->orWhere('office_id', $user->office_id);
+                }
                 if ($employee?->office_division) {
                     $q->orWhere('requesting_unit', $employee->office_division);
                 }
             });
         } else {
-            // Document Custodian: only PRs they personally created
-            $query->where('requested_by_id', $employeeId);
+            // Document Custodian: strictly PRs they personally created
+            $query->where(function ($q) use ($user, $employeeId) {
+                $q->where('created_by_id', $user->id);
+                if ($employeeId) {
+                    $q->orWhere('requested_by_id', $employeeId);
+                }
+            });
         }
 
         // Apply Search Filter
@@ -359,14 +378,21 @@ new #[Layout('layouts.app')] class extends Component
 
         $folders = $query->orderBy('created_at', 'desc')->paginate(10);
 
-        // KPI counts scoped by role
-        if ($isAdmin || $isProcurementOfficer) {
-            $totalActive = ProcurementFolder::whereNotIn('status', ['PO_RELEASED'])->count();
-            $totalPending = ProcurementFolder::where('status', 'DRAFT')->count();
+        // KPI counts scoped by role and office filter
+        if ($canFilterOffices) {
+            $baseScope = ProcurementFolder::query();
+            if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+                $baseScope->where('office_id', (int) $this->officeFilter);
+            }
+            $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
+            $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
         } elseif ($isOfficeHead) {
-            $baseScope = ProcurementFolder::where(function($q) use ($employeeId, $employee) {
+            $baseScope = ProcurementFolder::where(function($q) use ($user, $employeeId, $employee) {
                 $q->where('requested_by_id', $employeeId)
                   ->orWhere('current_signatory_id', $employeeId);
+                if ($user->office_id) {
+                    $q->orWhere('office_id', $user->office_id);
+                }
                 if ($employee?->office_division) {
                     $q->orWhere('requesting_unit', $employee->office_division);
                 }
@@ -374,10 +400,14 @@ new #[Layout('layouts.app')] class extends Component
             $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
             $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
         } else {
-            $totalActive = ProcurementFolder::whereNotIn('status', ['PO_RELEASED'])
-                ->where('requested_by_id', $employeeId)->count();
-            $totalPending = ProcurementFolder::where('status', 'DRAFT')
-                ->where('requested_by_id', $employeeId)->count();
+            $baseScope = ProcurementFolder::where(function ($q) use ($user, $employeeId) {
+                $q->where('created_by_id', $user->id);
+                if ($employeeId) {
+                    $q->orWhere('requested_by_id', $employeeId);
+                }
+            });
+            $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
+            $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
         }
 
         // APP gate check
@@ -387,12 +417,15 @@ new #[Layout('layouts.app')] class extends Component
             ->exists();
 
         return [
-            'folders'        => $folders,
-            'totalActive'    => $totalActive,
-            'totalPending'   => $totalPending,
-            'appGateCleared' => $appGateCleared,
-            'currentYear'    => $currentYear,
-            'isReadOnly'     => $this->isReadOnly(),
+            'folders'           => $folders,
+            'totalActive'       => $totalActive,
+            'totalPending'      => $totalPending,
+            'appGateCleared'    => $appGateCleared,
+            'currentYear'       => $currentYear,
+            'isReadOnly'        => $this->isReadOnly(),
+            'canFilterOffices'  => $canFilterOffices,
+            'showEndUserColumn' => $showEndUserColumn,
+            'offices'           => $canFilterOffices ? \App\Models\Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
         ];
     }
 }; ?>

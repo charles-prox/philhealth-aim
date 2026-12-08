@@ -4,6 +4,7 @@ namespace App\Livewire\Procurement;
 
 use App\Models\AccountCode;
 use App\Models\BudgetYear;
+use App\Models\Office;
 use App\Models\ProcurementFolder;
 use App\Models\Transmittal;
 use App\Services\TransmittalService;
@@ -16,6 +17,8 @@ class CuProcessorDesk extends Component
 {
     #[Url(as: 'tab')]
     public string $activeTab = 'incoming';
+
+    public string $officeFilter = 'all';
 
     // Interactive Receive Checklist Modal state
     public bool $showReceiveModal = false;
@@ -259,8 +262,14 @@ class CuProcessorDesk extends Component
             ->limit(20)
             ->get();
 
-        $processingFolders = ProcurementFolder::with(['office', 'requestedBy', 'prItems', 'cuReceivedBy', 'cuStampedBy'])
-            ->whereIn('status', ['CU_PROCESSING', 'CU_STAMPED'])
+        $processingQuery = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuReceivedBy', 'cuStampedBy'])
+            ->whereIn('status', ['CU_PROCESSING', 'CU_STAMPED']);
+
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $processingQuery->where('office_id', (int) $this->officeFilter);
+        }
+
+        $processingFolders = $processingQuery
             ->orderByRaw("CASE WHEN status = 'CU_PROCESSING' THEN 0 ELSE 1 END")
             ->orderByDesc('cu_received_at')
             ->get();
@@ -295,6 +304,7 @@ class CuProcessorDesk extends Component
             'stampingFolder' => $stampingFolder,
             'receivingTransmittal' => $receivingTransmittal,
             'accountCodeOptions' => $accountCodeOptions,
+            'offices' => Office::orderBy('name')->get(['id', 'name', 'acronym']),
         ]);
     }
 }

@@ -542,6 +542,23 @@ class ProcurementFolder extends Model
         return $this->belongsTo(User::class, 'created_by_id');
     }
 
+    public function getEndUserNameAttribute(): string
+    {
+        return $this->requestedBy?->fullname
+            ?? $this->creator?->employee?->fullname
+            ?? $this->creator?->name
+            ?? '—';
+    }
+
+    public function getOfficeDisplayLabelAttribute(): string
+    {
+        if ($this->office) {
+            return $this->office->acronym ?: $this->office->name;
+        }
+
+        return $this->requesting_unit ?: '—';
+    }
+
     public function getStatusLabelAttribute(): string
     {
         if ($this->status === 'ROUTING') {

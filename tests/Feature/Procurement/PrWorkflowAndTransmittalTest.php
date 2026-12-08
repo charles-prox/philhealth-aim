@@ -515,3 +515,89 @@ it('delivers incoming transmittal and ready-to-forward notifications and exposes
 
     expect($this->creatorUser->fresh()->unreadNotifications()->where('id', $receivedNotif->id)->count())->toBe(0);
 });
+
+it('scopes document tables by office for custodians, allows office filtering for officers, and shows End-User / Office column to officers only', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    $otherOffice = Office::create([
+        'name' => 'Field Operations Division',
+        'acronym' => 'FOD',
+        'type' => 'DIVISION',
+    ]);
+
+    $otherCustodianEmp = Employee::create([
+        'fullname' => 'Other Custodian',
+        'designation' => 'Admin Assistant',
+        'office_division' => 'FOD',
+        'employment_status' => 'PERMANENT',
+    ]);
+
+    $otherCustodianUser = User::factory()->create([
+        'name' => 'Other Custodian',
+        'username' => 'other.custodian.' . $otherCustodianEmp->id,
+        'employee_id' => $otherCustodianEmp->id,
+        'office_id' => $otherOffice->id,
+        'is_active' => true,
+    ]);
+    $otherCustodianUser->assignRole('Document custodian');
+
+    $prMine = ProcurementFolder::create([
+        'tracking_number' => 'TRK-SCOPE-MINE',
+        'pr_number' => '2612PR-801',
+        'status' => 'ROUTING',
+        'overall_purpose' => 'GSU Custodian Own PR',
+        'office_id' => $this->office->id,
+        'created_by_id' => $this->creatorUser->id,
+        'requested_by_id' => $this->creatorEmp->id,
+        'recommended_by_id' => $this->recEmp->id,
+        'approved_by_id' => $this->approverEmp->id,
+    ]);
+
+    $prOther = ProcurementFolder::create([
+        'tracking_number' => 'TRK-SCOPE-OTHER',
+        'pr_number' => '2612PR-802',
+        'status' => 'ROUTING',
+        'overall_purpose' => 'FOD Other Custodian PR',
+        'office_id' => $otherOffice->id,
+        'created_by_id' => $otherCustodianUser->id,
+        'requested_by_id' => $otherCustodianEmp->id,
+        'recommended_by_id' => $this->recEmp->id,
+        'approved_by_id' => $this->approverEmp->id,
+    ]);
+
+    // 1. Document Custodian only sees their own PR and NEVER sees End-User / Office column or All Offices filter
+    $this->actingAs($this->creatorUser);
+    Volt::test('procurement.custodian-portal')
+        ->assertSee('TRK-SCOPE-MINE')
+        ->assertDontSee('TRK-SCOPE-OTHER')
+        ->assertDontSee('End-User / Office')
+        ->assertDontSee('All Offices');
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('2612PR-801')
+        ->assertDontSee('2612PR-802')
+        ->assertDontSee('End-User / Office');
+
+    // 2. Officer (Procurement Officer) sees ALL PRs, sees End-User / Office column, and can filter by office
+    $this->actingAs($this->gsuUser);
+    Volt::test('procurement.gsu-master-desk')
+        ->assertSee('End-User / Office')
+        ->assertSee('Jane Creator')
+        ->assertSee('Other Custodian')
+        ->set('officeFilter', (string) $otherOffice->id)
+        ->assertSee('Other Custodian')
+        ->assertSee('TRK-SCOPE-OTHER')
+        ->assertDontSee('TRK-SCOPE-MINE');
+
+    // 3. Approval Desk (Signatory Officer) shows End-User / Office column and filters tasks by office
+    $this->actingAs($this->recUser);
+    Volt::test('admin.unified-approval-desk')
+        ->assertSee('End-User / Office')
+        ->assertSee('Jane Creator')
+        ->assertSee('Other Custodian')
+        ->set('officeFilter', (string) $otherOffice->id)
+        ->assertSee('Other Custodian')
+        ->assertSee('2612PR-802')
+        ->assertDontSee('2612PR-801');
+});

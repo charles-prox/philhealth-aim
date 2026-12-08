@@ -2,12 +2,15 @@
 
 use Livewire\Volt\Component;
 use App\Models\ApprovalTask;
+use App\Models\Office;
+use App\Models\ProcurementFolder;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 
 new #[Layout('layouts.app')] class extends Component
 {
     public string $activeTab = 'PENDING';
+    public string $officeFilter = 'all';
 
     public function mount()
     {
@@ -18,15 +21,67 @@ new #[Layout('layouts.app')] class extends Component
     }
 
     #[Computed]
+    public function offices()
+    {
+        return Office::orderBy('name')->get(['id', 'name', 'acronym']);
+    }
+
+    #[Computed]
     public function tasks()
     {
         $query = ApprovalTask::with(['transmittal.forwardedBy', 'receivedByEmployee'])
             ->where('target_employee_id', auth()->user()->employee_id);
+
         if ($this->activeTab === 'PENDING') {
-            return $query->where('status', 'PENDING')->oldest()->get();
+            $tasks = $query->where('status', 'PENDING')->orderBy('created_at', 'asc')->orderBy('id', 'asc')->get();
         } else {
-            return $query->whereIn('status', ['SIGNED', 'REJECTED'])->latest()->get();
+            $tasks = $query->whereIn('status', ['SIGNED', 'REJECTED'])->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
         }
+
+        // Batch-load ProcurementFolder records with End-User & Office relations to avoid N+1 queries
+        $folderIds = $tasks
+            ->where('document_type', ProcurementFolder::class)
+            ->pluck('document_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $folders = $folderIds->isNotEmpty()
+            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office'])
+                ->whereIn('id', $folderIds)
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        $tasks->each(function (ApprovalTask $task) use ($folders) {
+            $folder = $task->document_type === ProcurementFolder::class
+                ? $folders->get($task->document_id)
+                : null;
+            $task->setRelation('resolvedFolder', $folder);
+        });
+
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $filterId = (int) $this->officeFilter;
+            $selectedOffice = Office::find($filterId);
+
+            $tasks = $tasks->filter(function (ApprovalTask $task) use ($filterId, $selectedOffice) {
+                $folder = $task->getRelation('resolvedFolder');
+                if ($folder) {
+                    return (int) $folder->office_id === $filterId;
+                }
+
+                if ($selectedOffice) {
+                    $orig = strtolower(trim((string) $task->originating_office));
+
+                    return $orig === strtolower((string) $selectedOffice->name)
+                        || ($selectedOffice->acronym && $orig === strtolower((string) $selectedOffice->acronym));
+                }
+
+                return false;
+            })->values();
+        }
+
+        return $tasks;
     }
 
     public function receiveTask(int $taskId, \App\Services\TransmittalService $transmittalService): void
@@ -100,9 +155,20 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Main Document Table --}}
     <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
-        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe]">
-            <h3 class="font-h2 text-h2 text-[#001e40]">Documents for Your Review &amp; Signature</h3>
-            <p class="text-xs text-[#43474f] mt-1">Please receive and carefully review each document before signing.</p>
+        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h3 class="font-h2 text-h2 text-[#001e40]">Documents for Your Review &amp; Signature</h3>
+                <p class="text-xs text-[#43474f] mt-1">Please receive and carefully review each document before signing.</p>
+            </div>
+            <div class="w-full sm:w-56">
+                <select wire:model.live="officeFilter"
+                        class="w-full pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
+                    <option value="all">All Offices</option>
+                    @foreach($this->offices as $office)
+                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
 
         <!-- Tabs Selector -->
@@ -128,14 +194,14 @@ new #[Layout('layouts.app')] class extends Component
             </button>
         </div>
 
-        <x-skeleton variant="table" :rows="5" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab" />
-        <div wire:loading.remove wire:target="activeTab" class="overflow-x-auto custom-scrollbar">
+        <x-skeleton variant="table" :rows="5" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
+        <div wire:loading.remove wire:target="activeTab, officeFilter" class="overflow-x-auto custom-scrollbar">
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
                     <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
                         <th class="p-table-cell-padding">Document Type</th>
                         <th class="p-table-cell-padding">Tracking / PR No.</th>
-                        <th class="p-table-cell-padding">Originating Office</th>
+                        <th class="p-table-cell-padding">End-User / Office</th>
                         <th class="p-table-cell-padding">Transmittal &amp; Receipt</th>
                         <th class="p-table-cell-padding">Date Forwarded</th>
                         @if($activeTab === 'HISTORY')
@@ -146,10 +212,18 @@ new #[Layout('layouts.app')] class extends Component
                 </thead>
                 <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                     @forelse($this->tasks as $task)
+                        @php
+                            $resolvedFolder = $task->getRelation('resolvedFolder');
+                            $endUserText = $resolvedFolder?->end_user_name ?? '—';
+                            $officeSubtext = $resolvedFolder?->office_display_label ?? $task->originating_office ?? '—';
+                        @endphp
                         <tr class="hover:bg-[#f4f3f8] transition-colors">
                             <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $task->document_label }}</td>
                             <td class="p-table-cell-padding font-mono font-bold text-[#1a1c1f]">{{ $task->tracking_number }}</td>
-                            <td class="p-table-cell-padding font-medium text-[#43474f]">{{ $task->originating_office }}</td>
+                            <td class="p-table-cell-padding">
+                                <div class="font-bold text-[#001e40] leading-snug">{{ $endUserText }}</div>
+                                <div class="text-[11px] text-[#43474f] mt-0.5">{{ $officeSubtext }}</div>
+                            </td>
                             <td class="p-table-cell-padding">
                                 <div class="flex flex-col gap-1">
                                     @if($task->transmittal)

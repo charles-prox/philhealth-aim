@@ -63,10 +63,16 @@ class EventCalendarService
     }
 
     /**
-     * Fetch all event-linked PR folders overlapping the given month grid window.
+     * Fetch all submitted, PR-numbered event-linked PR folders overlapping the given month grid window.
      */
-    public function getMonthEvents(User $user, int $year, int $month, string $statusFilter = 'all', string $search = ''): Collection
-    {
+    public function getMonthEvents(
+        User $user,
+        int $year,
+        int $month,
+        string $statusFilter = 'all',
+        string $search = '',
+        ?string $officeFilter = null
+    ): Collection {
         $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
         $gridStart = $monthStart->copy()->startOfWeek(Carbon::SUNDAY);
@@ -74,6 +80,9 @@ class EventCalendarService
 
         $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems'])
             ->whereNotNull('event_start_date')
+            ->whereNotNull('pr_number')
+            ->where('pr_number', '<>', '')
+            ->where('status', '<>', 'DRAFT')
             ->where(function ($q) use ($gridStart, $gridEnd) {
                 $q->whereDate('event_start_date', '<=', $gridEnd->toDateString())
                     ->where(function ($sub) use ($gridStart) {
@@ -85,13 +94,12 @@ class EventCalendarService
                     });
             });
 
-        $this->applyUserScope($query, $user);
+        $this->applyUserScope($query, $user, $officeFilter);
 
         if ($search !== '') {
             $needle = strtolower(trim($search));
             $query->where(function ($q) use ($needle) {
-                $q->where(DB::raw('LOWER(tracking_number)'), 'like', "%{$needle}%")
-                    ->orWhere(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', "%{$needle}%")
+                $q->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', "%{$needle}%")
                     ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', "%{$needle}%")
                     ->orWhere(DB::raw('LOWER(COALESCE(requesting_unit, \'\'))'), 'like', "%{$needle}%")
                     ->orWhere(DB::raw('LOWER(COALESCE(procurement_category, \'\'))'), 'like', "%{$needle}%");
@@ -157,15 +165,18 @@ class EventCalendarService
     }
 
     /**
-     * Count event-linked PRs by status bucket for the active month.
+     * Count submitted, PR-numbered event-linked PRs by status bucket for the active month.
      */
-    public function getMonthStatusCounts(User $user, int $year, int $month): array
+    public function getMonthStatusCounts(User $user, int $year, int $month, ?string $officeFilter = null): array
     {
         $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
 
         $query = ProcurementFolder::query()
             ->whereNotNull('event_start_date')
+            ->whereNotNull('pr_number')
+            ->where('pr_number', '<>', '')
+            ->where('status', '<>', 'DRAFT')
             ->whereDate('event_start_date', '<=', $monthEnd->toDateString())
             ->where(function ($sub) use ($monthStart) {
                 $sub->whereDate('event_end_date', '>=', $monthStart->toDateString())
@@ -175,7 +186,7 @@ class EventCalendarService
                     });
             });
 
-        $this->applyUserScope($query, $user);
+        $this->applyUserScope($query, $user, $officeFilter);
 
         $counts = [
             'all' => 0,
@@ -214,34 +225,45 @@ class EventCalendarService
     public function getEventDetail(User $user, string $folderId): ?array
     {
         $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems.appLineItem'])
-            ->where('id', $folderId);
+            ->where('id', $folderId)
+            ->whereNotNull('pr_number')
+            ->where('pr_number', '<>', '')
+            ->where('status', '<>', 'DRAFT');
 
-        $this->applyUserScope($query, $user);
+        $this->applyUserScope($query, $user, $user->canFilterByAllOffices() ? 'all' : null);
 
         $folder = $query->first();
 
         return $folder ? $this->formatEvent($folder, includeItems: true) : null;
     }
 
-    private function applyUserScope($query, User $user): void
+    private function applyUserScope($query, User $user, ?string $officeFilter = null): void
     {
-        if ($user->hasAnyRole(['Admin', 'Procurement Officer'])) {
+        if ($user->canFilterByAllOffices()) {
+            if ($officeFilter !== null && $officeFilter !== '' && $officeFilter !== 'all') {
+                $query->where('office_id', (int) $officeFilter);
+            }
+
             return;
         }
 
-        $employeeId = $user->employee_id;
-        $officeId = $user->office_id;
+        // Document Custodians & Office Heads without cross-office access are scoped strictly to their office/own PRs
+        if ($user->isDocumentCustodianOnly()) {
+            $query->where(function ($q) use ($user) {
+                $q->where('created_by_id', $user->id);
+                if ($user->employee_id) {
+                    $q->orWhere('requested_by_id', $user->employee_id);
+                }
+            });
 
-        $query->where(function ($q) use ($user, $employeeId, $officeId) {
-            $q->where('created_by_id', $user->id);
-            if ($employeeId) {
-                $q->orWhere('requested_by_id', $employeeId)
-                    ->orWhere('current_signatory_id', $employeeId);
-            }
-            if ($officeId) {
-                $q->orWhere('office_id', $officeId);
-            }
-        });
+            return;
+        }
+
+        if ($user->office_id) {
+            $query->where('office_id', $user->office_id);
+        } else {
+            $query->where('created_by_id', $user->id);
+        }
     }
 
     private function formatEvent(ProcurementFolder $folder, bool $includeItems = false): array
@@ -259,7 +281,7 @@ class EventCalendarService
 
         $data = [
             'id' => $folder->id,
-            'reference' => $folder->pr_number ?: $folder->tracking_number,
+            'reference' => $folder->pr_number,
             'tracking_number' => $folder->tracking_number,
             'pr_number' => $folder->pr_number,
             'status' => $folder->status,

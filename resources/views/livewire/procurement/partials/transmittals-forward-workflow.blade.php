@@ -9,6 +9,9 @@
                            class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                 </th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR / Tracking No.</th>
+                @if ($showEndUserColumn ?? false)
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
+                @endif
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Current Status</th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Forward To (Next Officer)</th>
@@ -29,6 +32,12 @@
                             <div class="font-mono text-[11px] text-[#43474f]">{{ $doc->tracking_number }}</div>
                         @endif
                     </td>
+                    @if ($showEndUserColumn ?? false)
+                        <td class="p-table-cell-padding">
+                            <div class="font-bold text-[#001e40] leading-snug">{{ $doc->end_user_name }}</div>
+                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $doc->office_display_label }}</div>
+                        </td>
+                    @endif
                     <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $doc->overall_purpose ?: '—' }}</td>
                     <td class="p-table-cell-padding">
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-teal-50 text-teal-800 border border-teal-200">
@@ -44,7 +53,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="px-6 py-16 text-center">
+                    <td colspan="{{ ($showEndUserColumn ?? false) ? 7 : 6 }}" class="px-6 py-16 text-center">
                         <div class="flex flex-col items-center gap-2 text-[#43474f]">
                             <x-icon name="outbox" class="text-[48px] text-[#c3c6d1]" />
                             <p class="font-bold text-[#001e40]">No Signed PRs Waiting to Forward</p>

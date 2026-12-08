@@ -6,13 +6,22 @@
                 <h3 class="font-bold text-[#001e40] text-lg">Forward Stamped PRs to Budget Officer</h3>
                 <p class="text-xs text-[#43474f] mt-0.5">Select stamped PRs to bundle into a Transmittal and route to the Budget Officer for actual budget verification & signature.</p>
             </div>
-            @if ($stampedFolders->isNotEmpty())
-                <button type="button"
-                        wire:click="toggleSelectAllForBudget"
-                        class="px-3 py-2 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg transition-all">
-                    {{ count($selectedForBudget) === $stampedFolders->count() ? 'Clear Selection' : 'Select All (' . $stampedFolders->count() . ')' }}
-                </button>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                <select wire:model.live="officeFilter"
+                        class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
+                    <option value="all">All Offices</option>
+                    @foreach ($offices as $office)
+                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                    @endforeach
+                </select>
+                @if ($stampedFolders->isNotEmpty())
+                    <button type="button"
+                            wire:click="toggleSelectAllForBudget"
+                            class="px-3 py-2 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg transition-all">
+                        {{ count($selectedForBudget) === $stampedFolders->count() ? 'Clear Selection' : 'Select All (' . $stampedFolders->count() . ')' }}
+                    </button>
+                @endif
+            </div>
         </div>
 
         <div class="overflow-x-auto custom-scrollbar">
@@ -26,7 +35,7 @@
                                    class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
-                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">COB / Expense / PPA</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Amount</th>
                     </tr>
@@ -41,7 +50,10 @@
                                        class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                             </td>
                             <td class="p-table-cell-padding font-mono font-bold text-[#001e40]">{{ $folder->pr_number }}</td>
-                            <td class="p-table-cell-padding font-semibold text-[#1a1c1f]">{{ $folder->office?->acronym ?? $folder->requesting_unit ?? '—' }}</td>
+                            <td class="p-table-cell-padding">
+                                <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
+                                <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
+                            </td>
                             <td class="p-table-cell-padding text-xs text-[#43474f]">
                                 <span class="font-bold text-[#001e40]">{{ $folder->budget_cob_year }}</span> · {{ $folder->budget_code }} · {{ $folder->budget_ppa_code }}
                             </td>

@@ -55,16 +55,36 @@ test('events calendar plots event-linked PRs with status filtering, month naviga
     ]);
     $admin->assignRole('Admin');
 
+    $otherOffice = Office::create([
+        'name' => 'Comptrollership Unit',
+        'acronym' => 'CU',
+        'type' => 'UNIT',
+    ]);
+
     $year = now()->year;
     $month = now()->month;
     $eventDate = now()->startOfMonth()->addDays(9)->toDateString();
     $multiEnd = now()->startOfMonth()->addDays(11)->toDateString();
 
-    $pendingPr = ProcurementFolder::create([
-        'tracking_number' => 'TRK-EVT-001',
+    // Unnumbered DRAFT PR must NOT be plotted on the calendar
+    ProcurementFolder::create([
+        'tracking_number' => 'TRK-DRAFT-HIDDEN',
         'status' => 'DRAFT',
+        'overall_purpose' => 'Unnumbered Draft Event',
+        'procurement_category' => 'Catering Services',
+        'event_start_date' => $eventDate,
+        'event_end_date' => $eventDate,
+        'office_id' => $this->office->id,
+        'created_by_id' => $admin->id,
+    ]);
+
+    // Submitted numbered PR in user's own office (GSU)
+    $processingPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-EVT-001',
+        'pr_number' => '2612PR-101',
+        'status' => 'ROUTING',
         'overall_purpose' => 'Quarterly Planning Workshop Catering',
-        'procurement_category' => 'Catering & Meals',
+        'procurement_category' => 'Catering Services',
         'event_start_date' => $eventDate,
         'event_end_date' => $multiEnd,
         'office_id' => $this->office->id,
@@ -73,10 +93,10 @@ test('events calendar plots event-linked PRs with status filtering, month naviga
 
     $approvedPr = ProcurementFolder::create([
         'tracking_number' => 'TRK-EVT-002',
-        'pr_number' => '2612PR-001',
+        'pr_number' => '2612PR-102',
         'status' => 'APPROVED',
         'overall_purpose' => 'Regional Summit Venue Rental',
-        'procurement_category' => 'Venue Rental',
+        'procurement_category' => 'Catering Services',
         'event_start_date' => $eventDate,
         'event_end_date' => $eventDate,
         'office_id' => $this->office->id,
@@ -85,47 +105,72 @@ test('events calendar plots event-linked PRs with status filtering, month naviga
 
     $cancelledPr = ProcurementFolder::create([
         'tracking_number' => 'TRK-EVT-003',
+        'pr_number' => '2612PR-103',
         'status' => 'CANCELLED',
         'overall_purpose' => 'Cancelled Seminar Meals',
-        'procurement_category' => 'Catering & Meals',
+        'procurement_category' => 'Catering Services',
         'event_start_date' => $eventDate,
         'event_end_date' => $eventDate,
         'office_id' => $this->office->id,
         'created_by_id' => $admin->id,
     ]);
 
+    // Numbered PR from another office (CU) — hidden by default until officeFilter is changed
+    ProcurementFolder::create([
+        'tracking_number' => 'TRK-OTHER-004',
+        'pr_number' => '2612PR-204',
+        'status' => 'APPROVED',
+        'overall_purpose' => 'CU Annual Budget Conference',
+        'procurement_category' => 'Catering Services',
+        'event_start_date' => $eventDate,
+        'event_end_date' => $eventDate,
+        'office_id' => $otherOffice->id,
+        'created_by_id' => $admin->id,
+    ]);
+
     // Non-event PR should not be plotted
     ProcurementFolder::create([
         'tracking_number' => 'TRK-NOEVT-999',
+        'pr_number' => '2612PR-999',
         'status' => 'APPROVED',
         'overall_purpose' => 'Regular Office Supplies',
         'office_id' => $this->office->id,
         'created_by_id' => $admin->id,
     ]);
 
+    // Default view filters to logged-in user's office (GSU), shows PR numbers, hides drafts & other offices
     $this->actingAs($admin)
         ->get('/events')
         ->assertOk()
-        ->assertSee('TRK-EVT-001')
-        ->assertSee('2612PR-001')
-        ->assertSee('TRK-EVT-003')
-        ->assertDontSee('TRK-NOEVT-999');
+        ->assertSee('2612PR-101')
+        ->assertSee('2612PR-102')
+        ->assertSee('2612PR-103')
+        ->assertDontSee('TRK-DRAFT-HIDDEN')
+        ->assertDontSee('TRK-EVT-001')
+        ->assertDontSee('2612PR-204')
+        ->assertDontSee('2612PR-999');
 
     Livewire::actingAs($admin)
         ->test(EventsPortal::class)
         ->assertSet('year', $year)
         ->assertSet('month', $month)
+        ->assertSet('officeFilter', (string) $this->office->id)
         ->call('setStatusFilter', 'approved')
-        ->assertSee('2612PR-001')
-        ->assertDontSee('TRK-EVT-001')
-        ->assertDontSee('TRK-EVT-003')
+        ->assertSee('2612PR-102')
+        ->assertDontSee('2612PR-101')
+        ->assertDontSee('2612PR-103')
         ->call('setStatusFilter', 'cancelled')
-        ->assertSee('TRK-EVT-003')
-        ->assertDontSee('2612PR-001')
+        ->assertSee('2612PR-103')
+        ->assertDontSee('2612PR-102')
         ->call('setStatusFilter', 'all')
-        ->call('openEventDetail', $pendingPr->id)
+        ->set('officeFilter', (string) $otherOffice->id)
+        ->assertSee('2612PR-204')
+        ->assertDontSee('2612PR-101')
+        ->set('officeFilter', 'all')
+        ->assertSee('2612PR-101')
+        ->assertSee('2612PR-204')
+        ->call('openEventDetail', $processingPr->id)
         ->assertSee('Quarterly Planning Workshop Catering')
-        ->assertSee('Sign & Submit', false)
         ->call('closeEventDetail')
         ->assertSet('selectedEventId', null);
 });
@@ -157,6 +202,7 @@ test('events calendar plots non-consecutive event dates only on selected dates a
 
     ProcurementFolder::create([
         'tracking_number' => 'TRK-NONCONSEC-01',
+        'pr_number' => '2612PR-555',
         'status' => 'APPROVED',
         'overall_purpose' => 'Staggered Training Sessions',
         'procurement_category' => 'Training Providers',
@@ -168,10 +214,10 @@ test('events calendar plots non-consecutive event dates only on selected dates a
     ]);
 
     $service = app(EventCalendarService::class);
-    $events = $service->getMonthEvents($admin, $year, $month);
+    $events = $service->getMonthEvents($admin, $year, $month, 'all', '', (string) $this->office->id);
     $grid = collect($service->buildCalendarGrid($year, $month, $events))->keyBy('date');
 
-    expect(collect($grid[$day1]['events'])->pluck('tracking_number')->all())->toContain('TRK-NONCONSEC-01')
-        ->and(collect($grid[$day2]['events'])->pluck('tracking_number')->all())->toContain('TRK-NONCONSEC-01')
-        ->and(collect($grid[$gapDay]['events'])->pluck('tracking_number')->all())->not->toContain('TRK-NONCONSEC-01');
+    expect(collect($grid[$day1]['events'])->pluck('reference')->all())->toContain('2612PR-555')
+        ->and(collect($grid[$day2]['events'])->pluck('reference')->all())->toContain('2612PR-555')
+        ->and(collect($grid[$gapDay]['events'])->pluck('reference')->all())->not->toContain('2612PR-555');
 });

@@ -23,6 +23,7 @@ new #[Layout('layouts.app')] class extends Component
 
     #[Url]
     public $search = '';
+    public string $officeFilter = 'all';
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
@@ -63,6 +64,11 @@ new #[Layout('layouts.app')] class extends Component
         $this->editingFolderId = null;
         $this->successMessage = null;
         $this->errorMessage = null;
+    }
+
+    public function updatedOfficeFilter(): void
+    {
+        $this->resetPage();
     }
 
     #[On('close-pr-creation')]
@@ -387,13 +393,17 @@ new #[Layout('layouts.app')] class extends Component
         $isAdmin = $user->hasRole('Admin');
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
 
-        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory'])
+        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office'])
             ->where(function ($q) {
                 $q->where(function ($numbered) {
                     $numbered->whereNotNull('pr_number')
                         ->where('pr_number', '<>', '');
                 })->orWhereIn('status', ['DRAFT', 'CREATOR_SIGNED', 'RECOMMENDED_SIGNED', 'BUDGET_SIGNED', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE']);
             });
+
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $query->where('office_id', (int) $this->officeFilter);
+        }
 
         // Scoping for Procurement Officers (who are not Admins)
         if (!$isAdmin && $isProcurementOfficer) {
@@ -452,16 +462,22 @@ new #[Layout('layouts.app')] class extends Component
         $totalPending = ProcurementFolder::where('status', 'DRAFT')->count();
 
         // GSU Inbox data
-        $triageQuery = ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->with(['prItems.appLineItem', 'recommendedBy', 'requestedBy', 'office', 'transmittals', 'gsuReceivedBy']);
+        $triageQuery = ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')
+            ->with(['prItems.appLineItem', 'recommendedBy', 'requestedBy', 'creator.employee', 'office', 'transmittals', 'gsuReceivedBy']);
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $triageQuery->where('office_id', (int) $this->officeFilter);
+        }
         $triageCount = $triageQuery->count();
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
 
         // Ready for Bulk Transmittal to CU Processor
-        $readyForTransmittal = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
+        $readyForTransmittalQuery = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
             ->whereNotNull('pr_number')
-            ->with(['prItems', 'office', 'requestedBy', 'attachments'])
-            ->orderByDesc('gsu_accepted_at')
-            ->get();
+            ->with(['prItems', 'office', 'requestedBy', 'creator.employee', 'attachments']);
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $readyForTransmittalQuery->where('office_id', (int) $this->officeFilter);
+        }
+        $readyForTransmittal = $readyForTransmittalQuery->orderByDesc('gsu_accepted_at')->get();
 
         $gsuTransmittals = \App\Models\Transmittal::with(['forwardedBy', 'receivedBy', 'folders.prItems'])
             ->where('stage', 'GSU_TO_CU')
@@ -494,6 +510,7 @@ new #[Layout('layouts.app')] class extends Component
             'gsuTransmittals'      => $gsuTransmittals,
             'appGateCleared'       => $appGateCleared,
             'currentYear'          => $currentYear,
+            'offices'              => \App\Models\Office::orderBy('name')->get(['id', 'name', 'acronym']),
         ];
     }
 }; ?>

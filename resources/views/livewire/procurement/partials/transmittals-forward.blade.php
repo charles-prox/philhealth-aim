@@ -13,7 +13,16 @@
                 </button>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($canFilterOffices ?? false)
+                <select wire:model.live="officeFilter"
+                        class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
+                    <option value="all">All Offices</option>
+                    @foreach ($filterOffices as $office)
+                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                    @endforeach
+                </select>
+            @endif
             <div class="relative">
                 <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                 <input type="text" wire:model.live.debounce.300ms="docSearch" placeholder="Search PR or tracking no..."

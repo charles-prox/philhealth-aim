@@ -23,23 +23,37 @@
             
             {{-- Metadata Fields --}}
             <div class="bg-[#f9f9fe] border border-[#eeedf2] p-5 rounded-2xl space-y-4">
-                <h4 class="text-sm font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5">
-                    <x-icon name="info" class="text-[18px]" /> PR General Info
-                </h4>
-                
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">System Tracking Number</label>
-                    <div class="relative">
-                        <x-icon name="lock" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f]/60 text-[18px]" />
-                        <input type="text" wire:model="form.trackingNumber" readonly disabled
-                               class="w-full pl-9 pr-4 py-3 bg-[#eeedf2]/50 border border-[#c3c6d1] rounded-xl text-sm outline-none transition-all font-mono font-bold text-[#43474f]/70 cursor-not-allowed"/>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <h4 class="text-sm font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5">
+                        <x-icon name="info" class="text-[18px]" /> PR General Info
+                    </h4>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#eeedf2]/70 border border-[#c3c6d1] rounded-lg text-xs font-mono font-bold text-[#43474f]" title="System Tracking Number">
+                        <x-icon name="lock" class="text-[14px] text-[#43474f]/70" />
+                        <span>{{ $form->trackingNumber }}</span>
                     </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Requested By <span class="text-[#ba1a1a]">*</span></label>
+                    <x-form-select
+                        label=""
+                        placeholder="Select Requesting Officer..."
+                        icon="person"
+                        searchable
+                        wire:model.live="form.requestedById"
+                        :options="$this->validRequesters->toArray()"
+                        :disabledOptions="$this->disabledRequesterIds"
+                        disabledHint="Already in Recommended/Approved By"
+                        :disabled="$inputsDisabled"
+                    />
+                    <p class="text-[10px] text-[#43474f]/70 mt-1">Showing employees from your office. Officers already selected in Recommended By or Approved By cannot be chosen.</p>
+                    @error('form.requestedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Recommended By <span class="text-[#ba1a1a]">*</span></label>
-                        <x-form-select label="" placeholder="Select Recommending Officer..." icon="recommend" searchable wire:model="form.recommendedById" :options="$this->validRecommenders->toArray()" :disabled="$inputsDisabled" />
+                        <x-form-select label="" placeholder="Select Recommending Officer..." icon="recommend" searchable wire:model.live="form.recommendedById" :options="$this->validRecommenders->toArray()" :disabled="$inputsDisabled" />
                         @if($this->validRecommenders->isEmpty())
                             <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><x-icon name="warning" class="text-[13px]" /> No authorized recommenders configured in the Signatory Registry. Contact your system administrator.</p>
                         @endif
@@ -48,7 +62,7 @@
 
                     <div>
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Approved By <span class="text-[#ba1a1a]">*</span></label>
-                        <x-form-select label="" placeholder="Select Approving Officer..." icon="person_check" searchable wire:model="form.approvedById" :options="$this->validApprovers->toArray()" :disabled="$inputsDisabled" />
+                        <x-form-select label="" placeholder="Select Approving Officer..." icon="person_check" searchable wire:model.live="form.approvedById" :options="$this->validApprovers->toArray()" :disabled="$inputsDisabled" />
                         @if($this->validApprovers->isEmpty())
                             <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><x-icon name="warning" class="text-[13px]" /> No authorized approving officers configured in the Signatory Registry. Contact your system administrator.</p>
                         @endif

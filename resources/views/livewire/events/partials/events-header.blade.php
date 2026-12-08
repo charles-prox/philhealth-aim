@@ -41,11 +41,30 @@
         @endforeach
     </div>
 
-    <div class="relative w-full sm:w-72">
-        <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
-        <input wire:model.live.debounce.300ms="search"
-               type="text"
-               placeholder="Search PR, tracking, purpose, office..."
-               class="w-full pl-9 pr-4 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm focus:bg-white focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all placeholder-[#43474f]/50"/>
+    <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+        @if ($canFilterOffices)
+            <div class="relative w-full sm:w-56">
+                <select wire:model.live="officeFilter"
+                        class="w-full pl-3 pr-8 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold text-[#001e40] focus:bg-white focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all">
+                    <option value="all">All Offices</option>
+                    @foreach ($offices as $office)
+                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @else
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-[#eeedf2] border border-[#c3c6d1] rounded-lg text-xs font-bold text-[#001e40]">
+                <x-icon name="apartment" class="text-[16px]" />
+                <span>{{ $userOfficeLabel }}</span>
+            </span>
+        @endif
+
+        <div class="relative w-full sm:w-64">
+            <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
+            <input wire:model.live.debounce.300ms="search"
+                   type="text"
+                   placeholder="Search PR number, purpose, office..."
+                   class="w-full pl-9 pr-4 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm focus:bg-white focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all placeholder-[#43474f]/50"/>
+        </div>
     </div>
 </div>

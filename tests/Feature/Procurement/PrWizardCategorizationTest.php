@@ -9,8 +9,10 @@ use App\Models\Employee;
 use App\Models\Office;
 use App\Models\ProcurementCategory;
 use App\Models\ProcurementFolder;
+use App\Models\SignatoryRegistry;
 use App\Models\User;
 use App\Services\ProcurementService;
+use App\Services\SignatoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Livewire\Component;
@@ -400,4 +402,195 @@ it('allows PR creators to save a PR as draft in step 2 and update it in step 3 w
     // Verify event date picker renders consistent expand_more caret icon
     $pickerSource = file_get_contents(resource_path('views/components/event-date-picker.blade.php'));
     expect($pickerSource)->toContain('name="expand_more"');
+});
+
+it('defaults Requested By to the highest-SG same-office employee, restricts choices to same office, and persists selected requester', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    // Update logged-in creator (GSU) to SG 6
+    Employee::where('id', 1)->update(['salary_grade' => '6']);
+
+    // Same office (GSU) colleagues with SG 9 and SG 15 (numeric SG 15 must beat SG 9 and SG 6!)
+    $midSgEmp = new Employee;
+    $midSgEmp->id = 10;
+    $midSgEmp->fullname = 'MID SG OFFICER';
+    $midSgEmp->designation = 'Admin Officer II';
+    $midSgEmp->salary_grade = '9';
+    $midSgEmp->office_division = 'GSU';
+    $midSgEmp->employment_status = 'PERMANENT';
+    $midSgEmp->save();
+
+    $topSgEmp = new Employee;
+    $topSgEmp->id = 11;
+    $topSgEmp->fullname = 'HIGHEST SG HEAD';
+    $topSgEmp->designation = 'Supervising Admin Officer';
+    $topSgEmp->salary_grade = '15';
+    $topSgEmp->office_division = 'GSU';
+    $topSgEmp->employment_status = 'PERMANENT';
+    $topSgEmp->save();
+
+    // Different office employee with even higher SG 24 — must NOT appear or be allowed
+    $otherOfficeEmp = new Employee;
+    $otherOfficeEmp->id = 12;
+    $otherOfficeEmp->fullname = 'OTHER OFFICE EXEC';
+    $otherOfficeEmp->designation = 'Division Chief';
+    $otherOfficeEmp->salary_grade = '24';
+    $otherOfficeEmp->office_division = 'CU';
+    $otherOfficeEmp->employment_status = 'PERMANENT';
+    $otherOfficeEmp->save();
+
+    $component = Volt::test('procurement.end-user-portal')
+        ->set('selectedAppLineId', 1)
+        ->set('currentStep', 2);
+
+    // 1. Default Requested By must be the highest-SG same-office employee (SG 15), without exposing SG text
+    $component
+        ->assertSet('form.requestedById', $topSgEmp->id)
+        ->assertSee('Requested By')
+        ->assertSee('HIGHEST SG HEAD')
+        ->assertSee('MID SG OFFICER')
+        ->assertDontSee('SG 15')
+        ->assertDontSee('OTHER OFFICE EXEC');
+
+    // 2. Forged/cross-office Requested By ID must fail validation
+    $component
+        ->set('form.requestedById', $otherOfficeEmp->id)
+        ->call('nextStep')
+        ->assertHasErrors(['form.requestedById' => 'in']);
+
+    // 3. Creator can pick a different same-office employee (e.g. MID SG OFFICER) and save draft / compile
+    $component
+        ->set('form.trackingNumber', 'TRK-REQBY-001')
+        ->set('form.requestedById', $midSgEmp->id)
+        ->set('basket', [
+            'item_1' => [
+                'app_line_item_id' => 1,
+                'project_title' => 'Standard Supplies',
+                'description' => 'Printer Ink',
+                'unit' => 'bottle',
+                'qty' => 2,
+                'unit_cost' => 300,
+                'total_cost' => 600,
+            ],
+        ])
+        ->call('saveDraft')
+        ->assertHasNoErrors();
+
+    $draft = ProcurementFolder::where('tracking_number', 'TRK-REQBY-001')->first();
+    expect($draft)->not->toBeNull()
+        ->and($draft->requested_by_id)->toBe($midSgEmp->id)
+        ->and($draft->requested_by_designation)->toBe('Admin Officer II')
+        ->and($draft->created_by_id)->toBe(auth()->id());
+});
+
+it('applies 200k signatory rules, populates Approved By with RVP, MSD Head, and LHIO Chiefs, and disables overlapping Requested By names', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    // Offices: GSU (id=1 already seeded), ITMS, LHIO-CDO
+    $itmsOffice = new Office;
+    $itmsOffice->id = 20;
+    $itmsOffice->name = 'Information Technology Management Section';
+    $itmsOffice->acronym = 'ITMS';
+    $itmsOffice->type = 'SECTION';
+    $itmsOffice->save();
+
+    $lhioOffice = new Office;
+    $lhioOffice->id = 21;
+    $lhioOffice->name = 'Cagayan De Oro Local Health Insurance Office';
+    $lhioOffice->acronym = 'LHIO-CDO';
+    $lhioOffice->type = 'SECTION';
+    $lhioOffice->save();
+
+    $makeEmp = function (int $id, string $name, string $desig, string $sg, string $div): Employee {
+        $e = new Employee;
+        $e->id = $id;
+        $e->fullname = $name;
+        $e->designation = $desig;
+        $e->salary_grade = $sg;
+        $e->office_division = $div;
+        $e->employment_status = 'PERMANENT';
+        $e->save();
+
+        return $e;
+    };
+
+    $gsuHead = $makeEmp(30, 'GLADYS GSU HEAD', 'Admin Officer III', '18', 'GSU');
+    $gsuStaff = $makeEmp(31, 'JUNIOR GSU STAFF', 'Admin Officer I', '11', 'GSU');
+    $msdHead = $makeEmp(32, 'MARIA MSD HEAD', 'MSD Division Chief', '24', 'MSD');
+    $rvpExec = $makeEmp(33, 'DELIO RVP EXEC', 'Regional Vice President', '27', 'ORVP');
+    $itmsHead = $makeEmp(34, 'CARLOS ITMS HEAD', 'IT Officer III', '22', 'ITMS');
+    $itmsStaff = $makeEmp(35, 'ANA ITMS STAFF', 'Computer Programmer II', '15', 'ITMS');
+    $lhioChief = $makeEmp(36, 'MARLON LHIO CHIEF', 'Chief Social Insurance Officer', '22', 'LHIO-CDO');
+
+    // Configure Authorized Signatories Registry
+    SignatoryRegistry::create(['position_code' => 'RVP', 'position_title' => 'Regional Vice President', 'primary_employee_id' => $rvpExec->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::create(['position_code' => 'MSD_HEAD', 'position_title' => 'Management Support Division Head', 'primary_employee_id' => $msdHead->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::create(['position_code' => 'UNIT_HEAD', 'position_title' => 'Head — General Services Unit', 'office_id' => 1, 'primary_employee_id' => $gsuHead->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::create(['position_code' => 'SECTION_HEAD', 'position_title' => 'Head — ITMS', 'office_id' => $itmsOffice->id, 'primary_employee_id' => $itmsHead->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::create(['position_code' => 'SECTION_HEAD', 'position_title' => 'Head — Cagayan De Oro Local Health Insurance Office', 'office_id' => $lhioOffice->id, 'primary_employee_id' => $lhioChief->id, 'active_holder' => 'PRIMARY']);
+
+    // 1. Approved By options MUST contain RVP, MSD Head, and LHIO Chiefs/Heads (and NOT GSU Head or ITMS Head)
+    $approverIds = SignatoryService::getValidApproverIds();
+    expect($approverIds)->toContain($rvpExec->id, $msdHead->id, $lhioChief->id)
+        ->not->toContain($gsuHead->id, $itmsHead->id);
+
+    // 2. Threshold rule: ₱200,000.00 and below -> GSU Head (Recommended) + MSD Head (Approved)
+    expect(SignatoryService::getRecommendedSignatory(200000.00, $itmsOffice))->toBe($gsuHead->id)
+        ->and(SignatoryService::getApprovedSignatory(200000.00))->toBe($msdHead->id);
+
+    // 3. Threshold rule: Above ₱200,000.00 -> Creator's Office Head (Recommended) + RVP (Approved)
+    expect(SignatoryService::getRecommendedSignatory(200000.01, $itmsOffice))->toBe($itmsHead->id)
+        ->and(SignatoryService::getApprovedSignatory(200000.01))->toBe($rvpExec->id);
+
+    // 4. Creator in GSU: GSU Head (SG 18) is auto-selected in Recommended By for <= 200k,
+    //    so Requested By MUST disable GSU Head and auto-default to next highest SG (GSU Staff, SG 11)!
+    Employee::where('id', 1)->update(['salary_grade' => '6']);
+    $gsuComponent = Volt::test('procurement.end-user-portal')
+        ->set('selectedAppLineId', 1)
+        ->call('nextStep');
+
+    $gsuComponent
+        ->assertSet('form.recommendedById', $gsuHead->id)
+        ->assertSet('form.approvedById', $msdHead->id)
+        ->assertSet('form.requestedById', $gsuStaff->id)
+        ->assertSee('GLADYS GSU HEAD')
+        ->assertSee('MARLON LHIO CHIEF');
+
+    // Attempting to force Requested By = Recommended By (GSU Head) must fail validation
+    $gsuComponent
+        ->set('form.requestedById', $gsuHead->id)
+        ->set('form.procurementCategory', 'Catering Services')
+        ->set('form.isTiedToEvent', false)
+        ->set('form.purpose', 'Overlap validation check')
+        ->call('nextStep')
+        ->assertHasErrors(['form.requestedById' => 'different']);
+
+    // 5. Creator in ITMS with PR > 200k: Recommended By flips to ITMS Head (SG 22), Approved By flips to RVP,
+    //    and Requested By automatically skips ITMS Head and selects ITMS Staff (SG 15)!
+    $itmsUser = User::factory()->create([
+        'employee_id' => $itmsStaff->id,
+        'office_id' => $itmsOffice->id,
+    ]);
+    $this->actingAs($itmsUser);
+
+    AppLineItem::where('id', 1)->update(['approved_budget' => 500000]);
+
+    Volt::test('procurement.end-user-portal')
+        ->set('selectedAppLineId', 1)
+        ->set('currentStep', 2)
+        ->set('basket', [
+            'item_1' => [
+                'app_line_item_id' => 1,
+                'project_title' => 'Standard Supplies',
+                'description' => 'Core Network Switch',
+                'unit' => 'unit',
+                'qty' => 1,
+                'unit_cost' => 250000,
+                'total_cost' => 250000,
+            ],
+        ])
+        ->call('autoSelectSignatories')
+        ->assertSet('form.recommendedById', $itmsHead->id)
+        ->assertSet('form.approvedById', $rvpExec->id)
+        ->assertSet('form.requestedById', $itmsStaff->id);
 });

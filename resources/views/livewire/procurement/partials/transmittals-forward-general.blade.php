@@ -9,7 +9,9 @@
                            class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                 </th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR / Tracking No.</th>
-                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office</th>
+                @if ($showEndUserColumn ?? false)
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
+                @endif
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Amount</th>
@@ -28,7 +30,12 @@
                             <div class="font-mono text-[11px] text-[#43474f]">{{ $doc->tracking_number }}</div>
                         @endif
                     </td>
-                    <td class="p-table-cell-padding font-medium text-[#1a1c1f]">{{ $doc->office?->acronym ?? $doc->requesting_unit ?? '—' }}</td>
+                    @if ($showEndUserColumn ?? false)
+                        <td class="p-table-cell-padding">
+                            <div class="font-bold text-[#001e40] leading-snug">{{ $doc->end_user_name }}</div>
+                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $doc->office_display_label }}</div>
+                        </td>
+                    @endif
                     <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $doc->overall_purpose ?: '—' }}</td>
                     <td class="p-table-cell-padding">
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#eeedf2] text-[#001e40]">{{ $doc->status_label }}</span>
@@ -37,7 +44,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="px-6 py-12 text-center text-xs text-[#43474f]">No eligible documents found.</td>
+                    <td colspan="{{ ($showEndUserColumn ?? false) ? 6 : 5 }}" class="px-6 py-12 text-center text-xs text-[#43474f]">No eligible documents found.</td>
                 </tr>
             @endforelse
         </tbody>

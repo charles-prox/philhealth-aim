@@ -103,11 +103,17 @@
         {{-- Signatories --}}
         @if($form->recommendedById && $form->approvedById)
             @php
+                $reqEmp  = $this->form->requestedById ? \App\Models\Employee::find($this->form->requestedById) : auth()->user()->employee;
                 $recEmp  = \App\Models\Employee::find($this->form->recommendedById);
                 $appEmp  = \App\Models\Employee::find($this->form->approvedById);
             @endphp
             @if($recEmp && $appEmp)
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 border-t border-[#eeedf2] pt-5 mt-5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-[#eeedf2] pt-5 mt-5">
+                    <div class="space-y-1">
+                        <p class="text-[10px] uppercase font-bold tracking-widest text-[#43474f]/50">Requested By</p>
+                        <p class="text-xs font-bold text-[#001e40]">{{ $reqEmp?->fullname ?? '—' }}</p>
+                        <p class="text-[10px] text-[#43474f]/70 italic">{{ $reqEmp?->designation ?? 'Requesting Officer' }}</p>
+                    </div>
                     <div class="space-y-1">
                         <p class="text-[10px] uppercase font-bold tracking-widest text-[#43474f]/50">Recommended By</p>
                         <p class="text-xs font-bold text-[#001e40]">{{ $recEmp->fullname }}</p>

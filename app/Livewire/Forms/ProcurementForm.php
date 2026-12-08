@@ -12,6 +12,8 @@ class ProcurementForm extends Form
 
     public string $purpose = '';
 
+    public ?int $requestedById = null;
+
     public ?int $recommendedById = null;
 
     public ?int $approvedById = null;
@@ -58,11 +60,15 @@ class ProcurementForm extends Form
     /**
      * Validate Step 2 metadata inputs specifically.
      */
-    public function validateStepTwo(string $validRecommenderIds, string $validApproverIds, ?string $folderId = null): void
-    {
+    public function validateStepTwo(
+        string $validRecommenderIds,
+        string $validApproverIds,
+        ?string $folderId = null,
+        ?string $validRequesterIds = null
+    ): void {
         $this->syncEventDates();
 
-        $this->validate([
+        $rules = [
             'trackingNumber' => 'required|string|max:50|unique:procurement_folders,tracking_number,' . ($folderId ?? 'NULL') . ',id',
             'purpose' => 'required|string|max:1000',
             'recommendedById' => 'required|integer|in:' . $validRecommenderIds,
@@ -73,7 +79,16 @@ class ProcurementForm extends Form
             'eventDate' => 'required_if:isTiedToEvent,true|nullable|date|after:today',
             'eventDates' => 'required_if:isTiedToEvent,true|array',
             'eventDates.*' => 'required|date|after:today',
-        ], [
+        ];
+
+        if ($validRequesterIds !== null && $validRequesterIds !== '') {
+            $rules['requestedById'] = 'required|integer|in:' . $validRequesterIds . '|different:recommendedById|different:approvedById';
+        }
+
+        $this->validate($rules, [
+            'requestedById.required' => 'Please select the requesting officer (Requested By).',
+            'requestedById.in' => 'The selected Requested By employee must belong to your office.',
+            'requestedById.different' => 'The Requested By employee cannot be the same as the Recommending or Approving Officer.',
             'recommendedById.in' => 'The selected recommending officer is not an authorized signatory for this PR.',
             'approvedById.in' => 'The selected approving officer is not an authorized signatory for this PR.',
             'procurementCategory.required' => 'Please select a procurement category.',
@@ -90,8 +105,12 @@ class ProcurementForm extends Form
     /**
      * Validate the entire form at final compilation step.
      */
-    public function validateFinal(string $validRecommenderIds, string $validApproverIds, ?string $folderId = null): void
-    {
-        $this->validateStepTwo($validRecommenderIds, $validApproverIds, $folderId);
+    public function validateFinal(
+        string $validRecommenderIds,
+        string $validApproverIds,
+        ?string $folderId = null,
+        ?string $validRequesterIds = null
+    ): void {
+        $this->validateStepTwo($validRecommenderIds, $validApproverIds, $folderId, $validRequesterIds);
     }
 }

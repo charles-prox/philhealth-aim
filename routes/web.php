@@ -11,6 +11,7 @@ use App\Models\ProcurementAttachment;
 use App\Models\ProcurementFolder;
 use App\Models\User;
 use App\Services\DashboardService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -28,8 +29,8 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('dashboard', function (DashboardService $dashboardService) {
-    return view('dashboard', $dashboardService->getSnapshot());
+Route::get('dashboard', function (Request $request, DashboardService $dashboardService) {
+    return view('dashboard', $dashboardService->getSnapshot(auth()->user(), $request->query('office')));
 })
     ->middleware(['auth', 'verified'])
     ->name('dashboard');

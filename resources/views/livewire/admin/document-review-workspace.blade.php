@@ -31,7 +31,8 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->oldestPendingTask = ApprovalTask::where('target_employee_id', $employeeId)
             ->where('status', 'PENDING')
-            ->oldest()
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
             ->first();
 
         if ($this->oldestPendingTask && $this->oldestPendingTask->id !== $this->task->id) {

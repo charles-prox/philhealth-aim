@@ -308,7 +308,9 @@ class TransmittalService
             $folders = ProcurementFolder::with(['office', 'recommendedBy', 'approvedBy'])
                 ->whereIn('id', $folderIds)
                 ->lockForUpdate()
-                ->get();
+                ->get()
+                ->sortBy(fn (ProcurementFolder $f) => array_search($f->id, $folderIds, true))
+                ->values();
 
             if ($folders->count() !== count($folderIds)) {
                 throw new \RuntimeException('One or more selected Purchase Requests could not be found.');

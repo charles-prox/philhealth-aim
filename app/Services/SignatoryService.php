@@ -5,55 +5,137 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\SignatoryRegistry;
+use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class SignatoryService
 {
+    public const THRESHOLD_AMOUNT = 200000.00;
+
     /**
-     * Resolves the section head signatory for a specific office.
+     * Resolve the active employee ID from a SignatoryRegistry row based on active_holder.
      */
-    public static function getSectionHeadForOffice(?Office $office): ?int
+    public static function resolveActiveEmployeeId(?SignatoryRegistry $registry): ?int
+    {
+        if (!$registry || !$registry->primary_employee_id) {
+            return null;
+        }
+
+        return match ($registry->active_holder) {
+            'OIC_1' => $registry->oic_primary_employee_id ?? $registry->primary_employee_id,
+            'OIC_2' => $registry->oic_secondary_employee_id ?? $registry->primary_employee_id,
+            default => $registry->primary_employee_id,
+        };
+    }
+
+    /**
+     * Resolves the GSU (General Services Unit) Head active signatory from Authorized Signatories.
+     */
+    public static function getGsuHeadSignatory(): ?int
+    {
+        $gsuOffice = Office::where('acronym', 'GSU')->first();
+        if (!$gsuOffice) {
+            return null;
+        }
+
+        return SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOffice->id)
+            ?? self::resolveActiveEmployeeId(
+                SignatoryRegistry::where('office_id', $gsuOffice->id)->first()
+            );
+    }
+
+    /**
+     * Resolves the Office Head signatory for the creator's office from Authorized Signatories.
+     * Checks the creator's own office slot first, then walks up to parent Section / Division if unassigned.
+     */
+    public static function getOfficeHeadForOffice(?Office $office): ?int
     {
         if (!$office) {
             return null;
         }
 
-        // Exempt Planning (PRU) and Public affairs (PAU) units, mapping them to their own UNIT_HEAD
-        if (in_array($office->acronym, ['PAU', 'PRU'])) {
-            return SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $office->id);
+        // 1. Direct office-bound slot in Authorized Signatories (UNIT_HEAD, SECTION_HEAD, DIVISION_CHIEF)
+        $directSlot = SignatoryRegistry::where('office_id', $office->id)->first();
+        if ($directEmployeeId = self::resolveActiveEmployeeId($directSlot)) {
+            return $directEmployeeId;
         }
 
+        // 2. Global Division Chief slots mapped by Division acronym
+        $divisionCodeMap = [
+            'ORVP' => 'RVP',
+            'MSD' => 'MSD_HEAD',
+            'HCDMD' => 'HCDMD_CHIEF',
+            'FOD' => 'FOD_CHIEF',
+        ];
+
+        $acronym = strtoupper(trim((string) $office->acronym));
+        if (isset($divisionCodeMap[$acronym])) {
+            if ($divHead = SignatoryRegistry::getActiveSignatoryFor($divisionCodeMap[$acronym])) {
+                return $divHead;
+            }
+        }
+
+        // 3. Fallback to parent Section Head (e.g. PBC unit under an LHIO, or sub-unit under a Section)
         $section = $office->section;
-        if ($section) {
-            return SignatoryRegistry::getActiveSignatoryFor('SECTION_HEAD', $section->id);
+        if ($section && $section->id !== $office->id) {
+            $sectionSigner = SignatoryRegistry::getActiveSignatoryFor('SECTION_HEAD', $section->id)
+                ?? self::resolveActiveEmployeeId(
+                    SignatoryRegistry::where('office_id', $section->id)->first()
+                );
+            if ($sectionSigner) {
+                return $sectionSigner;
+            }
+        }
+
+        // 4. Fallback to governing Division Chief
+        $division = $office->division;
+        if ($division) {
+            $divAcronym = strtoupper(trim((string) $division->acronym));
+            if (isset($divisionCodeMap[$divAcronym])) {
+                if ($divHead = SignatoryRegistry::getActiveSignatoryFor($divisionCodeMap[$divAcronym])) {
+                    return $divHead;
+                }
+            }
+
+            if ($divSlotSigner = SignatoryRegistry::getActiveSignatoryFor('DIVISION_CHIEF', $division->id)) {
+                return $divSlotSigner;
+            }
         }
 
         return null;
     }
 
     /**
-     * Resolves the recommended signatory based on total cost and requesting office.
+     * Resolves the section head signatory for a specific office (backward-compatible alias).
+     */
+    public static function getSectionHeadForOffice(?Office $office): ?int
+    {
+        return self::getOfficeHeadForOffice($office);
+    }
+
+    /**
+     * Resolves the Recommended By signatory based on PR total cost and creator's office:
+     * - ₱200,000.00 and below: GSU (General Services Unit) Head
+     * - Above ₱200,000.00: Office Head (office of the creator)
      */
     public static function getRecommendedSignatory(float $totalCost, ?Office $office): ?int
     {
-        if ($totalCost >= 200000.00) {
-            return self::getSectionHeadForOffice($office);
+        if ($totalCost > self::THRESHOLD_AMOUNT) {
+            return self::getOfficeHeadForOffice($office);
         }
 
-        $gsuOffice = Office::where('acronym', 'GSU')->first();
-        if ($gsuOffice) {
-            return SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOffice->id);
-        }
-
-        return null;
+        return self::getGsuHeadSignatory();
     }
 
     /**
-     * Resolves the approved signatory based on total cost threshold.
+     * Resolves the default Approved By signatory based on PR total cost:
+     * - ₱200,000.00 and below: MSD (Management Support Division) Head
+     * - Above ₱200,000.00: RVP (Regional Vice President)
      */
     public static function getApprovedSignatory(float $totalCost): ?int
     {
-        if ($totalCost >= 200000.00) {
+        if ($totalCost > self::THRESHOLD_AMOUNT) {
             return SignatoryRegistry::getActiveSignatoryFor('RVP');
         }
 
@@ -62,47 +144,169 @@ class SignatoryService
 
     /**
      * Returns an array of valid recommender employee IDs for the given cost and office.
+     * - ₱200,000.00 and below: GSU Head
+     * - Above ₱200,000.00: Creator's Office Head
      */
     public static function getValidRecommenderIds(float $totalCost, ?Office $office): array
     {
         $ids = [];
-        if ($totalCost >= 200000.00) {
-            $sectionHead = self::getSectionHeadForOffice($office);
-            if ($sectionHead) {
-                $ids[] = $sectionHead;
-            }
-        } else {
-            $gsuOffice = Office::where('acronym', 'GSU')->first();
-            if ($gsuOffice) {
-                $gsuSigner = SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOffice->id);
-                if ($gsuSigner) {
-                    $ids[] = $gsuSigner;
-                }
-            }
+        $recommended = self::getRecommendedSignatory($totalCost, $office);
+        if ($recommended) {
+            $ids[] = $recommended;
         }
 
-        return array_filter(array_unique($ids));
+        return array_values(array_filter(array_unique($ids)));
     }
 
     /**
-     * Returns an array of valid approver employee IDs for the given cost.
+     * Returns all active Approving Officer employee IDs from Authorized Signatories:
+     * RVP (Regional Vice President), MSD Head (Management Support Division Head),
+     * and all LHIO (Local Health Insurance Office) Chiefs / Heads.
      */
-    public static function getValidApproverIds(float $totalCost): array
+    public static function getValidApproverIds(float $totalCost = 0.0): array
     {
         $ids = [];
-        if ($totalCost >= 200000.00) {
-            $rvpSigner = SignatoryRegistry::getActiveSignatoryFor('RVP');
-            if ($rvpSigner) {
-                $ids[] = $rvpSigner;
-            }
-        } else {
-            $msdSigner = SignatoryRegistry::getActiveSignatoryFor('MSD_HEAD');
-            if ($msdSigner) {
-                $ids[] = $msdSigner;
+
+        foreach (['RVP', 'MSD_HEAD'] as $code) {
+            $empId = SignatoryRegistry::getActiveSignatoryFor($code);
+            if ($empId) {
+                $ids[] = $empId;
             }
         }
 
-        return array_filter(array_unique($ids));
+        $lhioSlots = SignatoryRegistry::with('office')
+            ->where(function ($q) {
+                $q->whereHas('office', function ($oq) {
+                    $oq->where(DB::raw('LOWER(COALESCE(acronym, \'\'))'), 'like', 'lhio%')
+                        ->orWhere(DB::raw('LOWER(COALESCE(name, \'\'))'), 'like', '%local health insurance office%');
+                })->orWhere(DB::raw('LOWER(COALESCE(position_title, \'\'))'), 'like', '%local health insurance office%')
+                    ->orWhere(DB::raw('LOWER(COALESCE(position_title, \'\'))'), 'like', '%lhio%');
+            })
+            ->get();
+
+        foreach ($lhioSlots as $slot) {
+            $empId = self::resolveActiveEmployeeId($slot);
+            if ($empId) {
+                $ids[] = $empId;
+            }
+        }
+
+        return array_values(array_filter(array_unique($ids)));
+    }
+
+    /**
+     * Extract the numeric Salary Grade (SG) value from an employee's salary_grade string.
+     */
+    public static function parseSalaryGrade(?string $salaryGrade): int
+    {
+        if ($salaryGrade === null || trim($salaryGrade) === '') {
+            return 0;
+        }
+
+        if (preg_match('/\d+/', $salaryGrade, $matches)) {
+            return (int) $matches[0];
+        }
+
+        return 0;
+    }
+
+    /**
+     * Resolve all employees belonging to the same office as the PR creator,
+     * sorted by highest numeric Salary Grade (SG) descending, then fullname ascending.
+     *
+     * @return Collection<int, Employee>
+     */
+    public static function getSameOfficeEmployees(?Office $office, ?Employee $creatorEmployee = null): Collection
+    {
+        $divisionKeys = [];
+        if ($office?->acronym) {
+            $divisionKeys[] = strtolower(trim($office->acronym));
+        }
+        if ($office?->name) {
+            $divisionKeys[] = strtolower(trim($office->name));
+        }
+        if (empty($divisionKeys) && $creatorEmployee?->office_division) {
+            $divisionKeys[] = strtolower(trim($creatorEmployee->office_division));
+        }
+        $divisionKeys = array_values(array_unique(array_filter($divisionKeys)));
+
+        $officeUserEmployeeIds = $office
+            ? User::where('office_id', $office->id)
+                ->whereNotNull('employee_id')
+                ->pluck('employee_id')
+                ->all()
+            : [];
+
+        $query = Employee::query();
+        $hasCondition = false;
+
+        if (!empty($divisionKeys) || !empty($officeUserEmployeeIds)) {
+            $query->where(function ($q) use ($divisionKeys, $officeUserEmployeeIds, &$hasCondition) {
+                if (!empty($divisionKeys)) {
+                    $q->whereIn(DB::raw('LOWER(TRIM(COALESCE(office_division, \'\')))'), $divisionKeys);
+                    $hasCondition = true;
+                }
+                if (!empty($officeUserEmployeeIds)) {
+                    $method = $hasCondition ? 'orWhereIn' : 'whereIn';
+                    $q->{$method}('id', $officeUserEmployeeIds);
+                    $hasCondition = true;
+                }
+            });
+        } elseif ($creatorEmployee) {
+            $query->where('id', $creatorEmployee->id);
+        } else {
+            return collect();
+        }
+
+        $employees = $query->get();
+
+        if ($creatorEmployee && !$employees->contains('id', $creatorEmployee->id)) {
+            $employees->push($creatorEmployee);
+        }
+
+        return $employees
+            ->unique('id')
+            ->sort(function (Employee $a, Employee $b): int {
+                $sgDiff = self::parseSalaryGrade($b->salary_grade) <=> self::parseSalaryGrade($a->salary_grade);
+                if ($sgDiff !== 0) {
+                    return $sgDiff;
+                }
+
+                return strcasecmp((string) $a->fullname, (string) $b->fullname);
+            })
+            ->values();
+    }
+
+    /**
+     * Resolve the default "Requested By" employee ID for the creator's office:
+     * the employee under the same office with the largest Salary Grade (SG) number
+     * who is not already selected in Recommended By or Approved By.
+     *
+     * @param  array<int, int|string|null>  $excludeIds
+     */
+    public static function getDefaultRequesterForOffice(?Office $office, ?Employee $creatorEmployee = null, array $excludeIds = []): ?int
+    {
+        $excluded = array_map('intval', array_filter($excludeIds, fn ($id) => $id !== null && $id !== ''));
+
+        $candidate = self::getSameOfficeEmployees($office, $creatorEmployee)
+            ->first(fn (Employee $emp) => !in_array((int) $emp->id, $excluded, true));
+
+        return $candidate?->id;
+    }
+
+    /**
+     * Returns mapped options of valid same-office requesters ("Name — Designation").
+     *
+     * @return Collection<int, string>
+     */
+    public static function getValidRequestersOptions(?Office $office, ?Employee $creatorEmployee = null): Collection
+    {
+        return self::getSameOfficeEmployees($office, $creatorEmployee)
+            ->mapWithKeys(function (Employee $emp): array {
+                $designation = $emp->designation ?: 'Staff';
+
+                return [$emp->id => "{$emp->fullname} — {$designation}"];
+            });
     }
 
     /**
@@ -122,19 +326,22 @@ class SignatoryService
     }
 
     /**
-     * Returns mapped options of valid approvers.
+     * Returns mapped options of valid approvers (RVP, MSD Head, and LHIO Chiefs/Heads).
      */
-    public static function getValidApproversOptions(float $totalCost): Collection
+    public static function getValidApproversOptions(float $totalCost = 0.0): Collection
     {
         $ids = self::getValidApproverIds($totalCost);
         if (empty($ids)) {
             return collect();
         }
 
-        return Employee::whereIn('id', $ids)
-            ->orderBy('fullname')
-            ->get()
-            ->mapWithKeys(fn ($emp) => [$emp->id => "{$emp->fullname} — {$emp->designation}"]);
+        $employees = Employee::whereIn('id', $ids)->get()->keyBy('id');
+
+        // Preserve logical order (RVP, MSD Head, then LHIO Chiefs/Heads)
+        return collect($ids)
+            ->map(fn (int $id) => $employees->get($id))
+            ->filter()
+            ->mapWithKeys(fn (Employee $emp) => [$emp->id => "{$emp->fullname} — {$emp->designation}"]);
     }
 
     /**

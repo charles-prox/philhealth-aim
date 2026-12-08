@@ -31,6 +31,8 @@ class TransmittalsPortal extends Component
 
     public string $docSearch = '';
 
+    public string $officeFilter = 'all';
+
     public array $selectedWorkflowFolders = [];
 
     public array $selectedDocuments = [];
@@ -378,7 +380,7 @@ class TransmittalsPortal extends Component
         $isAdmin = $user->hasRole('Admin');
         $empId = $user->employee_id;
 
-        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'recommendedBy', 'approvedBy'])
+        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee', 'recommendedBy', 'approvedBy'])
             ->whereIn('status', [
                 'CREATOR_SIGNED',
                 'RECOMMENDED_SIGNED',
@@ -389,16 +391,16 @@ class TransmittalsPortal extends Component
 
         if (!$isAdmin) {
             $query->where(function ($q) use ($user, $empId) {
-                // Creator-signed PRs owned by user or their office
+                // Creator-signed PRs strictly owned by the creator (or office for Office Head)
                 $q->where(function ($sub) use ($user, $empId) {
                     $sub->where('status', 'CREATOR_SIGNED')
                         ->where(function ($own) use ($user, $empId) {
                             $own->where('created_by_id', $user->id);
-                            if ($user->office_id) {
-                                $own->orWhere('office_id', $user->office_id);
-                            }
                             if ($empId) {
                                 $own->orWhere('requested_by_id', $empId);
+                            }
+                            if (!$user->isDocumentCustodianOnly() && $user->office_id) {
+                                $own->orWhere('office_id', $user->office_id);
                             }
                         });
                 });
@@ -428,6 +430,10 @@ class TransmittalsPortal extends Component
             });
         }
 
+        if ($user->canFilterByAllOffices() && $this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $query->where('office_id', (int) $this->officeFilter);
+        }
+
         if (trim($this->docSearch) !== '') {
             $term = '%' . strtolower(trim($this->docSearch)) . '%';
             $query->where(function ($q) use ($term) {
@@ -443,22 +449,23 @@ class TransmittalsPortal extends Component
     protected function eligibleDocumentsQuery()
     {
         $user = auth()->user();
-        $hasWideAccess = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer'])
-            || ($user->employee_id && SignatoryRegistry::isEmployeeSignatory($user->employee_id));
+        $hasWideAccess = $user->canFilterByAllOffices();
 
-        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy'])
+        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee'])
             ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER']);
 
         if (!$hasWideAccess) {
             $query->where(function ($q) use ($user) {
                 $q->where('created_by_id', $user->id);
-                if ($user->office_id) {
-                    $q->orWhere('office_id', $user->office_id);
-                }
                 if ($user->employee_id) {
                     $q->orWhere('requested_by_id', $user->employee_id);
                 }
+                if (!$user->isDocumentCustodianOnly() && $user->office_id) {
+                    $q->orWhere('office_id', $user->office_id);
+                }
             });
+        } elseif ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+            $query->where('office_id', (int) $this->officeFilter);
         }
 
         if (trim($this->docSearch) !== '') {
@@ -559,6 +566,9 @@ class TransmittalsPortal extends Component
             'totalLogsCount' => TransmittalLog::count(),
             'canCreatePr' => $this->canCreatePr(),
             'appGateCleared' => $appGateCleared,
+            'canFilterOffices' => $user->canFilterByAllOffices(),
+            'showEndUserColumn' => $user->isOfficerViewer(),
+            'filterOffices' => $user->canFilterByAllOffices() ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
         ]);
     }
 }

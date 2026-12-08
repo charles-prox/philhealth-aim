@@ -9,7 +9,16 @@
                             {{ $isReadOnly ? 'Office Division PR Tracker' : 'Personal PR Tracker' }}
                         </h3>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
+                        @if($canFilterOffices ?? false)
+                            <select wire:model.live="officeFilter"
+                                    class="pl-3 pr-8 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
+                                <option value="all">All Offices</option>
+                                @foreach($offices as $office)
+                                    <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                         <div class="relative">
                             <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                             <input type="text" 
@@ -21,15 +30,18 @@
                 </div>
 
                 {{-- Table Skeleton Loading State --}}
-                <x-skeleton variant="table" :rows="6" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, gotoPage, nextPage, previousPage" />
+                <x-skeleton variant="table" :rows="6" :cols="($showEndUserColumn ?? false) ? 7 : 6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, gotoPage, nextPage, previousPage" />
 
                 {{-- Registry Table --}}
-                <div wire:loading.remove wire:target="search, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
+                <div wire:loading.remove wire:target="search, officeFilter, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking Number</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
+                                @if($showEndUserColumn ?? false)
+                                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
+                                @endif
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Requested</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
@@ -46,6 +58,12 @@
                                         </span>
                                     </td>
                                     <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $folder->pr_number ?? '—' }}</td>
+                                    @if($showEndUserColumn ?? false)
+                                        <td class="p-table-cell-padding">
+                                            <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
+                                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
+                                        </td>
+                                    @endif
                                     <td class="p-table-cell-padding text-[#1a1c1f]">{{ $folder->created_at->format('M d, Y') }}</td>
                                     @php
                                         $purposeLines = explode("\n", trim($folder->overall_purpose ?: 'No purpose specified'));
@@ -186,7 +204,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="px-6 py-20 text-center">
+                                    <td colspan="{{ ($showEndUserColumn ?? false) ? 7 : 6 }}" class="px-6 py-20 text-center">
                                         <div class="flex flex-col items-center gap-3 text-[#43474f]">
                                             <x-icon name="receipt_long" class="text-[56px] text-[#c3c6d1]" />
                                             @if($search)

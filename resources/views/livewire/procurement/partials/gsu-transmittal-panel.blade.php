@@ -7,13 +7,22 @@
                 <h3 class="font-bold text-[#001e40] text-lg">Ready to Forward to Comptrollership Unit (CU Processor)</h3>
                 <p class="text-xs text-[#43474f] mt-0.5">Select one or more verified & numbered PRs to generate a bulk Transmittal sheet.</p>
             </div>
-            @if ($readyForTransmittal->isNotEmpty())
-                <button type="button"
-                        wire:click="toggleSelectAllTransmittal"
-                        class="px-3 py-2 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg transition-all">
-                    {{ count($selectedForTransmittal) === $readyForTransmittal->count() ? 'Clear Selection' : 'Select All (' . $readyForTransmittal->count() . ')' }}
-                </button>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                <select wire:model.live="officeFilter"
+                        class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
+                    <option value="all">All Offices</option>
+                    @foreach($offices as $office)
+                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
+                    @endforeach
+                </select>
+                @if ($readyForTransmittal->isNotEmpty())
+                    <button type="button"
+                            wire:click="toggleSelectAllTransmittal"
+                            class="px-3 py-2 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg transition-all">
+                        {{ count($selectedForTransmittal) === $readyForTransmittal->count() ? 'Clear Selection' : 'Select All (' . $readyForTransmittal->count() . ')' }}
+                    </button>
+                @endif
+            </div>
         </div>
 
         <div class="overflow-x-auto custom-scrollbar">
@@ -28,7 +37,7 @@
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking No.</th>
-                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Amount</th>
                     </tr>
@@ -44,7 +53,10 @@
                             </td>
                             <td class="p-table-cell-padding font-mono font-bold text-[#001e40]">{{ $folder->pr_number }}</td>
                             <td class="p-table-cell-padding font-mono text-xs text-[#43474f]">{{ $folder->tracking_number }}</td>
-                            <td class="p-table-cell-padding font-semibold text-[#1a1c1f]">{{ $folder->office?->acronym ?? $folder->requesting_unit ?? '—' }}</td>
+                            <td class="p-table-cell-padding">
+                                <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
+                                <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
+                            </td>
                             <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $folder->overall_purpose ?: '—' }}</td>
                             <td class="p-table-cell-padding text-right font-bold text-[#001e40]">₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}</td>
                         </tr>

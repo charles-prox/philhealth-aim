@@ -5,15 +5,15 @@
 
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div class="xl:col-span-9">
-            <x-skeleton variant="calendar" wire:loading wire:target="previousMonth,nextMonth,goToToday,statusFilter,search" />
-            <div wire:loading.remove wire:target="previousMonth,nextMonth,goToToday,statusFilter,search">
+            <x-skeleton variant="calendar" wire:loading wire:target="previousMonth,nextMonth,goToToday,statusFilter,officeFilter,search" />
+            <div wire:loading.remove wire:target="previousMonth,nextMonth,goToToday,statusFilter,officeFilter,search">
                 @include('livewire.events.partials.events-calendar-grid')
             </div>
         </div>
 
         <div class="xl:col-span-3">
-            <x-skeleton variant="list" :rows="4" wire:loading wire:target="previousMonth,nextMonth,goToToday,statusFilter,search,selectDate" />
-            <div wire:loading.remove wire:target="previousMonth,nextMonth,goToToday,statusFilter,search,selectDate">
+            <x-skeleton variant="list" :rows="4" wire:loading wire:target="previousMonth,nextMonth,goToToday,statusFilter,officeFilter,search,selectDate" />
+            <div wire:loading.remove wire:target="previousMonth,nextMonth,goToToday,statusFilter,officeFilter,search,selectDate">
                 @include('livewire.events.partials.events-agenda-sidebar')
             </div>
         </div>
