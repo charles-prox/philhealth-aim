@@ -123,15 +123,37 @@
     @endif
 
     {{-- 3. Soft-Remove / Restore Confirmation Modal --}}
-    <x-confirm-modal
-        :show="$showConfirmModal"
-        :title="$confirmAction === 'restore' ? 'Restore Account Code' : 'Soft-Remove Account Code'"
-        :message="$confirmAction === 'restore'
-            ? 'Restore ' . $confirmAccountLabel . ' back into the Account Codes registry?'
-            : 'Soft-remove ' . $confirmAccountLabel . '? It will be moved to Archived and hidden from Budget Officer selection, while preserving historical PR records. You can restore it anytime.'"
-        :confirmText="$confirmAction === 'restore' ? 'Restore Account' : 'Soft-Remove Account'"
-        :variant="$confirmAction === 'restore' ? 'primary' : 'danger'"
-        confirmAction="executeConfirmedAction"
-        cancelAction="cancelConfirmModal"
-    />
+    @if($showConfirmModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#001e40]/50 backdrop-blur-sm"
+             wire:click.self="cancelConfirmModal"
+             @keydown.escape.window="$wire.cancelConfirmModal()">
+            <div class="w-full max-w-md bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden">
+                <div class="p-6 text-center space-y-3">
+                    <div class="w-14 h-14 rounded-full mx-auto flex items-center justify-center {{ $confirmAction === 'restore' ? 'bg-blue-50 text-[#001e40]' : 'bg-red-50 text-[#ba1a1a]' }}">
+                        <x-icon :name="$confirmAction === 'restore' ? 'restore_from_trash' : 'delete'" class="text-[28px]" />
+                    </div>
+                    <h3 class="text-base font-bold text-[#001e40]">
+                        {{ $confirmAction === 'restore' ? 'Restore Account Code' : 'Soft-Remove Account Code' }}
+                    </h3>
+                    <p class="text-xs text-on-surface-variant leading-relaxed">
+                        @if($confirmAction === 'restore')
+                            Restore <strong class="text-[#001e40]">{{ $confirmAccountLabel }}</strong> back into the Account Codes registry?
+                        @else
+                            Soft-remove <strong class="text-[#001e40]">{{ $confirmAccountLabel }}</strong>? It will move to Archived and be hidden from Budget Officer selection while preserving historical PR records. You can restore it anytime.
+                        @endif
+                    </p>
+                </div>
+                <div class="px-6 py-4 bg-[#f9f9fe] border-t border-outline-variant flex gap-3">
+                    <button type="button" wire:click="cancelConfirmModal"
+                            class="flex-1 px-4 py-2 bg-white border border-outline-variant text-on-surface hover:bg-[#f4f3f8] rounded-xl text-xs font-bold">
+                        Cancel
+                    </button>
+                    <button type="button" wire:click="executeConfirmedAction"
+                            class="flex-1 px-4 py-2 text-white rounded-xl text-xs font-bold shadow-sm {{ $confirmAction === 'restore' ? 'bg-[#001e40] hover:bg-[#003366]' : 'bg-[#ba1a1a] hover:bg-[#93000a]' }}">
+                        {{ $confirmAction === 'restore' ? 'Restore Account' : 'Soft-Remove Account' }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

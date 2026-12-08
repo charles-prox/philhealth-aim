@@ -5,7 +5,7 @@
             {{ $currentStep === 1 ? 'bg-[#001e40]/5 border-[#001e40]/20' : ($currentStep > 1 ? 'bg-green-50/40 border-green-100/60 opacity-80' : 'bg-transparent border-transparent opacity-50') }}">
             <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition-all duration-300
                 {{ $currentStep === 1 ? 'bg-[#001e40] text-white ring-4 ring-[#001e40]/10' : ($currentStep > 1 ? 'bg-green-600 text-white' : 'bg-[#eeedf2] text-[#43474f]') }}">
-                @if($currentStep > 1) <span class="material-symbols-outlined text-[16px] font-bold">check</span> @else 1 @endif
+                @if($currentStep > 1) <x-icon name="check" class="text-[16px] font-bold" /> @else 1 @endif
             </div>
             <div class="space-y-0.5">
                 <p class="text-[11px] font-bold uppercase tracking-wider {{ $currentStep >= 1 ? 'text-[#001e40]' : 'text-[#43474f]/70' }}">Browse APP Catalog</p>
@@ -17,7 +17,7 @@
             {{ $currentStep === 2 ? 'bg-[#001e40]/5 border-[#001e40]/20' : ($currentStep > 2 ? 'bg-green-50/40 border-green-100/60 opacity-80' : 'bg-transparent border-transparent opacity-50') }}">
             <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition-all duration-300
                 {{ $currentStep === 2 ? 'bg-[#001e40] text-white ring-4 ring-[#001e40]/10' : ($currentStep > 2 ? 'bg-green-600 text-white' : 'bg-[#eeedf2] text-[#43474f]') }}">
-                @if($currentStep > 2) <span class="material-symbols-outlined text-[16px] font-bold">check</span> @else 2 @endif
+                @if($currentStep > 2) <x-icon name="check" class="text-[16px] font-bold" /> @else 2 @endif
             </div>
             <div class="space-y-0.5">
                 <p class="text-[11px] font-bold uppercase tracking-wider {{ $currentStep >= 2 ? 'text-[#001e40]' : 'text-[#43474f]/70' }}">Configure PR & Items</p>

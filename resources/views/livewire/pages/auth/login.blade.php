@@ -124,7 +124,7 @@ new #[Layout('layouts.guest')] class extends Component
                         </svg>
                         <span>Verifying...</span>
                     </span>
-                    <span wire:loading.remove wire:target="login" class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
+                    <x-icon name="arrow_forward" wire:loading.remove wire:target="login" class="transition-transform group-hover:translate-x-1" />
                 </button>
             </div>
         </form>

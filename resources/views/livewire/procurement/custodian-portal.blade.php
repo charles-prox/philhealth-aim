@@ -407,7 +407,7 @@ new #[Layout('layouts.app')] class extends Component
             <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
         @elseif($isReadOnly)
             <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9c4]/80 border border-[#fbc02d]/30 text-[#f57f17] rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm">
-                <span class="material-symbols-outlined text-[14px]">visibility</span>
+                <x-icon name="visibility" class="text-[14px]" />
                 Read-Only View
             </span>
         @endif

@@ -1,13 +1,6 @@
 {{-- Users Table Card --}}
 <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden flex flex-col relative">
 
-    <div wire:loading wire:target="search, statusFilter" class="absolute inset-x-0 bottom-0 top-[57px] bg-white/60 backdrop-blur-[2px] z-50 flex items-center justify-center transition-all">
-        <div class="flex flex-col items-center gap-2">
-            <div class="w-10 h-10 border-4 border-[#eeedf2] border-t-[#001e40] rounded-full animate-spin"></div>
-            <span class="text-[12px] font-bold text-[#001e40] uppercase tracking-widest">Updating View...</span>
-        </div>
-    </div>
-
     {{-- Table Header --}}
     <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap justify-between items-center gap-4">
         <div class="flex flex-wrap items-center gap-4">
@@ -30,19 +23,22 @@
         </div>
         <div class="flex items-center gap-3">
             <div class="relative">
-                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                 <input wire:model.live.debounce.300ms="search" type="text" placeholder="Search by name or username..."
                        class="pl-9 pr-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all w-64 placeholder-[#43474f]/40"/>
             </div>
             <button wire:click="openCreateModal" class="flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white px-4 py-2.5 rounded-lg text-sm font-bold shadow-sm transition-all">
-                <span class="material-symbols-outlined text-[20px]">person_add</span>
+                <x-icon name="person_add" class="text-[20px]" />
                 New User
             </button>
         </div>
     </div>
 
+    {{-- Table Skeleton Loading State --}}
+    <x-skeleton variant="table" :rows="6" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, statusFilter, gotoPage, nextPage, previousPage" />
+
     {{-- Table --}}
-    <div class="overflow-x-auto custom-scrollbar">
+    <div wire:loading.remove wire:target="search, statusFilter, gotoPage, nextPage, previousPage" class="overflow-x-auto custom-scrollbar">
         <table class="w-full text-left border-collapse">
             <thead>
                 <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
@@ -110,7 +106,7 @@
                         <td class="p-table-cell-padding">
                             @if($user->office)
                                 <div class="flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined text-[16px] text-[#43474f]">corporate_fare</span>
+                                    <x-icon name="corporate_fare" class="text-[16px] text-[#43474f]" />
                                     <div class="flex flex-col">
                                         <span class="font-bold text-[#001e40] text-[12px]">{{ $user->office->acronym ?? $user->office->name }}</span>
                                         <span class="text-[10px] text-[#43474f] truncate max-w-[150px]">{{ $user->office->name }}</span>
@@ -118,7 +114,7 @@
                                 </div>
                             @else
                                 <span class="flex items-center gap-1 text-[#ba1a1a] font-bold text-[11px] uppercase tracking-wide">
-                                    <span class="material-symbols-outlined text-[15px]">corporate_fare</span> No Office
+                                    <x-icon name="corporate_fare" class="text-[15px]" /> No Office
                                 </span>
                             @endif
                         </td>
@@ -133,7 +129,7 @@
                                     @if($user->must_change_password)
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200"
                                               title="User must change temporary password on first login">
-                                            <span class="material-symbols-outlined text-[11px]">key</span>
+                                            <x-icon name="key" class="text-[11px]" />
                                             Password Change Required
                                         </span>
                                     @endif
@@ -155,12 +151,12 @@
                             <button type="button" wire:click="toggle2FA({{ $user->id }})" class="focus:outline-none">
                                 @if($user->two_factor_enabled)
                                     <div class="flex items-center gap-2 text-green-700 font-bold hover:opacity-80 transition-opacity">
-                                        <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+                                        <x-icon name="verified_user" class="text-[18px]" />
                                         <span class="text-[12px] uppercase tracking-wider">On</span>
                                     </div>
                                 @else
                                     <div class="flex items-center gap-2 text-[#ba1a1a] font-bold hover:opacity-80 transition-opacity">
-                                        <span class="material-symbols-outlined text-[18px]">lock_open</span>
+                                        <x-icon name="lock_open" class="text-[18px]" />
                                         <span class="text-[12px] uppercase tracking-wider">Off</span>
                                     </div>
                                 @endif
@@ -223,7 +219,7 @@
             {{ $users->count() }} {{ Str::plural('user', $users->count()) }} listed
         </p>
         <div class="flex items-center gap-2 text-[12px] font-bold text-[#43474f]">
-            <span class="material-symbols-outlined text-[16px] text-[#001e40]">admin_panel_settings</span>
+            <x-icon name="admin_panel_settings" class="text-[16px] text-[#001e40]" />
             Administration Panel · Region X
         </div>
     </div>

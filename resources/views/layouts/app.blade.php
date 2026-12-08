@@ -7,17 +7,10 @@
 
         <title>{{ config('app.name', 'Laravel') }}</title>
 
-        <!-- Fonts & Icons -->
+        <!-- Fonts (Icons are loaded locally from public/icons/) -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-
-        <style>
-            .material-symbols-outlined {
-                font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-            }
-        </style>
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -82,7 +75,7 @@
                 <header class="flex justify-between items-center px-6 h-16 flex-shrink-0 w-full sticky top-0 z-10 bg-white border-b border-[#c3c6d1]">
                     <div class="flex items-center gap-4">
                         <button @click="toggleSidebar()" class="p-2 active:scale-95 transition-transform hover:bg-gray-100 rounded-lg">
-                            <span class="material-symbols-outlined text-[#001e40]">menu</span>
+                            <x-icon name="menu" class="text-[#001e40]" />
                         </button>
                         <h1 class="text-xl font-bold text-[#001e40] tracking-tight" x-show="!sidebarCollapsed" x-transition>
                             @yield('header_title', 'Dashboard')
@@ -99,7 +92,7 @@
                         @stack('header_actions')
                         <!-- Search Trigger Button -->
                         <button @click="searchOpen = true" class="hidden md:flex bg-[#eeedf2] px-3 py-1.5 rounded-lg items-center gap-3 border border-[#c3c6d1] hover:border-[#001e40] hover:bg-white transition-all group w-64 text-left">
-                            <span class="material-symbols-outlined text-[#43474f] text-[20px] group-hover:text-[#001e40]">search</span>
+                            <x-icon name="search" class="text-[#43474f] text-[20px] group-hover:text-[#001e40]" />
                             <span class="text-sm text-[#43474f]/60 flex-1">Search assets...</span>
                             <span class="text-[10px] font-bold text-[#43474f]/40 bg-white border border-[#c3c6d1] px-1.5 py-0.5 rounded shadow-sm">CTRL K</span>
                         </button>
@@ -121,7 +114,7 @@
                             }
                         }">
                             <button @click="open = !open" class="relative p-1.5 hover:bg-gray-100 rounded-lg transition-all active:scale-95 flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[#001e40]">notifications</span>
+                                <x-icon name="notifications" class="text-[#001e40]" />
                                 <span x-show="unreadCount > 0" class="absolute top-1 right-1 w-2.5 h-2.5 bg-[#ba1a1a] rounded-full border-2 border-white"></span>
                             </button>
 
@@ -144,7 +137,7 @@
                                         <div class="divide-y divide-[#eeedf2]">
                                             @foreach($notifications as $notification)
                                                 <div class="p-3 hover:bg-[#f4f3f8] transition-colors flex gap-2.5 items-start">
-                                                    <span class="material-symbols-outlined text-[#001e40] text-[18px] mt-0.5">swap_horiz</span>
+                                                    <x-icon name="swap_horiz" class="text-[#001e40] text-[18px] mt-0.5" />
                                                     <div class="flex-1 min-w-0 text-left">
                                                         <p class="text-[11px] font-bold text-[#1a1c1f]">{{ $notification->data['title'] ?? 'PR Update' }}</p>
                                                         <p class="text-[10px] text-[#43474f] leading-relaxed mt-0.5 whitespace-normal">
@@ -157,7 +150,7 @@
                                         </div>
                                     </template>
                                     <div x-show="unreadCount === 0" class="p-8 text-center text-[#43474f]/60 italic text-xs flex flex-col items-center gap-2">
-                                        <span class="material-symbols-outlined text-[32px] text-[#c3c6d1]">notifications_off</span>
+                                        <x-icon name="notifications_off" class="text-[32px] text-[#c3c6d1]" />
                                         No new notifications
                                     </div>
                                 </div>
@@ -170,7 +163,7 @@
                                 <div class="w-8 h-8 rounded-full bg-[#001e40] flex items-center justify-center text-white font-bold text-xs shadow-sm group-hover:scale-105 transition-transform">
                                     {{ $initials }}
                                 </div>
-                                <span class="material-symbols-outlined text-[#43474f] text-[18px]">expand_more</span>
+                                <x-icon name="expand_more" class="text-[#43474f] text-[18px]" />
                             </button>
 
                             <!-- Dropdown Menu -->
@@ -184,13 +177,13 @@
                                     <p class="text-[10px] text-[#43474f] truncate">{{ auth()->user()->username }}</p>
                                 </div>
                                 <a href="{{ route('profile') }}" class="flex items-center gap-3 px-4 py-2.5 text-sm text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] transition-colors" wire:navigate>
-                                    <span class="material-symbols-outlined text-[20px]">person</span>
+                                    <x-icon name="person" class="text-[20px]" />
                                     Profile Settings
                                 </a>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
                                     <button type="submit" class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[#ba1a1a] hover:bg-red-50 transition-colors">
-                                        <span class="material-symbols-outlined text-[20px]">logout</span>
+                                        <x-icon name="logout" class="text-[20px]" />
                                         Sign Out
                                     </button>
                                 </form>
@@ -264,7 +257,7 @@
 
                 <!-- Input row -->
                 <div class="p-4 border-b border-[#eeedf2] flex items-center gap-3">
-                    <span class="material-symbols-outlined text-[#001e40] text-[24px]">search</span>
+                    <x-icon name="search" class="text-[#001e40] text-[24px]" />
                     <input type="text"
                            x-model="searchQuery"
                            @input="doSearch()"
@@ -280,9 +273,13 @@
 
                 <!-- Results -->
                 <div class="p-6 max-h-[60vh] overflow-y-auto">
-                    <template x-if="searchQuery.length < 2">
+                    <template x-if="loading">
+                        <x-skeleton variant="list" :rows="3" />
+                    </template>
+
+                    <template x-if="!loading && searchQuery.length < 2">
                         <div class="flex flex-col items-center justify-center py-12 text-[#43474f]/40">
-                            <span class="material-symbols-outlined text-6xl mb-4">manage_search</span>
+                            <x-icon name="manage_search" class="text-6xl mb-4" />
                             <p class="text-sm font-medium">Start typing to search across AIM...</p>
                             <p class="text-[11px] mt-1 text-[#43474f]/50">Tip: You can search by Security Code (e.g. TRK-ADB605F30505)</p>
                         </div>
@@ -290,7 +287,7 @@
 
                     <template x-if="searchQuery.length >= 2 && !loading && results.folders.length === 0 && results.employees.length === 0">
                         <div class="flex flex-col items-center justify-center py-12 text-[#43474f]/40">
-                            <span class="material-symbols-outlined text-6xl mb-4">search_off</span>
+                            <x-icon name="search_off" class="text-6xl mb-4" />
                             <p class="text-sm font-medium">No results found for "<span x-text="searchQuery"></span>"</p>
                             <p class="text-xs mt-1">Check spelling or try another term.</p>
                         </div>
@@ -300,7 +297,7 @@
                     <template x-if="results.folders.length > 0">
                         <div class="mb-6">
                             <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[16px]">folder_open</span>
+                                <x-icon name="folder_open" class="text-[16px]" />
                                 <span>Purchase Requests</span>
                             </h4>
                             <div class="space-y-1">
@@ -330,7 +327,7 @@
                     <template x-if="results.employees.length > 0">
                         <div>
                             <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[16px]">people</span>
+                                <x-icon name="people" class="text-[16px]" />
                                 <span>Employees & Signatories</span>
                             </h4>
                             <div class="space-y-1">
@@ -360,36 +357,6 @@
 
         <x-toast />
         <x-confirm-modal />
-
-        {{-- Universal Loading Indicator (Overlay for longer actions) - excluded from search updates --}}
-        <div wire:loading.delay.long wire:target="navigateToFolder,save,submit,sign,approve,reject,delete,upload,generate"
-             class="fixed inset-0 z-[200] flex items-center justify-center bg-[#001e40]/10 backdrop-blur-[2px] transition-all">
-            <div class="bg-white px-8 py-5 rounded-3xl shadow-2xl border border-[#c3c6d1] flex flex-col items-center gap-4 animate-in fade-in zoom-in duration-300">
-                <div class="relative">
-                    <div class="w-12 h-12 border-4 border-[#eeedf2] border-t-[#001e40] rounded-full animate-spin"></div>
-                    <div class="absolute inset-0 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[18px] text-[#001e40] animate-pulse">database</span>
-                    </div>
-                </div>
-                <div class="text-center">
-                    <p class="text-sm font-bold text-[#001e40] uppercase tracking-widest">Processing</p>
-                    <p class="text-[10px] text-[#43474f] font-bold uppercase tracking-tighter opacity-60 mt-0.5">Please wait while we sync with Master DNA...</p>
-                </div>
-            </div>
-        </div>
-
-        {{-- Top Progress Bar - excluded from search typing --}}
-        <div wire:loading wire:target="navigateToFolder,save,submit,sign,approve,reject,delete,upload,generate"
-             class="fixed top-0 left-0 right-0 h-1 bg-[#001e40] z-[210] overflow-hidden">
-            <div class="h-full bg-[#a7c8ff] w-full animate-[progress_2s_ease-in-out_infinite]"></div>
-        </div>
-
-        <style>
-            @keyframes progress {
-                0% { transform: translateX(-100%); }
-                50% { transform: translateX(0); }
-                100% { transform: translateX(100%); }
-            }
-        </style>
+        <x-page-loader />
     </body>
 </html>

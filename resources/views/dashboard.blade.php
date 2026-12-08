@@ -48,7 +48,7 @@
                 <div class="flex justify-between items-start mb-3">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Active PRs</span>
                     <div class="w-9 h-9 bg-[#001e40]/8 rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[#001e40] text-[20px]" style="font-variation-settings: 'FILL' 1;">description</span>
+                        <x-icon name="description" class="text-[#001e40] text-[20px]" />
                     </div>
                 </div>
                 @if($activePrCount > 0)
@@ -67,7 +67,7 @@
                 <div class="flex justify-between items-start mb-3">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Purchase Orders</span>
                     <div class="w-9 h-9 bg-[#ffdbca]/40 rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[#723610] text-[20px]" style="font-variation-settings: 'FILL' 1;">local_shipping</span>
+                        <x-icon name="local_shipping" class="text-[#723610] text-[20px]" />
                     </div>
                 </div>
                 @if($poCount > 0)
@@ -84,7 +84,7 @@
                 <div class="flex justify-between items-start mb-3">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Tracked Assets</span>
                     <div class="w-9 h-9 bg-[#d8e1ea]/60 rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[#3a5f94] text-[20px]" style="font-variation-settings: 'FILL' 1;">qr_code_2</span>
+                        <x-icon name="qr_code_2" class="text-[#3a5f94] text-[20px]" />
                     </div>
                 </div>
                 @if($trackedAssetsCount > 0)
@@ -100,7 +100,7 @@
             <div class="bg-[#001e40] border border-[#003366] p-gutter rounded-xl shadow-lg flex flex-col justify-between">
                 <div class="flex justify-between items-start mb-3">
                     <span class="text-[12px] font-bold text-[#a7c8ff] uppercase tracking-wider">COB Balance</span>
-                    <span class="material-symbols-outlined text-[#a7c8ff] text-[20px]" style="font-variation-settings: 'FILL' 1;">account_balance_wallet</span>
+                    <x-icon name="account_balance_wallet" class="text-[#a7c8ff] text-[20px]" />
                 </div>
                 @if($cobTotal > 0)
                     <p class="text-3xl font-bold text-[#a7c8ff]">{{ $formatCompactPeso($cobBalance) }}</p>
@@ -144,7 +144,7 @@
                         ] as $step)
                         <div class="flex flex-col items-center text-center">
                             <div class="w-16 h-16 rounded-full flex items-center justify-center shadow-md mb-4 ring-4 ring-white relative z-10 {{ $step['count'] > 0 ? 'bg-[#001e40] text-[#a7c8ff]' : 'bg-[#eeedf2] text-[#43474f] border-2 border-[#c3c6d1]' }}">
-                                <span class="material-symbols-outlined text-[28px]">{{ $step['icon'] }}</span>
+                                <x-icon :name="$step['icon']" class="text-[28px]" />
                             </div>
                             <h4 class="font-bold text-sm text-[#001e40]">{{ $step['label'] }}</h4>
                             <p class="text-[12px] text-[#43474f] mt-0.5">{{ $step['sub'] }}</p>
@@ -160,7 +160,7 @@
             {{-- Live Notifications / Alerts --}}
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-gutter flex flex-col">
                 <h3 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[#001e40] text-[22px]" style="font-variation-settings: 'FILL' 1;">notifications</span>
+                    <x-icon name="notifications" class="text-[#001e40] text-[22px]" />
                     System Alerts
                     @if($unreadNotifications->count() > 0)
                         <span class="ml-auto px-2 py-0.5 bg-[#ffdad6] text-[#ba1a1a] text-[10px] font-bold rounded-full uppercase">{{ $unreadNotifications->count() }} Unread</span>
@@ -171,7 +171,7 @@
                     <div class="space-y-3 flex-1">
                         @foreach($unreadNotifications as $notif)
                             <div class="p-3 border border-[#c3c6d1] bg-[#f9f9fe] rounded-xl flex gap-3">
-                                <span class="material-symbols-outlined text-[#001e40] flex-shrink-0 mt-0.5">info</span>
+                                <x-icon name="info" class="text-[#001e40] flex-shrink-0 mt-0.5" />
                                 <div class="min-w-0">
                                     <p class="text-sm font-bold text-[#001e40] truncate">{{ $notif->data['title'] ?? 'Notification' }}</p>
                                     <p class="text-[12px] text-[#43474f] mt-0.5 leading-relaxed">{{ $notif->data['message'] ?? '' }}</p>
@@ -181,7 +181,7 @@
                     </div>
                 @else
                     <div class="flex-1 py-10 text-center flex flex-col items-center justify-center gap-2 text-[#43474f]/60">
-                        <span class="material-symbols-outlined text-[44px] text-[#c3c6d1]">notifications_off</span>
+                        <x-icon name="notifications_off" class="text-[44px] text-[#c3c6d1]" />
                         <p class="font-bold text-sm text-[#001e40]">No Active Alerts</p>
                         <p class="text-xs max-w-[220px]">You have no unread system alerts or action notices right now.</p>
                     </div>
@@ -197,7 +197,7 @@
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex justify-between items-center">
                     <h3 class="font-bold text-[#001e40] text-lg">Recent Procurement Activity</h3>
                     <a href="{{ route('procurement') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
-                        View All <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                        View All <x-icon name="arrow_forward" class="text-[16px]" />
                     </a>
                 </div>
                 <div class="overflow-x-auto custom-scrollbar">
@@ -236,7 +236,7 @@
                                 <tr>
                                     <td colspan="5" class="px-6 py-16 text-center">
                                         <div class="flex flex-col items-center gap-2 text-[#43474f]/70">
-                                            <span class="material-symbols-outlined text-[44px] text-[#c3c6d1]">receipt_long</span>
+                                            <x-icon name="receipt_long" class="text-[44px] text-[#c3c6d1]" />
                                             <p class="font-bold text-[#001e40]">No Procurement Activity Yet</p>
                                             <p class="text-xs max-w-xs">Recent Purchase Requests from the database will appear here once created.</p>
                                         </div>
@@ -262,13 +262,13 @@
                 <a href="{{ route($module['route']) }}" wire:navigate
                    class="flex items-center gap-4 p-3 rounded-xl border border-transparent hover:border-[#c3c6d1] hover:bg-[#f9f9fe] transition-all group">
                     <div class="w-10 h-10 {{ $module['color'] }} rounded-xl flex items-center justify-center flex-shrink-0">
-                        <span class="material-symbols-outlined text-[20px]">{{ $module['icon'] }}</span>
+                        <x-icon :name="$module['icon']" class="text-[20px]" />
                     </div>
                     <div class="flex-1 min-w-0">
                         <p class="text-sm font-bold text-[#001e40]">{{ $module['label'] }}</p>
                         <p class="text-[11px] text-[#43474f] font-medium">{{ $module['sub'] }}</p>
                     </div>
-                    <span class="material-symbols-outlined text-[18px] text-[#c3c6d1] group-hover:text-[#001e40] transition-colors">arrow_forward_ios</span>
+                    <x-icon name="arrow_forward_ios" class="text-[18px] text-[#c3c6d1] group-hover:text-[#001e40] transition-colors" />
                 </a>
                 @endforeach
             </div>

@@ -35,7 +35,7 @@
             </div>
         @else
             <span class="text-[11px] text-[#ba1a1a] font-bold flex items-center gap-1">
-                <span class="material-symbols-outlined text-[14px]">person_off</span> Unassigned
+                <x-icon name="person_off" class="text-[14px]" /> Unassigned
             </span>
         @endif
     </td>
@@ -82,7 +82,7 @@
                         title="Set Primary as active holder"
                         class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 border-r border-[#c3c6d1]
                                {{ $row->active_holder === 'PRIMARY' ? 'bg-[#001e40] text-white' : 'text-[#43474f] hover:bg-[#eeedf2]' }}">
-                    <span class="material-symbols-outlined text-[13px]">person</span>
+                    <x-icon name="person" class="text-[13px]" />
                     <span class="hidden sm:inline">Primary</span>
                 </button>
                 <button wire:click="setActiveHolder({{ $row->id }}, 'OIC_1')"
@@ -90,7 +90,7 @@
                         class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 border-r border-[#c3c6d1]
                                {{ $row->active_holder === 'OIC_1' ? 'bg-amber-500 text-white' : 'text-[#43474f] hover:bg-[#eeedf2]' }}
                                {{ !$row->oicPrimary ? 'opacity-40 cursor-not-allowed' : '' }}">
-                    <span class="material-symbols-outlined text-[13px]">swap_horiz</span>
+                    <x-icon name="swap_horiz" class="text-[13px]" />
                     <span class="hidden sm:inline">OIC 1</span>
                 </button>
                 <button wire:click="setActiveHolder({{ $row->id }}, 'OIC_2')"
@@ -98,7 +98,7 @@
                         class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1
                                {{ $row->active_holder === 'OIC_2' ? 'bg-orange-500 text-white' : 'text-[#43474f] hover:bg-[#eeedf2]' }}
                                {{ !$row->oicSecondary ? 'opacity-40 cursor-not-allowed' : '' }}">
-                    <span class="material-symbols-outlined text-[13px]">swap_calls</span>
+                    <x-icon name="swap_calls" class="text-[13px]" />
                     <span class="hidden sm:inline">OIC 2</span>
                 </button>
             </div>

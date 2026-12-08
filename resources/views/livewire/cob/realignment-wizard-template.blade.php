@@ -6,7 +6,7 @@
 
 @if(session('cob_status'))
     <div class="p-4 bg-green-50 border border-green-200 rounded-xl text-green-800 text-sm flex items-center gap-3">
-        <span class="material-symbols-outlined text-[20px] text-green-700" style="font-variation-settings:'FILL' 1;">check_circle</span>
+        <x-icon name="check_circle" class="text-[20px] text-green-700" />
         {{ session('cob_status') }}
     </div>
 @endif
@@ -19,7 +19,7 @@
         {{-- Active version info banner --}}
         @if($this->activeVersion)
             <div class="p-4 bg-[#f4f3f8] border border-[#c3c6d1] rounded-xl flex items-center gap-3">
-                <span class="material-symbols-outlined text-[20px] text-[#001e40]" style="font-variation-settings:'FILL' 1;">account_balance</span>
+                <x-icon name="account_balance" class="text-[20px] text-[#001e40]" />
                 <div>
                     <p class="text-xs font-bold text-[#43474f] uppercase tracking-wider">Active Budget Version</p>
                     <p class="text-sm font-bold text-[#001e40]">{{ $this->activeVersion->version_name }}</p>
@@ -27,7 +27,7 @@
             </div>
         @else
             <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">warning</span>
+                <x-icon name="warning" class="text-[18px]" />
                 No approved COB version found for an open fiscal year. Please approve a version in the Annual Kick-off first.
             </div>
         @endif
@@ -35,7 +35,7 @@
         {{-- 2. Target Budget Line --}}
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-6">
             <h2 class="text-sm font-bold text-[#001e40] uppercase tracking-wider mb-4 flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">flag</span>Target Budget Line
+                <x-icon name="flag" class="text-[18px]" />Target Budget Line
                 <span class="ml-auto text-[10px] text-[#43474f] font-normal normal-case tracking-normal">Funds will be added here</span>
             </h2>
 
@@ -64,7 +64,7 @@
                 {{-- New item inline sub-form --}}
                 <div class="grid grid-cols-2 gap-4 pt-2">
                     <div class="col-span-2 p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-xs flex items-start gap-2">
-                        <span class="material-symbols-outlined text-[16px] mt-0.5" style="font-variation-settings:'FILL' 1;">info</span>
+                        <x-icon name="info" class="text-[16px] mt-0.5" />
                         Fill all classification fields accurately. Missing fields (Account, Tier, Class, Sector) will cause reporting gaps in future RSMI runs.
                     </div>
                     <div class="col-span-1"><x-form-input label="PPA Code *" wire:model="newPpaCode" placeholder="e.g. 100-001" /></div>
@@ -97,19 +97,19 @@
         {{-- 3. Source Items --}}
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-6">
             <h2 class="text-sm font-bold text-[#001e40] uppercase tracking-wider mb-4 flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">remove_circle</span>Source Budget Lines
+                <x-icon name="remove_circle" class="text-[18px]" />Source Budget Lines
                 <span class="ml-auto text-[10px] text-[#43474f] font-normal normal-case tracking-normal">Funds will be deducted here</span>
             </h2>
 
             @error('sources')
                 <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[18px]">error</span> {{ $message }}
+                    <x-icon name="error" class="text-[18px]" /> {{ $message }}
                 </div>
             @enderror
 
             @if(count($sources) === 0)
                 <div class="py-8 text-center border-2 border-dashed border-[#c3c6d1] rounded-xl">
-                    <span class="material-symbols-outlined text-[40px] text-[#c3c6d1]">playlist_add</span>
+                    <x-icon name="playlist_add" class="text-[40px] text-[#c3c6d1]" />
                     <p class="text-sm text-[#43474f] mt-2">No sources selected. Add items below to begin.</p>
                 </div>
             @else
@@ -145,7 +145,7 @@
             @else
                 <button wire:click="$set('showAddSource', true)"
                         class="mt-4 w-full flex items-center justify-center gap-2 py-2.5 border-2 border-dashed border-[#001e40]/30 text-[#001e40] font-bold text-sm rounded-xl hover:border-[#001e40] hover:bg-[#f4f3f8] transition-all">
-                    <span class="material-symbols-outlined text-[18px]">add</span>Add Source Item
+                    <x-icon name="add" class="text-[18px]" />Add Source Item
                 </button>
             @endif
         </div>
@@ -153,7 +153,7 @@
         {{-- 4. Memo & Remarks --}}
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-6">
             <h2 class="text-sm font-bold text-[#001e40] uppercase tracking-wider mb-4 flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">description</span>Documentation
+                <x-icon name="description" class="text-[18px]" />Documentation
             </h2>
             <div class="space-y-4">
                 <x-form-input label="Reference Memo No. *" wire:model="referenceMemo" icon="tag" placeholder="e.g. GSU-2026-MEMO-001" />
@@ -166,7 +166,7 @@
                 <div class="space-y-2">
                     <label class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider ml-1">Signed Memo PDF (optional)</label>
                     <label class="flex items-center gap-3 p-3 border border-[#c3c6d1] rounded-xl bg-[#f4f3f8] cursor-pointer hover:border-[#001e40] transition-all">
-                        <span class="material-symbols-outlined text-[24px] text-[#001e40]">upload_file</span>
+                        <x-icon name="upload_file" class="text-[24px] text-[#001e40]" />
                         <div class="flex-1 text-sm text-[#43474f]">
                             @if($memoAttachment)
                                 <span class="font-bold text-[#001e40]">{{ $memoAttachment->getClientOriginalName() }}</span>
@@ -186,7 +186,7 @@
     <div class="xl:col-span-1 space-y-4 sticky top-6">
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-6">
             <h2 class="text-sm font-bold text-[#001e40] uppercase tracking-wider mb-4 flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">balance</span>Realignment Check
+                <x-icon name="balance" class="text-[18px]" />Realignment Check
             </h2>
 
             @php
@@ -239,7 +239,7 @@
                           class="w-full justify-center text-base py-3">
             <span class="flex items-center justify-center gap-2 whitespace-nowrap">
                 <span wire:loading.remove wire:target="processRealignment" class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[20px]">swap_horiz</span>
+                    <x-icon name="swap_horiz" class="text-[20px]" />
                     Submit Realignment
                 </span>
                 <span wire:loading wire:target="processRealignment" class="flex items-center gap-2">
@@ -256,13 +256,13 @@
         {{-- Realignment Versions List --}}
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
             <div class="p-4 border-b border-[#eeedf2] flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px] text-[#001e40]">history</span>
+                <x-icon name="history" class="text-[18px] text-[#001e40]" />
                 <h2 class="text-sm font-bold text-[#001e40] uppercase tracking-wider">Realignment Versions</h2>
             </div>
 
             @if($this->realignmentVersions->isEmpty())
                 <div class="py-10 text-center flex flex-col items-center gap-2">
-                    <span class="material-symbols-outlined text-[36px] text-[#c3c6d1]">swap_horiz</span>
+                    <x-icon name="swap_horiz" class="text-[36px] text-[#c3c6d1]" />
                     <p class="text-xs text-[#43474f] font-bold">No realignment drafts yet</p>
                 </div>
             @else
@@ -291,7 +291,7 @@
                                                 onConfirm: () => $wire.activateRealignment('{{ $rv->id }}')
                                             })"
                                             class="flex items-center gap-1.5 px-3 py-1.5 bg-green-700 text-white font-bold text-[11px] rounded-lg hover:bg-green-800 transition-all">
-                                        <span class="material-symbols-outlined text-[14px]">check_circle</span>Approve
+                                        <x-icon name="check_circle" class="text-[14px]" />Approve
                                     </button>
                                     <button @click="$dispatch('confirm', {
                                                 title: 'Delete Draft?',
@@ -300,12 +300,12 @@
                                                 onConfirm: () => $wire.deleteRealignment('{{ $rv->id }}')
                                             })"
                                             class="flex items-center gap-1.5 px-3 py-1.5 bg-red-700 text-white font-bold text-[11px] rounded-lg hover:bg-red-800 transition-all">
-                                        <span class="material-symbols-outlined text-[14px]">delete</span>Delete
+                                        <x-icon name="delete" class="text-[14px]" />Delete
                                     </button>
                                 @endif
                                 <a href="{{ route('cob.items', $rv->id) }}"
                                    class="flex items-center gap-1.5 px-3 py-1.5 border border-[#c3c6d1] text-[#43474f] font-bold text-[11px] rounded-lg hover:border-[#001e40] hover:text-[#001e40] transition-all ml-auto">
-                                    <span class="material-symbols-outlined text-[14px]">open_in_new</span>View
+                                    <x-icon name="open_in_new" class="text-[14px]" />View
                                 </a>
                             </div>
                         </div>

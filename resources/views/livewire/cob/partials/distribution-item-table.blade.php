@@ -14,7 +14,7 @@
     {{-- Toolbar --}}
     <div class="px-5 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap gap-3 items-center">
         <div class="relative flex-1 min-w-[200px]">
-            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+            <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
             <input type="text" wire:model="search"
                    placeholder="Search particulars..."
                    x-on:keydown.enter="$wire.applyFilters()"
@@ -35,13 +35,13 @@
         {{-- Search / Reset Buttons --}}
         <button wire:click="applyFilters"
                 class="px-4 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-lg hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap">
-            <span class="material-symbols-outlined text-[18px]">search</span>Search
+            <x-icon name="search" class="text-[18px]" />Search
         </button>
 
         @if($search || $filterCategory)
             <button wire:click="resetFilters"
                     class="text-[12px] font-bold text-red-600 hover:bg-red-50 px-3 py-2.5 rounded-lg transition-all flex items-center gap-1">
-                <span class="material-symbols-outlined text-[16px]">filter_alt_off</span>Clear
+                <x-icon name="filter_alt_off" class="text-[16px]" />Clear
             </button>
         @endif
     </div>
@@ -103,7 +103,7 @@
                     <tr>
                         <td colspan="7" class="px-6 py-20 text-center">
                             <div class="flex flex-col items-center gap-3">
-                                <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">inventory_2</span>
+                                <x-icon name="inventory_2" class="text-[56px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40]">No COB Items Found</p>
                                 <p class="text-[13px] text-[#43474f]">Try adjusting your search or filters.</p>
                             </div>

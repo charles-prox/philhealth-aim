@@ -29,7 +29,7 @@
                     <div class="p-4 rounded-xl bg-[#f9f9fe] border border-[#eeedf2]">
                         <p class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider">Event Schedule</p>
                         <p class="text-sm font-bold text-[#001e40] mt-1 flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-[18px]">event</span>
+                            <x-icon name="event" class="text-[18px]" />
                             {{ $activeEvent['date_range_label'] }}
                         </p>
                     </div>
@@ -89,13 +89,13 @@
                 @if ($activeEvent['can_sign_draft'])
                     <a href="{{ route('procurement.review', $activeEvent['id']) }}" wire:navigate
                        class="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors">
-                        <span class="material-symbols-outlined text-[16px]">rate_review</span>
+                        <x-icon name="rate_review" class="text-[16px]" />
                         Sign & Submit
                     </a>
                 @endif
                 <a href="{{ route($registryRoute, ['search' => $activeEvent['reference']]) }}" wire:navigate
                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-colors">
-                    <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+                    <x-icon name="open_in_new" class="text-[16px]" />
                     Open in Registry
                 </a>
             </div>

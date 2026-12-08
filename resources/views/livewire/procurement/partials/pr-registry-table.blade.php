@@ -1,24 +1,17 @@
             {{-- Main Purchase Request Table Card --}}
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm relative overflow-hidden">
-                {{-- Inner Loading Overlay --}}
-                <div wire:loading class="absolute inset-0 bg-white/70 backdrop-blur-[2px] z-50 flex items-center justify-center transition-all">
-                    <div class="flex flex-col items-center gap-2">
-                        <div class="w-10 h-10 border-4 border-[#eeedf2] border-t-[#001e40] rounded-full animate-spin"></div>
-                        <span class="text-[12px] font-bold text-[#001e40] uppercase tracking-widest animate-pulse">Syncing Registry...</span>
-                    </div>
-                </div>
 
                 {{-- Table Workspace Header --}}
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
                     <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-[#001e40] text-[24px]">view_list</span>
+                        <x-icon name="view_list" class="text-[#001e40] text-[24px]" />
                         <h3 class="font-bold text-[#001e40] text-lg">
                             {{ $isReadOnly ? 'Office Division PR Tracker' : 'Personal PR Tracker' }}
                         </h3>
                     </div>
                     <div class="flex items-center gap-3">
                         <div class="relative">
-                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                            <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                             <input type="text" 
                                    wire:model.live.debounce.300ms="search" 
                                    placeholder="Search PR or purpose..." 
@@ -27,8 +20,11 @@
                     </div>
                 </div>
 
+                {{-- Table Skeleton Loading State --}}
+                <x-skeleton variant="table" :rows="6" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, gotoPage, nextPage, previousPage" />
+
                 {{-- Registry Table --}}
-                <div class="overflow-x-auto lg:overflow-visible custom-scrollbar">
+                <div wire:loading.remove wire:target="search, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
@@ -98,7 +94,7 @@
                                             <button @click="open = !open; if(open) { let rect = $el.getBoundingClientRect(); coords.top = rect.bottom + window.scrollY; coords.left = rect.right - 240 + window.scrollX; }" 
                                                     class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all flex items-center justify-center" 
                                                     title="Actions">
-                                                <span class="material-symbols-outlined text-[20px]">more_vert</span>
+                                                <x-icon name="more_vert" class="text-[20px]" />
                                             </button>
                                             
                                             <template x-teleport="body">
@@ -116,21 +112,21 @@
                                                     <div class="p-1.5 space-y-1 text-left">
                                                         {{-- View PR Details --}}
                                                         <button wire:click="viewDetails('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                            <span class="material-symbols-outlined text-[18px]">info</span>
+                                                            <x-icon name="info" class="text-[18px]" />
                                                             <span>View PR Details</span>
                                                         </button>
 
                                                         {{-- View PDF Form --}}
                                                         @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
                                                             <button wire:click="generateAndViewPdf('{{ $folder->id }}')" wire:loading.attr="disabled" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all relative whitespace-nowrap">
-                                                                <span class="material-symbols-outlined text-[18px]">visibility</span>
+                                                                <x-icon name="visibility" class="text-[18px]" />
                                                                 <span>View PDF Form</span>
                                                             </button>
                                                         @endif
 
                                                         {{-- Audit Log History --}}
                                                         <button wire:click="viewHistory('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                            <span class="material-symbols-outlined text-[18px]">history</span>
+                                                            <x-icon name="history" class="text-[18px]" />
                                                             <span>View Audit Trail</span>
                                                         </button>
 
@@ -139,7 +135,7 @@
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>
                                                                 {{-- Cancel Submission --}}
                                                                 <button wire:click="cancelSubmission('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">cancel</span>
+                                                                    <x-icon name="cancel" class="text-[18px]" />
                                                                     <span>Cancel Submission</span>
                                                                 </button>
                                                             @endif
@@ -147,7 +143,7 @@
                                                             @if($folder->status === 'CREATOR_SIGNED')
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>
                                                                 <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">send</span>
+                                                                    <x-icon name="send" class="text-[18px]" />
                                                                     <span>Forward via Transmittal</span>
                                                                 </a>
                                                             @endif
@@ -156,13 +152,13 @@
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>
                                                                 {{-- Route for Signature --}}
                                                                 <a href="{{ route('procurement.review', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#1f477b] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">draw</span>
+                                                                    <x-icon name="draw" class="text-[18px]" />
                                                                     <span>Review &amp; Sign</span>
                                                                 </a>
 
                                                                 {{-- Edit Draft --}}
                                                                 <button wire:click="editPr('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] hover:text-black rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">edit</span>
+                                                                    <x-icon name="edit" class="text-[18px]" />
                                                                     <span>Edit Draft</span>
                                                                 </button>
 
@@ -177,7 +173,7 @@
                                                                             onConfirm: () => $wire.deletePr('{{ $folder->id }}')
                                                                         })"
                                                                         class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <span class="material-symbols-outlined text-[18px]">delete</span>
+                                                                    <x-icon name="delete" class="text-[18px]" />
                                                                     <span>Delete Draft</span>
                                                                 </button>
                                                             @endif
@@ -192,7 +188,7 @@
                                 <tr>
                                     <td colspan="6" class="px-6 py-20 text-center">
                                         <div class="flex flex-col items-center gap-3 text-[#43474f]">
-                                            <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">receipt_long</span>
+                                            <x-icon name="receipt_long" class="text-[56px] text-[#c3c6d1]" />
                                             @if($search)
                                                 <p class="font-bold text-[#001e40] text-lg">No Results Found</p>
                                                 <p class="text-[13px] text-[#43474f] max-w-xs">We couldn't find any procurement folders matching "{{ $search }}".</p>

@@ -5,7 +5,7 @@
         @forelse($task->document->logs as $log)
             <div class="flex items-start gap-3 text-xs">
                 <div class="mt-0.5">
-                    <span class="material-symbols-outlined text-[16px] text-[#43474f]">history</span>
+                    <x-icon name="history" class="text-[16px] text-[#43474f]" />
                 </div>
                 <div class="flex-1">
                     <p class="font-bold text-[#1a1c1f]">

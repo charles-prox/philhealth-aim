@@ -144,15 +144,11 @@
                 ]) }}>
             <div class="flex items-center min-w-0 flex-1">
                 @if($icon)
-                    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[20px] group-hover:text-[#001e40] transition-colors">
-                        {{ $icon }}
-                    </span>
+                    <x-icon :name="$icon" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[20px] group-hover:text-[#001e40] transition-colors" />
                 @endif
                 <span class="text-[#1a1c1f] text-left pr-2 {{ $wrap ? 'whitespace-normal break-words leading-snug' : 'whitespace-nowrap truncate' }}" x-text="displayLabel"></span>
             </div>
-            <span class="material-symbols-outlined inline-block text-[#43474f] text-[20px] transition-transform duration-200 flex-shrink-0" :class="open ? 'rotate-180' : 'rotate-0'">
-                expand_more
-            </span>
+            <x-icon name="expand_more" class="inline-block text-[#43474f] text-[20px] transition-transform duration-200 flex-shrink-0" x-bind:class="open ? 'rotate-180' : 'rotate-0'" />
         </button>
 
         <!-- Dropdown Menu -->
@@ -168,7 +164,7 @@
             @if($searchable)
                 <div class="p-2 border-b border-[#eeedf2] bg-[#f9f9fe]">
                     <div class="relative">
-                        <span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                        <x-icon name="search" class="absolute left-2 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                         <input type="text" x-model="searchTerm" placeholder="Search..." 
                                class="w-full pl-8 pr-3 py-1.5 bg-white border border-[#c3c6d1] rounded-md text-xs focus:ring-1 focus:ring-[#001e40] focus:border-[#001e40]">
                     </div>
@@ -197,7 +193,7 @@
                                                     <span class="whitespace-normal break-words leading-snug block" :class="isSelected(val) ? 'font-bold text-[#001e40]' : ''" x-text="lab"></span>
                                                 </template>
                                             </div>
-                                            <span x-show="isSelected(val)" class="material-symbols-outlined text-[18px] text-[#001e40] flex-shrink-0">check</span>
+                                            <x-icon name="check" x-show="isSelected(val)" class="text-[18px] text-[#001e40] flex-shrink-0" />
                                         </button>
                                     </template>
                                 </div>
@@ -218,7 +214,7 @@
                                         <span class="whitespace-normal break-words leading-snug block" :class="isSelected(item.value) ? 'font-bold text-[#001e40]' : ''" x-text="item.label"></span>
                                     </template>
                                 </div>
-                                <span x-show="isSelected(item.value)" class="material-symbols-outlined text-[18px] text-[#001e40] flex-shrink-0">check</span>
+                                <x-icon name="check" x-show="isSelected(item.value)" class="text-[18px] text-[#001e40] flex-shrink-0" />
                             </button>
                         </template>
                     </div>

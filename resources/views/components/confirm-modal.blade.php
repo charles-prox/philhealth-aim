@@ -89,15 +89,14 @@ x-cloak>
                         'bg-emerald-50': type === 'success',
                         'bg-[#f4f3f8]': type === 'info'
                      }">
-                    <span class="material-symbols-outlined text-[36px]"
-                          style="font-variation-settings: 'FILL' 1;"
+                    <span class="inline-block w-9 h-9 bg-current"
                           :class="{
                             'text-[#ba1a1a]': type === 'danger' || type === 'error',
                             'text-amber-600': type === 'warning',
                             'text-emerald-600': type === 'success',
                             'text-[#001e40]': type === 'info'
                           }"
-                          x-text="resolvedIcon()">
+                          :style="`-webkit-mask: url('/icons/${resolvedIcon()}.svg') no-repeat center / contain; mask: url('/icons/${resolvedIcon()}.svg') no-repeat center / contain;`">
                     </span>
                 </div>
 

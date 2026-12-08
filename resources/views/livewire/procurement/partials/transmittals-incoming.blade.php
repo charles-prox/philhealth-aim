@@ -93,7 +93,7 @@
                     <tr>
                         <td colspan="6" class="px-6 py-16 text-center">
                             <div class="flex flex-col items-center gap-2 text-[#43474f]">
-                                <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">move_to_inbox</span>
+                                <x-icon name="move_to_inbox" class="text-[48px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40]">No Incoming Transmittals</p>
                                 <p class="text-xs max-w-sm">Documents forwarded to you, your office, or your role will appear here for receipt confirmation.</p>
                             </div>

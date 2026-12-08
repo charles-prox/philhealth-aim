@@ -53,6 +53,16 @@ To maintain consistent Google Material Design 3 UX across the entire application
    - Always use `<x-pagination :paginator="$items" label="items" />` (with optional `per-page-model="perPage"` and `variant="attached|card"`). Never call `->links()` directly in page views.
 6. **Table Action Buttons (`<x-icon-button>`):**
    - Table row action buttons must always be **icon-only buttons with tooltips** using `<x-icon-button icon="..." variant="tertiary|secondary|danger-ghost|success-ghost|primary" size="sm" tooltip="..." />` — never inline text labels in table action columns.
+7. **Local SVG Icons (`public/icons/` + `<x-icon>`):**
+   - All icons MUST be stored locally as SVGs inside `public/icons/<icon_name>.svg` and rendered via `<x-icon name="<icon_name>" class="..." />` (or `icon="..."` props on standard components). **Never** load external icon font CDNs or use `<span class="material-symbols-outlined">`.
+   - Whenever introducing a new icon, download it into `public/icons/` first using:
+     ```bash
+     ./sail artisan aim:icon <icon_name>
+     ```
+8. **Standard Reusable Loading States (`<x-page-loader />` & `<x-skeleton />`):**
+   - **Page Loads & Navigation:** Handled globally by `<x-page-loader />` mounted in `layouts/app` and `layouts/guest` (listens to `livewire:navigating`, `livewire:navigated`, `beforeunload`, and custom `page-loading` events).
+   - **Tables & Sub-Elements:** Always use `<x-skeleton variant="table|cards|list|calendar|detail" :rows="6" :cols="5" wire:loading wire:target="..." />` paired with `wire:loading.remove` on the data container (keeping search/filter inputs outside the hidden container). Do not add ad-hoc spinner overlays over tables.
+
 
 
 

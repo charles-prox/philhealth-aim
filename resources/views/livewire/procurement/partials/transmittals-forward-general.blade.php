@@ -99,7 +99,7 @@
                     onConfirm: () => $wire.forwardSelected()
                 })"
                 class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
-            <span class="material-symbols-outlined text-[18px]">send</span>
+            <x-icon name="send" class="text-[18px]" />
             <span>Create Transmittal &amp; Forward ({{ count($selectedDocuments) }})</span>
         </button>
     </div>

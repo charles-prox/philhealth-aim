@@ -13,7 +13,7 @@
     <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-amber-700 text-[26px]" style="font-variation-settings: 'FILL' 1;">move_to_inbox</span>
+                <x-icon name="move_to_inbox" class="text-amber-700 text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Incoming Transmittals</p>
@@ -22,7 +22,7 @@
         </div>
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-blue-700 text-[26px]" style="font-variation-settings: 'FILL' 1;">approval</span>
+                <x-icon name="approval" class="text-blue-700 text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending CU Stamp</p>
@@ -31,7 +31,7 @@
         </div>
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-emerald-700 text-[26px]" style="font-variation-settings: 'FILL' 1;">send</span>
+                <x-icon name="send" class="text-emerald-700 text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Stamped · Ready for Budget</p>
@@ -44,7 +44,7 @@
     <div class="flex flex-wrap border-b border-[#c3c6d1] gap-6">
         <button type="button" wire:click="$set('activeTab', 'incoming')"
                 class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'incoming' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+            <x-icon name="move_to_inbox" class="text-[18px]" />
             Incoming Transmittals
             @if($incomingTransmittals->count() > 0)
                 <span class="px-2 py-0.5 text-[10px] font-black bg-[#ba1a1a] text-white rounded-full">{{ $incomingTransmittals->count() }}</span>
@@ -52,7 +52,7 @@
         </button>
         <button type="button" wire:click="$set('activeTab', 'stamping')"
                 class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'stamping' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[18px]">approval</span>
+            <x-icon name="approval" class="text-[18px]" />
             Check & Stamp PRs
             @if($processingFolders->where('status', 'CU_PROCESSING')->count() > 0)
                 <span class="px-2 py-0.5 text-[10px] font-black bg-blue-600 text-white rounded-full">{{ $processingFolders->where('status', 'CU_PROCESSING')->count() }}</span>
@@ -60,7 +60,7 @@
         </button>
         <button type="button" wire:click="$set('activeTab', 'forward')"
                 class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'forward' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[18px]">send</span>
+            <x-icon name="send" class="text-[18px]" />
             Forward to Budget Officer
             @if($stampedFolders->count() > 0)
                 <span class="px-2 py-0.5 text-[10px] font-black bg-emerald-700 text-white rounded-full">{{ $stampedFolders->count() }}</span>
@@ -68,13 +68,16 @@
         </button>
     </div>
 
-    @if ($activeTab === 'incoming')
-        @include('livewire.procurement.partials.cu-incoming-transmittals')
-    @elseif ($activeTab === 'stamping')
-        @include('livewire.procurement.partials.cu-stamping-queue')
-    @else
-        @include('livewire.procurement.partials.cu-forward-budget')
-    @endif
+    <x-skeleton variant="table" :rows="5" :cols="6" wire:loading wire:target="activeTab" />
+    <div wire:loading.remove wire:target="activeTab">
+        @if ($activeTab === 'incoming')
+            @include('livewire.procurement.partials.cu-incoming-transmittals')
+        @elseif ($activeTab === 'stamping')
+            @include('livewire.procurement.partials.cu-stamping-queue')
+        @else
+            @include('livewire.procurement.partials.cu-forward-budget')
+        @endif
+    </div>
 
     @include('livewire.procurement.partials.cu-stamp-modal')
     @include('livewire.procurement.partials.transmittals-receive-modal')

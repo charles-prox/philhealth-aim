@@ -3,7 +3,7 @@
     <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-                <span class="material-symbols-outlined text-[#001e40] text-[20px]">event_note</span>
+                <x-icon name="event_note" class="text-[#001e40] text-[20px]" />
                 <h3 class="text-sm font-bold text-[#001e40] truncate">
                     {{ $selectedDate ? \Carbon\Carbon::parse($selectedDate)->format('M d, Y') : 'Select a Day' }}
                 </h3>
@@ -33,7 +33,7 @@
                 </button>
             @empty
                 <div class="py-8 text-center text-[#43474f]/60 space-y-1.5">
-                    <span class="material-symbols-outlined text-[32px] text-[#c3c6d1]">event_available</span>
+                    <x-icon name="event_available" class="text-[32px] text-[#c3c6d1]" />
                     <p class="text-xs font-semibold">No event-linked PRs on this date.</p>
                 </div>
             @endforelse
@@ -44,7 +44,7 @@
     <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between">
             <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[#001e40] text-[20px]">calendar_month</span>
+                <x-icon name="calendar_month" class="text-[#001e40] text-[20px]" />
                 <h3 class="text-sm font-bold text-[#001e40]">{{ $monthLabel }} Schedule</h3>
             </div>
             <span class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider">{{ $monthEvents->count() }}</span>
@@ -66,7 +66,7 @@
                 </button>
             @empty
                 <div class="py-10 px-4 text-center text-[#43474f]/60 space-y-1.5">
-                    <span class="material-symbols-outlined text-[32px] text-[#c3c6d1]">calendar_today</span>
+                    <x-icon name="calendar_today" class="text-[32px] text-[#c3c6d1]" />
                     <p class="text-xs font-semibold">No scheduled PR events in {{ $monthLabel }}.</p>
                 </div>
             @endforelse

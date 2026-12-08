@@ -116,7 +116,7 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Breadcrumb / Header --}}
     <div class="flex items-center justify-between">
         <a href="{{ auth()->user()->hasAnyRole(['Admin', 'Procurement Officer']) ? route('procurement.admin') : route('procurement.portal') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
-            <span class="material-symbols-outlined text-sm">arrow_back</span>
+            <x-icon name="arrow_back" class="text-sm" />
             Back to Registry
         </a>
         <div class="flex items-center gap-3">
@@ -158,9 +158,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endphp
                         <button wire:click="$set('activeTab', {{ $index }})"
                                 class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $activeTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                            <span class="material-symbols-outlined text-[16px]">
-                                {{ str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description' }}
-                            </span>
+                            <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[16px]" />
                             <span>{{ $displayName }}</span>
                         </button>
                     @empty
@@ -188,7 +186,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     @else
                         <div class="flex flex-col items-center justify-center h-full text-xs text-[#43474f]/50 italic gap-2">
-                            <span class="material-symbols-outlined text-[36px] text-[#c3c6d1]">find_in_page</span>
+                            <x-icon name="find_in_page" class="text-[36px] text-[#c3c6d1]" />
                             <span>No compliance documents compiled yet for this request.</span>
                         </div>
                     @endif
@@ -243,7 +241,7 @@ new #[Layout('layouts.app')] class extends Component
                     <div class="space-y-4">
                         <div class="p-4 bg-blue-50 text-[#001b3c] rounded-xl border border-blue-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[18px]">print</span>
+                                <x-icon name="print" class="text-[18px]" />
                                 1. Review and Print
                             </span>
                             <p>Review and print the Purchase Request, Cover Letter, and Approved Budget for the Contract (ABC) shown on the left.</p>
@@ -251,7 +249,7 @@ new #[Layout('layouts.app')] class extends Component
 
                         <div class="p-4 bg-blue-50 text-[#001b3c] rounded-xl border border-blue-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[18px]">draw</span>
+                                <x-icon name="draw" class="text-[18px]" />
                                 2. Sign Physically and Digitally
                             </span>
                             <p>Sign the printed copy and click <strong>Sign Purchase Request</strong> below to apply your signature in the system.</p>
@@ -259,7 +257,7 @@ new #[Layout('layouts.app')] class extends Component
 
                         <div class="p-4 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-100 text-xs space-y-2">
                             <span class="font-bold flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[18px]">send</span>
+                                <x-icon name="send" class="text-[18px]" />
                                 3. Next Step: Forward via Transmittal
                             </span>
                             <p>After signing, go to <strong>Transmittals → Forward Documents</strong> to select your signed PR(s), generate a Transmittal Slip for <strong>{{ $folder->recommendedBy?->fullname ?? 'the Recommending Officer' }}</strong>, and print <strong>2 copies</strong> for signature upon delivery.</p>
@@ -268,8 +266,8 @@ new #[Layout('layouts.app')] class extends Component
                         <button wire:click="submitToGsu"
                                 wire:loading.attr="disabled"
                                 class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-60">
-                            <span class="material-symbols-outlined" wire:loading.remove wire:target="submitToGsu">draw</span>
-                            <span class="material-symbols-outlined animate-spin" wire:loading wire:target="submitToGsu" style="display:none">progress_activity</span>
+                            <x-icon name="draw" wire:loading.remove wire:target="submitToGsu" />
+                            <x-icon name="progress_activity" class="animate-spin" wire:loading wire:target="submitToGsu" style="display:none" />
                             Sign Purchase Request
                         </button>
                     </div>
@@ -284,7 +282,7 @@ new #[Layout('layouts.app')] class extends Component
                     @forelse($folder->logs as $log)
                         <div class="flex items-start gap-3 text-xs">
                             <div class="mt-0.5">
-                                <span class="material-symbols-outlined text-[16px] text-[#43474f]">history</span>
+                                <x-icon name="history" class="text-[16px] text-[#43474f]" />
                             </div>
                             <div class="flex-1">
                                 <p class="font-bold text-[#1a1c1f]">

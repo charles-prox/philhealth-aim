@@ -52,7 +52,7 @@
                         <tr>
                             <td colspan="6" class="px-6 py-16 text-center">
                                 <div class="flex flex-col items-center gap-2 text-[#43474f]">
-                                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">outbox</span>
+                                    <x-icon name="outbox" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">No PRs Waiting for Transmittal</p>
                                     <p class="text-xs max-w-sm">Verify attachments and assign official PR numbers in GSU Inbox to queue PRs for bulk transmittal to CU Processor.</p>
                                 </div>
@@ -81,7 +81,7 @@
                             onConfirm: () => $wire.forwardBulkToCu()
                         })"
                         class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
-                    <span class="material-symbols-outlined text-[18px]">send</span>
+                    <x-icon name="send" class="text-[18px]" />
                     <span>Create Transmittal & Forward ({{ count($selectedForTransmittal) }})</span>
                 </button>
             </div>

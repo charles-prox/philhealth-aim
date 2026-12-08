@@ -56,11 +56,11 @@
       @endif>
     @if($attributes->has('href'))
         <a {{ $cleanAttributes->merge(['class' => $classes, 'aria-label' => $tooltipText]) }}>
-            <span class="material-symbols-outlined {{ $iconClass }} leading-none">{{ $icon ?? $slot }}</span>
+            <x-icon :name="$icon ?? trim($slot)" class="{{ $iconClass }}" />
         </a>
     @else
         <button {{ $cleanAttributes->merge(['class' => $classes, 'type' => 'button', 'aria-label' => $tooltipText]) }}>
-            <span class="material-symbols-outlined {{ $iconClass }} leading-none">{{ $icon ?? $slot }}</span>
+            <x-icon :name="$icon ?? trim($slot)" class="{{ $iconClass }}" />
         </button>
     @endif
 

@@ -2,7 +2,7 @@
 <div class="bg-white border border-[#c3c6d1] rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
     <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-xl bg-[#d5e3ff] text-[#001b3c] flex items-center justify-center">
-            <span class="material-symbols-outlined text-[28px] text-[#001b3c]">account_balance</span>
+            <x-icon name="account_balance" class="text-[28px] text-[#001b3c]" />
         </div>
         <div>
             <div class="flex items-center gap-2">
@@ -23,7 +23,7 @@
         {{-- KPI 1: Total Budget --}}
         <div class="bg-[#f1f3f9]/50 border border-[#eeedf2] px-4 py-2 rounded-xl flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-[#d5e3ff] text-[#001b3c] flex items-center justify-center flex-shrink-0">
-                <span class="material-symbols-outlined text-[18px]">payments</span>
+                <x-icon name="payments" class="text-[18px]" />
             </div>
             <div>
                 <p class="text-[9px] font-bold text-[#43474f] uppercase tracking-wider leading-none">Total Budget</p>
@@ -34,7 +34,7 @@
         {{-- KPI 2: Total Allocated --}}
         <div class="bg-[#f1f3f9]/50 border border-[#eeedf2] px-4 py-2 rounded-xl flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-[#d5e3ff] text-[#001b3c] flex items-center justify-center flex-shrink-0">
-                <span class="material-symbols-outlined text-[18px]">inventory_2</span>
+                <x-icon name="inventory_2" class="text-[18px]" />
             </div>
             <div>
                 <p class="text-[9px] font-bold text-[#43474f] uppercase tracking-wider leading-none">Distributed</p>

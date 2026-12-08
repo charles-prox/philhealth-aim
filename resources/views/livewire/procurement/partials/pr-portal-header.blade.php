@@ -10,7 +10,7 @@
                     </p>
                 </div>
                 <div class="hidden md:block relative z-10">
-                    <span class="material-symbols-outlined text-[64px] text-white/10">receipt_long</span>
+                    <x-icon name="receipt_long" class="text-[64px] text-white/10" />
                 </div>
                 {{-- Decorative circles matching dashboard --}}
                 <div class="absolute -right-8 -top-8 w-48 h-48 rounded-full bg-white/5 pointer-events-none"></div>
@@ -20,7 +20,7 @@
             {{-- APP Warning Banner --}}
             @if(!$appGateCleared)
                 <div class="flex items-start gap-4 bg-amber-50 border border-amber-200 text-amber-900 px-5 py-4 rounded-xl shadow-sm">
-                    <span class="material-symbols-outlined text-amber-600 text-[28px] mt-0.5" style="font-variation-settings: 'FILL' 1;">warning</span>
+                    <x-icon name="warning" class="text-amber-600 text-[28px] mt-0.5" />
                     <div class="flex-1">
                         <h4 class="text-sm font-bold text-amber-950">Procurement Pipeline Suspended</h4>
                         <p class="text-xs text-amber-800 mt-1 leading-relaxed">
@@ -34,20 +34,20 @@
             {{-- Success & Error Banners --}}
             @if($successMessage)
                 <div class="flex items-center gap-3 bg-green-50 border border-green-200 text-green-800 px-5 py-3 rounded-xl shadow-sm" x-data="{ show: true }" x-show="show">
-                    <span class="material-symbols-outlined text-green-600">check_circle</span>
+                    <x-icon name="check_circle" class="text-green-600" />
                     <p class="text-sm font-bold flex-1">{{ $successMessage }}</p>
                     <button @click="show = false" wire:click="$set('successMessage', null)" class="p-1 hover:bg-green-100 rounded-lg">
-                        <span class="material-symbols-outlined text-[18px]">close</span>
+                        <x-icon name="close" class="text-[18px]" />
                     </button>
                 </div>
             @endif
 
             @if(session('error') || $errorMessage)
                 <div class="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 px-5 py-3 rounded-xl shadow-sm" x-data="{ show: true }" x-show="show">
-                    <span class="material-symbols-outlined text-red-600">error</span>
+                    <x-icon name="error" class="text-red-600" />
                     <p class="text-sm font-bold flex-1">{{ session('error') ?? $errorMessage }}</p>
                     <button @click="show = false" @if($errorMessage) wire:click="$set('errorMessage', null)" @endif class="p-1 hover:bg-red-100 rounded-lg">
-                        <span class="material-symbols-outlined text-[18px]">close</span>
+                        <x-icon name="close" class="text-[18px]" />
                     </button>
                 </div>
             @endif
@@ -60,7 +60,7 @@
                         <div class="flex justify-between items-start mb-3">
                             <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Active Requests</span>
                             <div class="w-9 h-9 bg-[#001e40]/8 rounded-xl flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[#001e40] text-[20px]" style="font-variation-settings: 'FILL' 1;">description</span>
+                                <x-icon name="description" class="text-[#001e40] text-[20px]" />
                             </div>
                         </div>
                         <p class="text-3xl font-bold text-[#001e40]">{{ $totalActive }}</p>
@@ -74,7 +74,7 @@
                         <div class="flex justify-between items-start mb-3">
                             <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Pending Drafts</span>
                             <div class="w-9 h-9 bg-[#ffdbca]/40 rounded-xl flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[#723610] text-[20px]" style="font-variation-settings: 'FILL' 1;">edit_note</span>
+                                <x-icon name="edit_note" class="text-[#723610] text-[20px]" />
                             </div>
                         </div>
                         <p class="text-3xl font-bold text-[#001e40]">{{ $totalPending }}</p>
@@ -88,7 +88,7 @@
                         <div class="flex justify-between items-start mb-3">
                             <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Fiscal Gateway</span>
                             <div class="w-9 h-9 bg-[#d8e1ea]/60 rounded-xl flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[#3a5f94] text-[20px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+                                <x-icon name="verified_user" class="text-[#3a5f94] text-[20px]" />
                             </div>
                         </div>
                         <p class="text-3xl font-bold text-[#001e40]">FY {{ $currentYear }}</p>

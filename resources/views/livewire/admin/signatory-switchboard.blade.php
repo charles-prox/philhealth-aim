@@ -211,16 +211,16 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Flash Messages --}}
     @if($successMessage)
         <div class="flex items-center gap-3 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl text-sm font-bold shadow-sm animate-in fade-in duration-200">
-            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+            <x-icon name="check_circle" class="text-[20px]" />
             {{ $successMessage }}
-            <button wire:click="$set('successMessage', null)" class="ml-auto text-green-600 hover:text-green-900"><span class="material-symbols-outlined text-[18px]">close</span></button>
+            <button wire:click="$set('successMessage', null)" class="ml-auto text-green-600 hover:text-green-900"><x-icon name="close" class="text-[18px]" /></button>
         </div>
     @endif
     @if($errorMessage)
         <div class="flex items-center gap-3 p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-sm font-bold shadow-sm animate-in fade-in duration-200">
-            <span class="material-symbols-outlined text-[20px]">error</span>
+            <x-icon name="error" class="text-[20px]" />
             {{ $errorMessage }}
-            <button wire:click="$set('errorMessage', null)" class="ml-auto text-red-600 hover:text-red-900"><span class="material-symbols-outlined text-[18px]">close</span></button>
+            <button wire:click="$set('errorMessage', null)" class="ml-auto text-red-600 hover:text-red-900"><x-icon name="close" class="text-[18px]" /></button>
         </div>
     @endif
 
@@ -229,7 +229,7 @@ new #[Layout('layouts.app')] class extends Component
         <div class="space-y-1">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 bg-gradient-to-br from-[#001e40] to-[#1f477b] rounded-xl flex items-center justify-center shadow-md">
-                    <span class="material-symbols-outlined text-white text-[22px]" style="font-variation-settings: 'FILL' 1;">stylus_note</span>
+                    <x-icon name="stylus_note" class="text-white text-[22px]" />
                 </div>
                 <div>
                     <h1 class="text-2xl font-bold text-[#001e40] tracking-tight">Authorized Signatories</h1>
@@ -238,7 +238,7 @@ new #[Layout('layouts.app')] class extends Component
             </div>
         </div>
         <div class="flex items-center gap-2 text-xs text-[#43474f] font-bold bg-white border border-[#eeedf2] px-3 py-2 rounded-xl shadow-sm">
-            <span class="material-symbols-outlined text-[16px] text-[#001e40]">admin_panel_settings</span>
+            <x-icon name="admin_panel_settings" class="text-[16px] text-[#001e40]" />
             Admin Only · Region X
         </div>
     </div>
@@ -247,7 +247,7 @@ new #[Layout('layouts.app')] class extends Component
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter">
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-[#001e40]/10 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-[#001e40] text-[26px]" style="font-variation-settings: 'FILL' 1;">stylus_note</span>
+                <x-icon name="stylus_note" class="text-[#001e40] text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Total Positions</p>
@@ -256,7 +256,7 @@ new #[Layout('layouts.app')] class extends Component
         </div>
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-amber-600 text-[26px]" style="font-variation-settings: 'FILL' 1;">manage_accounts</span>
+                <x-icon name="manage_accounts" class="text-amber-600 text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Active OIC Assignments</p>
@@ -265,7 +265,7 @@ new #[Layout('layouts.app')] class extends Component
         </div>
         <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 bg-green-50 rounded-xl flex items-center justify-center">
-                <span class="material-symbols-outlined text-green-700 text-[26px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+                <x-icon name="verified" class="text-green-700 text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Assigned to Primary Officer</p>
@@ -280,13 +280,13 @@ new #[Layout('layouts.app')] class extends Component
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#001e40]"></span> PRIMARY — Permanent post-holder</span>
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> OIC 1 — First OIC designation override</span>
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> OIC 2 — Second OIC fallback override</span>
-        <span class="ml-auto flex items-center gap-1 text-[#001e40]/60 italic font-normal"><span class="material-symbols-outlined text-[13px]">info</span>Flip the toggle to rotate signing authority instantly</span>
+        <span class="ml-auto flex items-center gap-1 text-[#001e40]/60 italic font-normal"><x-icon name="info" class="text-[13px]" />Flip the toggle to rotate signing authority instantly</span>
     </div>
 
     {{-- Regional Slots Table --}}
     <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
         <div class="px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex items-center gap-3">
-            <span class="material-symbols-outlined text-white/80 text-[20px]">public</span>
+            <x-icon name="public" class="text-white/80 text-[20px]" />
             <h2 class="font-bold text-white text-sm uppercase tracking-wider">Regional Authority Slots</h2>
             <span class="ml-auto text-xs text-white/60 font-semibold">{{ $regional->count() }} slots · Office-Independent</span>
         </div>
@@ -321,8 +321,8 @@ new #[Layout('layouts.app')] class extends Component
     @forelse($divisional as $divisionName => $officeRows)
         <div x-data="{ open: true }" class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden transition-all duration-200">
             <div @click="open = !open" class="px-6 py-4 bg-[#f4f3f8] border-b border-[#c3c6d1] flex items-center gap-3 cursor-pointer select-none hover:bg-[#eeedf2] transition-colors">
-                <span class="material-symbols-outlined text-[#001e40]/70 text-[20px] transition-transform duration-200" :class="open ? 'rotate-90' : ''">chevron_right</span>
-                <span class="material-symbols-outlined text-[#001e40]/70 text-[20px]">corporate_fare</span>
+                <x-icon name="chevron_right" class="text-[#001e40]/70 text-[20px] transition-transform duration-200" x-bind:class="open ? 'rotate-90' : ''" />
+                <x-icon name="corporate_fare" class="text-[#001e40]/70 text-[20px]" />
                 <h2 class="font-bold text-[#001e40] text-sm uppercase tracking-wider">{{ $divisionName }} Slots</h2>
                 <span class="ml-auto text-xs text-[#43474f]/60 font-semibold">{{ $officeRows->count() }} {{ Str::plural('slot', $officeRows->count()) }}</span>
             </div>
@@ -348,7 +348,7 @@ new #[Layout('layouts.app')] class extends Component
         </div>
     @empty
         <div class="bg-[#f9f9fe] border border-dashed border-[#c3c6d1] rounded-2xl p-12 text-center">
-            <span class="material-symbols-outlined text-[48px] text-[#c3c6d1] block mb-2">corporate_fare</span>
+            <x-icon name="corporate_fare" class="text-[48px] text-[#c3c6d1] block mb-2" />
             <p class="font-bold text-[#001e40]">No divisional slots found</p>
             <p class="text-xs text-[#43474f]/60 mt-1">Run the SignatoryRegistrySeeder to seed Section and Unit level signatory slots.</p>
         </div>

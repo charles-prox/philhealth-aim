@@ -80,7 +80,7 @@
                             <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 {{ $ev['dot_class'] }}"></span>
                             <span class="font-bold truncate">{{ $ev['reference'] }}</span>
                             @if ($ev['is_multi_day'])
-                                <span class="material-symbols-outlined text-[12px] ml-auto flex-shrink-0 opacity-70">date_range</span>
+                                <x-icon name="date_range" class="text-[12px] ml-auto flex-shrink-0 opacity-70" />
                             @endif
                         </button>
                     @endforeach

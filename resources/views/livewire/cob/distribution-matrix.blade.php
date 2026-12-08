@@ -334,11 +334,11 @@ new #[Layout('layouts.app')] class extends Component
         @if(!$activeVersion)
             {{-- Empty state: no active version --}}
             <div class="bg-white border border-[#c3c6d1] rounded-2xl py-24 flex flex-col items-center gap-4 shadow-sm">
-                <span class="material-symbols-outlined text-[64px] text-[#c3c6d1]">account_balance</span>
+                <x-icon name="account_balance" class="text-[64px] text-[#c3c6d1]" />
                 <p class="font-bold text-[#001e40] text-xl">No Active COB Version</p>
                 <p class="text-[13px] text-[#43474f] max-w-xs text-center">Activate a COB version from the Budget Registry before distributing allocations.</p>
                 <a href="{{ route('cob.registry') }}" wire:navigate class="mt-2 inline-flex items-center gap-2 bg-[#001e40] text-white px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-[#1f3f66] transition-colors">
-                    <span class="material-symbols-outlined text-[18px]">open_in_new</span>Go to COB Registry
+                    <x-icon name="open_in_new" class="text-[18px]" />Go to COB Registry
                 </a>
             </div>
         @else

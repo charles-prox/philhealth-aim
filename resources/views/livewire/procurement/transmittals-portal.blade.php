@@ -10,7 +10,7 @@
     @if ($lastCreatedTransmittalId)
         <div class="p-4 bg-blue-50 border border-blue-300 rounded-xl flex flex-wrap items-center justify-between gap-4 shadow-sm">
             <div class="flex items-start gap-3">
-                <span class="material-symbols-outlined text-[#001e40] text-[24px] mt-0.5">print</span>
+                <x-icon name="print" class="text-[#001e40] text-[24px] mt-0.5" />
                 <div class="text-xs text-[#001e40] leading-relaxed">
                     <p class="font-bold text-sm">Transmittal {{ $lastCreatedTransmittalNumber }} Ready — Please Print Two (2) Copies</p>
                     <p class="text-[#43474f] mt-0.5">
@@ -20,7 +20,7 @@
             </div>
             <a href="{{ route('procurement.transmittal.pdf', $lastCreatedTransmittalId) }}" target="_blank"
                class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all">
-                <span class="material-symbols-outlined text-[18px]">print</span>
+                <x-icon name="print" class="text-[18px]" />
                 <span>Print Transmittal (2 Copies)</span>
             </a>
         </div>
@@ -30,7 +30,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter">
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <span class="material-symbols-outlined text-[26px]">move_to_inbox</span>
+                <x-icon name="move_to_inbox" class="text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending Receipt</p>
@@ -40,7 +40,7 @@
 
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center text-teal-700">
-                <span class="material-symbols-outlined text-[26px]">send</span>
+                <x-icon name="send" class="text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Signed &amp; Ready to Forward</p>
@@ -50,7 +50,7 @@
 
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-[#001e40]">
-                <span class="material-symbols-outlined text-[26px]">outbox</span>
+                <x-icon name="outbox" class="text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Sent Transmittals</p>
@@ -60,7 +60,7 @@
 
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-700">
-                <span class="material-symbols-outlined text-[26px]">history_edu</span>
+                <x-icon name="history_edu" class="text-[26px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Movement Log Entries</p>
@@ -73,7 +73,7 @@
     <div class="flex flex-wrap items-center gap-2 border-b border-[#c3c6d1] pb-3">
         <button type="button" wire:click="$set('activeTab', 'incoming')"
                 class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'incoming' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[16px]">move_to_inbox</span>
+            <x-icon name="move_to_inbox" class="text-[16px]" />
             <span>Incoming to Receive</span>
             @if ($pendingIncomingCount > 0)
                 <span class="bg-[#ba1a1a] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingIncomingCount }}</span>
@@ -82,7 +82,7 @@
 
         <button type="button" wire:click="$set('activeTab', 'forward')"
                 class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'forward' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[16px]">send</span>
+            <x-icon name="send" class="text-[16px]" />
             <span>Forward Documents</span>
             @if ($workflowForwardable->count() > 0)
                 <span class="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $workflowForwardable->count() }}</span>
@@ -91,27 +91,30 @@
 
         <button type="button" wire:click="$set('activeTab', 'outgoing')"
                 class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'outgoing' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[16px]">outbox</span>
+            <x-icon name="outbox" class="text-[16px]" />
             <span>Sent Transmittals</span>
         </button>
 
         <button type="button" wire:click="$set('activeTab', 'logs')"
                 class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'logs' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <span class="material-symbols-outlined text-[16px]">history</span>
+            <x-icon name="history" class="text-[16px]" />
             <span>Forwarding &amp; Receiving Log</span>
         </button>
     </div>
 
     {{-- Active Tab Panel --}}
-    @if ($activeTab === 'incoming')
-        @include('livewire.procurement.partials.transmittals-incoming')
-    @elseif ($activeTab === 'forward')
-        @include('livewire.procurement.partials.transmittals-forward')
-    @elseif ($activeTab === 'outgoing')
-        @include('livewire.procurement.partials.transmittals-outgoing')
-    @else
-        @include('livewire.procurement.partials.transmittals-log')
-    @endif
+    <x-skeleton variant="table" :rows="6" :cols="6" wire:loading wire:target="activeTab,search,stageFilter,gotoPage,nextPage,previousPage" />
+    <div wire:loading.remove wire:target="activeTab,search,stageFilter,gotoPage,nextPage,previousPage">
+        @if ($activeTab === 'incoming')
+            @include('livewire.procurement.partials.transmittals-incoming')
+        @elseif ($activeTab === 'forward')
+            @include('livewire.procurement.partials.transmittals-forward')
+        @elseif ($activeTab === 'outgoing')
+            @include('livewire.procurement.partials.transmittals-outgoing')
+        @else
+            @include('livewire.procurement.partials.transmittals-log')
+        @endif
+    </div>
 
     @include('livewire.procurement.partials.transmittals-receive-modal')
 </div>

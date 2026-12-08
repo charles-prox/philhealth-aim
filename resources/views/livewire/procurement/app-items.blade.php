@@ -128,7 +128,7 @@ new #[Layout('layouts.app')] class extends Component
     <div class="flex items-center gap-4">
         <a href="{{ route('cob.registry') }}" wire:navigate
            class="p-2 border border-[#c3c6d1] rounded-lg hover:bg-white hover:border-[#001e40] text-[#43474f] hover:text-[#001e40] transition-all">
-            <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+            <x-icon name="arrow_back" class="text-[22px]" />
         </a>
         <div>
             <h2 class="text-xl font-bold text-[#001e40]">Annual Procurement Plan (APP) — FY {{ $header->fiscal_year }}</h2>
@@ -189,7 +189,7 @@ new #[Layout('layouts.app')] class extends Component
             @if($search || count($filterUnit) > 0 || count($filterMode) > 0 || count($filterFund) > 0)
                 <button wire:click="resetFilters" 
                         class="text-[12px] font-bold text-red-600 hover:bg-red-50 px-3 py-2.5 rounded-lg transition-all flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">filter_alt_off</span>
+                    <x-icon name="filter_alt_off" class="text-[16px]" />
                     Clear
                 </button>
             @endif
@@ -213,26 +213,20 @@ new #[Layout('layouts.app')] class extends Component
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('project_title')">
                             <div class="flex items-center gap-1">
                                 Project Title
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'project_title' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'project_title' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'project_title' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'project_title' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('implementing_unit')">
                             <div class="flex items-center gap-1">
                                 Implementing Unit
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'implementing_unit' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'implementing_unit' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'implementing_unit' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'implementing_unit' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Description</th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('procurement_mode')">
                             <div class="flex items-center gap-1">
                                 Mode of Procurement
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'procurement_mode' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'procurement_mode' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'procurement_mode' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'procurement_mode' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center">EPA?</th>
@@ -240,17 +234,13 @@ new #[Layout('layouts.app')] class extends Component
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('approved_budget')">
                             <div class="flex items-center justify-end gap-1">
                                 Approved Budget
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'approved_budget' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'approved_budget' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'approved_budget' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'approved_budget' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('utilized_budget')">
                             <div class="flex items-center justify-end gap-1">
                                 Utilized Budget
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'utilized_budget' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'utilized_budget' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'utilized_budget' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'utilized_budget' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Remaining Balance</th>
@@ -282,7 +272,7 @@ new #[Layout('layouts.app')] class extends Component
                     <tr>
                         <td colspan="9" class="px-6 py-20 text-center">
                             <div class="flex flex-col items-center gap-3">
-                                <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">list</span>
+                                <x-icon name="list" class="text-[56px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40] text-lg">No APP Lines Found</p>
                                 <p class="text-[13px] text-[#43474f] max-w-xs">No lines match the search criteria or filters for this APP.</p>
                             </div>

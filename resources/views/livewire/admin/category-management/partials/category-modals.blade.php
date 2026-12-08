@@ -22,7 +22,7 @@
                             wire:click="closeChecklistModal"
                             class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-highest transition-colors"
                             title="Close">
-                        <span class="material-symbols-outlined text-[20px]">close</span>
+                        <x-icon name="close" class="text-[20px]" />
                     </button>
                 </div>
 

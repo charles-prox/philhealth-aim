@@ -15,7 +15,7 @@
                     wire:loading.attr="disabled"
                     @disabled($paginator->onFirstPage())
                     class="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-lg border border-[#c3c6d1] bg-white text-[#43474f] hover:border-[#001e40] hover:text-[#001e40] disabled:opacity-40 disabled:pointer-events-none transition-all">
-                <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+                <x-icon name="chevron_left" class="text-[16px]" />
                 Prev
             </button>
 
@@ -30,7 +30,7 @@
                     @disabled(!$paginator->hasMorePages())
                     class="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-lg border border-[#c3c6d1] bg-white text-[#43474f] hover:border-[#001e40] hover:text-[#001e40] disabled:opacity-40 disabled:pointer-events-none transition-all">
                 Next
-                <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                <x-icon name="chevron_right" class="text-[16px]" />
             </button>
         </div>
 
@@ -44,7 +44,7 @@
                     @disabled($paginator->onFirstPage())
                     aria-label="Previous page"
                     class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#c3c6d1] bg-white text-[#43474f] hover:bg-[#f4f3f8] hover:border-[#001e40] hover:text-[#001e40] disabled:opacity-40 disabled:pointer-events-none transition-all">
-                <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+                <x-icon name="chevron_left" class="text-[18px]" />
             </button>
 
             {{-- Page Numbers --}}
@@ -87,7 +87,7 @@
                     @disabled(!$paginator->hasMorePages())
                     aria-label="Next page"
                     class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#c3c6d1] bg-white text-[#43474f] hover:bg-[#f4f3f8] hover:border-[#001e40] hover:text-[#001e40] disabled:opacity-40 disabled:pointer-events-none transition-all">
-                <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                <x-icon name="chevron_right" class="text-[18px]" />
             </button>
         </div>
     </nav>

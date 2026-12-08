@@ -16,9 +16,7 @@
     @endif
     <div class="relative" x-data="{ show: false }">
         @if($icon)
-            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[20px]">
-                {{ $icon }}
-            </span>
+            <x-icon :name="$icon" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[20px] pointer-events-none" />
         @endif
         
         <input {{ $attributes->except(['label', 'icon', 'error'])->class([
@@ -32,7 +30,8 @@
 
         @if($attributes->get('type') === 'password')
             <button type="button" @click="show = !show" class="absolute right-3 top-1/2 -translate-y-1/2 text-[#43474f] hover:text-[#001e40] transition-colors focus:outline-none">
-                <span class="material-symbols-outlined text-[20px]" x-text="show ? 'visibility_off' : 'visibility'"></span>
+                <x-icon name="visibility" class="text-[20px]" x-show="!show" />
+                <x-icon name="visibility_off" class="text-[20px]" x-show="show" style="display: none;" />
             </button>
         @endif
     </div>

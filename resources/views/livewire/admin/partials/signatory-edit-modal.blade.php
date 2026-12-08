@@ -7,7 +7,7 @@
             <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex-shrink-0">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 bg-white/10 rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined text-white text-[20px]">edit_note</span>
+                        <x-icon name="edit_note" class="text-white text-[20px]" />
                     </div>
                     <div>
                         <h3 class="font-bold text-white text-[15px]">Configure Signatory Slot</h3>
@@ -15,7 +15,7 @@
                     </div>
                 </div>
                 <button wire:click="closeEdit" class="p-1.5 hover:bg-white/10 rounded-lg text-white/70 hover:text-white transition-all">
-                    <span class="material-symbols-outlined text-[20px]">close</span>
+                    <x-icon name="close" class="text-[20px]" />
                 </button>
             </div>
 
@@ -40,7 +40,7 @@
                             <button type="button" wire:click="$set('activeHolder', '{{ $value }}')"
                                     class="flex-1 py-2.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all border-r border-[#c3c6d1] last:border-0
                                            {{ $activeHolder === $value ? $config['color'] . ' shadow-inner' : 'text-[#43474f] hover:bg-[#eeedf2]' }}">
-                                <span class="material-symbols-outlined text-[16px]">{{ $config['icon'] }}</span>
+                                <x-icon :name="$config['icon']" class="text-[16px]" />
                                 {{ $config['label'] }}
                             </button>
                         @endforeach
@@ -58,7 +58,7 @@
                     <div class="space-y-2">
                         <div class="flex items-center gap-2">
                             <span class="w-5 h-5 rounded-full {{ $slot['badgeClass'] }} flex items-center justify-center flex-shrink-0">
-                                <span class="material-symbols-outlined text-[13px]">{{ $slot['icon'] }}</span>
+                                <x-icon :name="$slot['icon']" class="text-[13px]" />
                             </span>
                             <label class="block text-[11px] font-bold text-[#43474f] uppercase tracking-wider">
                                 {{ $slot['label'] }}{!! $slot['required'] ? ' <span class="text-[#ba1a1a]">*</span>' : ' <span class="text-[#43474f]/40 font-normal">(optional)</span>' !!}
@@ -80,7 +80,7 @@
                                             class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg transition-all flex-shrink-0 text-[11px] font-bold border
                                                    {{ $slot['required'] ? 'text-[#001e40] border-[#c3c6d1] hover:bg-[#eeedf2] hover:border-[#001e40]' : 'text-[#ba1a1a] border-red-100 hover:bg-red-50' }}"
                                             title="{{ $slot['required'] ? 'Change to a different person' : 'Remove this assignment' }}">
-                                        <span class="material-symbols-outlined text-[15px]">{{ $slot['required'] ? 'edit' : 'link_off' }}</span>
+                                        <x-icon :name="$slot['required'] ? 'edit' : 'link_off'" class="text-[15px]" />
                                         {{ $slot['required'] ? 'Change' : 'Remove' }}
                                     </button>
                                 @endif
@@ -88,7 +88,7 @@
                         @else
                             <div x-data="{ focused: false }" class="relative">
                                 <div class="relative">
-                                    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                                    <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                                     <input wire:model.live.debounce.250ms="{{ $slot['searchProp'] }}"
                                            type="text"
                                            placeholder="Type 2+ letters to find employee..."
@@ -124,7 +124,7 @@
             {{-- Modal Footer --}}
             <div class="flex items-center justify-between gap-3 px-6 py-4 border-t border-[#eeedf2] bg-[#f9f9fe] flex-shrink-0">
                 <p class="text-[10px] text-[#43474f]/60 italic flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[13px]">info</span>
+                    <x-icon name="info" class="text-[13px]" />
                     Changes take effect immediately on all new PR drafts.
                 </p>
                 <div class="flex items-center gap-3">
@@ -132,7 +132,7 @@
                     <button type="button" wire:click="saveSlot" wire:loading.attr="disabled"
                             class="px-6 py-2 bg-[#001e40] hover:bg-[#003272] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm">
                         <span wire:loading wire:target="saveSlot" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                        <span wire:loading.remove wire:target="saveSlot" class="material-symbols-outlined text-[18px]">save</span>
+                        <x-icon name="save" wire:loading.remove wire:target="saveSlot" class="text-[18px]" />
                         Save Configuration
                     </button>
                 </div>

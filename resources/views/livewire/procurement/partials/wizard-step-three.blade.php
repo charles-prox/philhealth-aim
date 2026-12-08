@@ -133,10 +133,7 @@
                        class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"/>
                        
                 <div class="flex flex-col items-center justify-center gap-2 pointer-events-none">
-                    <span class="material-symbols-outlined text-[32px] transition-colors" 
-                          :class="isDragging ? 'text-[#001e40]' : 'text-[#43474f]/60'">
-                        cloud_upload
-                    </span>
+                    <x-icon name="cloud_upload" class="text-[32px] transition-colors" x-bind:class="isDragging ? 'text-[#001e40]' : 'text-[#43474f]/60'" />
                     <div class="text-xs">
                         <span class="font-bold text-[#001e40] underline">Click to upload</span> or drag and drop files here
                     </div>
@@ -156,7 +153,7 @@
                         <div class="p-4 bg-white border border-[#eeedf2] rounded-xl space-y-3 shadow-2xs">
                             <div class="flex items-center justify-between">
                                 <span class="flex items-center gap-2 truncate text-xs font-semibold text-[#001e40]">
-                                    <span class="material-symbols-outlined text-[18px] text-[#001e40]/60">draft</span>
+                                    <x-icon name="draft" class="text-[18px] text-[#001e40]/60" />
                                     <span class="truncate" title="{{ $file->getClientOriginalName() }}">{{ $file->getClientOriginalName() }}</span>
                                 </span>
                                 <button type="button" wire:click="removeStagedFile({{ $index }})" class="text-xs font-bold text-[#ba1a1a] hover:underline shrink-0">Remove</button>
@@ -185,9 +182,7 @@
                     @foreach($this->folder->attachments as $attach)
                         <div class="p-3 bg-[#e8f5e9] text-[#2e7d32] border border-[#a5d6a7]/30 rounded-xl flex items-center justify-between text-xs">
                             <span class="flex items-center gap-2 truncate pr-2">
-                                <span class="material-symbols-outlined text-[18px]">
-                                    {{ str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description' }}
-                                </span>
+                                <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[18px]" />
                                 <span class="truncate font-semibold">{{ $attach->original_name }}</span>
                                 <span class="text-[9px] px-1.5 py-0.5 bg-[#c8e6c9] text-[#1b5e20] rounded font-bold uppercase">{{ str_replace('SYSTEM_', '', $attach->attachment_type) }}</span>
                             </span>
@@ -202,13 +197,13 @@
     {{-- Actions --}}
     <div class="border-t border-[#eeedf2] pt-6 flex justify-between items-center">
         <button wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
-            <span class="material-symbols-outlined text-[18px]">arrow_back</span> Back to Details
+            <x-icon name="arrow_back" class="text-[18px]" /> Back to Details
         </button>
         @if(!$entirelyLocked)
             <div class="flex items-center gap-3">
                 <button wire:click="processPrGeneration" wire:loading.attr="disabled" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md disabled:opacity-60">
                     <span wire:loading wire:target="processPrGeneration" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    <span wire:loading.remove wire:target="processPrGeneration" class="material-symbols-outlined text-[18px]">visibility</span> 
+                    <x-icon name="visibility" wire:loading.remove wire:target="processPrGeneration" class="text-[18px]" /> 
                     <span>Compile & Review PR</span>
                 </button>
             </div>

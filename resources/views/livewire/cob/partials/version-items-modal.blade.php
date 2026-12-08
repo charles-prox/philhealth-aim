@@ -11,7 +11,7 @@
                     <p class="text-sm text-[#43474f] mt-1">Manual entry for specific items not covered by the bulk import.</p>
                 </div>
                 <button wire:click="$set('showItemModal', false)" class="p-2 hover:bg-[#f4f3f8] rounded-xl transition-all">
-                    <span class="material-symbols-outlined">close</span>
+                    <x-icon name="close" />
                 </button>
             </div>
 

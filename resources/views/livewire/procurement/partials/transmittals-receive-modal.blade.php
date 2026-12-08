@@ -10,7 +10,7 @@
             <div class="p-5 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                 <div>
                     <h3 class="text-base font-bold text-[#001e40] flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[22px]">fact_check</span>
+                        <x-icon name="fact_check" class="text-[22px]" />
                         <span>Receive Transmittal · {{ $receivingTransmittal->transmittal_number }}</span>
                     </h3>
                     <p class="text-xs text-[#43474f] mt-0.5">
@@ -18,7 +18,7 @@
                     </p>
                 </div>
                 <button type="button" wire:click="closeReceiveModal" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f]">
-                    <span class="material-symbols-outlined text-[20px]">close</span>
+                    <x-icon name="close" class="text-[20px]" />
                 </button>
             </div>
 
@@ -45,7 +45,7 @@
                         @php $doc = $item->folder; @endphp
                         @if ($item->isReceived())
                             <div class="flex items-start gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 opacity-80">
-                                <span class="material-symbols-outlined text-emerald-700 text-[20px] mt-0.5">check_circle</span>
+                                <x-icon name="check_circle" class="text-emerald-700 text-[20px] mt-0.5" />
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="font-mono font-bold text-xs text-[#001e40]">{{ $doc?->pr_number ?: $doc?->tracking_number }}</span>
@@ -94,7 +94,7 @@
                 <button type="button" wire:click="confirmReceiveSelected" wire:loading.attr="disabled"
                         @disabled(empty($checkedReceiveFolders))
                         class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
-                    <span class="material-symbols-outlined text-[18px]">mark_email_read</span>
+                    <x-icon name="mark_email_read" class="text-[18px]" />
                     <span>Confirm Receipt ({{ count($checkedReceiveFolders) }} of {{ $pendingItems->count() }})</span>
                 </button>
             </div>

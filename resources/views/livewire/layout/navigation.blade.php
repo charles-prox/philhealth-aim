@@ -31,7 +31,7 @@ new class extends Component
     <div class="px-4 mb-4">
         <div class="flex items-center gap-3 overflow-hidden">
             <div class="w-10 h-10 bg-[#003366] flex-shrink-0 flex items-center justify-center rounded shadow-sm">
-                <span class="material-symbols-outlined text-white" style="font-variation-settings: 'FILL' 1;">shield</span>
+                <x-icon name="shield" class="text-white" />
             </div>
             <div x-show="!sidebarCollapsed" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 translate-x-[-10px]" x-transition:enter-end="opacity-100 translate-x-0">
                 <h2 class="text-xl font-bold text-[#001e40] leading-tight tracking-tight whitespace-nowrap">PhilHealth AIM</h2>

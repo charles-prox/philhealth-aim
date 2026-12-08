@@ -80,7 +80,7 @@ new #[Layout('layouts.guest')] class extends Component
             <img class="w-full h-full object-cover" src="{{ asset('images/register-bg.png') }}" alt="PhilHealth Background">
         </div>
         <div class="relative z-10">
-            <span class="material-symbols-outlined text-[#799dd6] text-4xl mb-4">admin_panel_settings</span>
+            <x-icon name="admin_panel_settings" class="text-[#799dd6] text-4xl mb-4" />
             <h2 class="text-2xl font-bold text-white mb-2">Admin Setup</h2>
             <p class="text-sm text-[#799dd6] leading-relaxed">
                 Configure the primary system administrator account for PhilHealth Region X resources.
@@ -141,7 +141,7 @@ new #[Layout('layouts.guest')] class extends Component
                     </svg>
                     <span>Initializing...</span>
                 </span>
-                <span wire:loading.remove wire:target="register" class="material-symbols-outlined text-base">how_to_reg</span>
+                <x-icon name="how_to_reg" wire:loading.remove wire:target="register" class="text-base" />
             </button>
         </form>
     </div>

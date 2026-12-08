@@ -34,7 +34,7 @@
                 <div class="flex justify-between items-start">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider {{ $i === 3 ? 'text-[#ba1a1a]' : '' }}">{{ $kpi['label'] }}</span>
                     <div class="w-8 h-8 {{ $kpi['icon_bg'] }} rounded-lg flex items-center justify-center">
-                        <span class="material-symbols-outlined {{ $kpi['icon_color'] }} text-[18px]">{{ $kpi['icon'] }}</span>
+                        <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }} text-[18px]" />
                     </div>
                 </div>
                 @if($kpi['value'] !== null)
@@ -116,7 +116,7 @@
                         <tr>
                             <td colspan="7" class="px-6 py-20 text-center">
                                 <div class="flex flex-col items-center gap-3">
-                                    <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">inventory_2</span>
+                                    <x-icon name="inventory_2" class="text-[56px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40] text-lg">No Ledger Entries</p>
                                     <p class="text-[13px] text-[#43474f] max-w-xs">No stock movements have been recorded in the warehouse database yet.</p>
                                 </div>
@@ -132,11 +132,11 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter">
             <div class="bg-white p-gutter rounded-xl border border-[#c3c6d1] shadow-sm">
                 <h5 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined bg-[#eeedf2] p-1.5 rounded-lg">analytics</span>
+                    <x-icon name="analytics" class="bg-[#eeedf2] p-1.5 rounded-lg" />
                     Inventory Valuation
                 </h5>
                 <div class="py-10 text-center flex flex-col items-center gap-2">
-                    <span class="material-symbols-outlined text-[40px] text-[#c3c6d1]">bar_chart</span>
+                    <x-icon name="bar_chart" class="text-[40px] text-[#c3c6d1]" />
                     <p class="font-bold text-sm text-[#001e40]">No Valuation Data Yet</p>
                     <p class="text-xs text-[#43474f] max-w-xs">Weighted average unit cost and ending inventory valuation will populate once warehouse stock entries are recorded.</p>
                 </div>
@@ -144,11 +144,11 @@
 
             <div class="bg-white p-gutter rounded-xl border border-[#c3c6d1] shadow-sm flex flex-col justify-center">
                 <h5 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined bg-[#eeedf2] p-1.5 rounded-lg">verified</span>
+                    <x-icon name="verified" class="bg-[#eeedf2] p-1.5 rounded-lg" />
                     Monthly RSMI Readiness
                 </h5>
                 <div class="py-10 text-center flex flex-col items-center gap-2">
-                    <span class="material-symbols-outlined text-[40px] text-[#c3c6d1]">fact_check</span>
+                    <x-icon name="fact_check" class="text-[40px] text-[#c3c6d1]" />
                     <p class="font-bold text-sm text-[#001e40]">No RSMI Issuances Logged</p>
                     <p class="text-xs text-[#43474f] max-w-xs">Monthly RSMI readiness status will appear here once supply issuances are linked to RIS records.</p>
                 </div>

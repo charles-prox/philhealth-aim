@@ -67,7 +67,7 @@ new #[Layout('layouts.app')] class extends Component
         {{-- Card 1: Pending --}}
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <span class="material-symbols-outlined text-[28px]">pending_actions</span>
+                <x-icon name="pending_actions" class="text-[28px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending Action</p>
@@ -78,7 +78,7 @@ new #[Layout('layouts.app')] class extends Component
         {{-- Card 2: Signed --}}
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center text-green-700">
-                <span class="material-symbols-outlined text-[28px]">verified_user</span>
+                <x-icon name="verified_user" class="text-[28px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Signed / Approved</p>
@@ -89,7 +89,7 @@ new #[Layout('layouts.app')] class extends Component
         {{-- Card 3: Rejected --}}
         <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-red-50 flex items-center justify-center text-red-700">
-                <span class="material-symbols-outlined text-[28px]">assignment_return</span>
+                <x-icon name="assignment_return" class="text-[28px]" />
             </div>
             <div>
                 <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Returned / Rejected</p>
@@ -109,7 +109,7 @@ new #[Layout('layouts.app')] class extends Component
         <div class="flex border-b border-[#eeedf2] bg-[#f9f9fe] px-6 py-2 gap-2 flex-shrink-0">
             <button wire:click="$set('activeTab', 'PENDING')" 
                     class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 shrink-0 {{ $activeTab === 'PENDING' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                <span class="material-symbols-outlined text-[16px]">pending_actions</span>
+                <x-icon name="pending_actions" class="text-[16px]" />
                 <span>Pending Approvals</span>
                 @if($this->stats['pending'] > 0)
                     <span class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $this->stats['pending'] }}</span>
@@ -117,7 +117,7 @@ new #[Layout('layouts.app')] class extends Component
             </button>
             <button wire:click="$set('activeTab', 'HISTORY')" 
                     class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 shrink-0 {{ $activeTab === 'HISTORY' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                <span class="material-symbols-outlined text-[16px]">history</span>
+                <x-icon name="history" class="text-[16px]" />
                 <span>Action History</span>
                 @php
                     $historyCount = $this->stats['signed'] + $this->stats['rejected'];
@@ -128,7 +128,8 @@ new #[Layout('layouts.app')] class extends Component
             </button>
         </div>
 
-        <div class="overflow-x-auto custom-scrollbar">
+        <x-skeleton variant="table" :rows="5" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab" />
+        <div wire:loading.remove wire:target="activeTab" class="overflow-x-auto custom-scrollbar">
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
                     <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
@@ -209,9 +210,7 @@ new #[Layout('layouts.app')] class extends Component
                         <tr>
                             <td colspan="{{ $activeTab === 'HISTORY' ? 7 : 6 }}" class="p-16 text-center text-[#43474f]/60 italic">
                                 <div class="flex flex-col items-center gap-3">
-                                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">
-                                        {{ $activeTab === 'PENDING' ? 'task_alt' : 'history' }}
-                                    </span>
+                                    <x-icon :name="$activeTab === 'PENDING' ? 'task_alt' : 'history'" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">
                                         {{ $activeTab === 'PENDING' ? 'No Pending Approvals' : 'No History Found' }}
                                     </p>

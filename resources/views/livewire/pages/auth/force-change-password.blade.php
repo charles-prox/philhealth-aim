@@ -56,7 +56,7 @@ new #[Layout('layouts.guest')] class extends Component
     <div class="bg-[#001e40] p-6 text-white">
         <div class="flex items-center gap-3">
             <div class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
-                <span class="material-symbols-outlined text-[24px] text-amber-300">key</span>
+                <x-icon name="key" class="text-[24px] text-amber-300" />
             </div>
             <div>
                 <h1 class="text-lg font-bold tracking-tight">Change Temporary Password</h1>
@@ -107,7 +107,7 @@ new #[Layout('layouts.guest')] class extends Component
             <div class="pt-2 flex flex-col gap-2">
                 <button type="submit" wire:loading.attr="disabled"
                         class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm transition-all">
-                    <span class="material-symbols-outlined text-[18px]">lock_reset</span>
+                    <x-icon name="lock_reset" class="text-[18px]" />
                     <span>Set New Password &amp; Continue</span>
                 </button>
 

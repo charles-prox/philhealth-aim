@@ -22,7 +22,8 @@
     </div>
 
     {{-- Grouped SVP Categories List --}}
-    <div class="flex flex-col gap-5">
+    <x-skeleton variant="list" :rows="4" wire:loading wire:target="search" />
+    <div wire:loading.remove wire:target="search" class="flex flex-col gap-5">
         @forelse($groupedCategories as $svpCode => $items)
             @php
                 $representative = $items->first();

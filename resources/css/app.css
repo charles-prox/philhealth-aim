@@ -89,3 +89,24 @@
 
 /* Alpine.js x-cloak: hide elements until Alpine initializes */
 [x-cloak] { display: none !important; }
+
+/* Standard Reusable Shimmer & Global Page Loader Animations */
+@keyframes aim-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.aim-shimmer {
+    background: linear-gradient(90deg, #e7e9f0 25%, #f5f6fa 50%, #e7e9f0 75%);
+    background-size: 200% 100%;
+    animation: aim-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes aim-progress-slide {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(300%); }
+}
+
+.aim-progress-slide {
+    animation: aim-progress-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}

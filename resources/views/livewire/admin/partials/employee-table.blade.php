@@ -1,37 +1,33 @@
 {{-- Employee Table Card --}}
 <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden flex flex-col relative">
 
-    <div wire:loading wire:target="search, perPage" class="absolute inset-x-0 bottom-0 top-[57px] bg-white/60 backdrop-blur-[2px] z-50 flex items-center justify-center transition-all">
-        <div class="flex flex-col items-center gap-2">
-            <div class="w-10 h-10 border-4 border-[#eeedf2] border-t-[#001e40] rounded-full animate-spin"></div>
-            <span class="text-[12px] font-bold text-[#001e40] uppercase tracking-widest">Updating View...</span>
-        </div>
-    </div>
-
     {{-- Table Header --}}
     <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap justify-between items-center gap-4">
         <h3 class="font-h2 text-h2 text-[#001e40]">Employee Matrix Registry</h3>
         <div class="flex items-center gap-3">
             <div class="relative">
-                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                 <input wire:model.live.debounce.300ms="search" type="text" placeholder="Search by name, ID, office..."
                        class="pl-9 pr-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all w-64 placeholder-[#43474f]/40"/>
             </div>
             
             <button wire:click="openBulkModal" class="flex items-center gap-2 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-lg text-sm font-bold transition-all">
-                <span class="material-symbols-outlined text-[20px]">group_add</span>
+                <x-icon name="group_add" class="text-[20px]" />
                 Bulk Import
             </button>
 
             <button wire:click="openCreateModal" class="flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white px-4 py-2.5 rounded-lg text-sm font-bold shadow-sm transition-all">
-                <span class="material-symbols-outlined text-[20px]">person_add</span>
+                <x-icon name="person_add" class="text-[20px]" />
                 New Employee
             </button>
         </div>
     </div>
 
+    {{-- Table Skeleton Loading State --}}
+    <x-skeleton variant="table" :rows="7" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, perPage, gotoPage, nextPage, previousPage" />
+
     {{-- Table --}}
-    <div class="overflow-x-auto custom-scrollbar">
+    <div wire:loading.remove wire:target="search, perPage, gotoPage, nextPage, previousPage" class="overflow-x-auto custom-scrollbar">
         <table class="w-full text-left border-collapse">
             <thead>
                 <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">

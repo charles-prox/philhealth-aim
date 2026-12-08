@@ -26,7 +26,7 @@
                 <div class="flex justify-between items-start">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
                     <div class="w-9 h-9 {{ $kpi['icon_bg'] }} rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined {{ $kpi['icon_color'] }} text-[20px]">{{ $kpi['icon'] }}</span>
+                        <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }} text-[20px]" />
                     </div>
                 </div>
                 <p class="text-3xl font-bold text-[#c3c6d1]">—</p>
@@ -66,7 +66,7 @@
                         <tr>
                             <td colspan="6" class="px-6 py-20 text-center">
                                 <div class="flex flex-col items-center gap-3">
-                                    <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">build_circle</span>
+                                    <x-icon name="build_circle" class="text-[56px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40] text-lg">No Repair Requests Found</p>
                                     <p class="text-[13px] text-[#43474f] max-w-xs">No job orders have been filed in the database yet. Maintenance requests will appear here once logged.</p>
                                 </div>
@@ -81,10 +81,10 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter">
             <div class="bg-white p-gutter rounded-xl border border-[#c3c6d1] shadow-sm">
                 <h4 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined">pie_chart</span>Repair Categories
+                    <x-icon name="pie_chart" />Repair Categories
                 </h4>
                 <div class="py-12 text-center flex flex-col items-center gap-3">
-                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">pie_chart</span>
+                    <x-icon name="pie_chart" class="text-[48px] text-[#c3c6d1]" />
                     <p class="font-bold text-[#001e40]">No Category Data</p>
                     <p class="text-[13px] text-[#43474f]">Repair category breakdown will appear once job orders are filed.</p>
                 </div>
@@ -92,10 +92,10 @@
 
             <div class="bg-white p-gutter rounded-xl border border-[#c3c6d1] shadow-sm flex flex-col justify-center">
                 <h4 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined">health_and_safety</span>System Health Overview
+                    <x-icon name="health_and_safety" />System Health Overview
                 </h4>
                 <div class="py-12 text-center flex flex-col items-center gap-3">
-                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">engineering</span>
+                    <x-icon name="engineering" class="text-[48px] text-[#c3c6d1]" />
                     <p class="font-bold text-[#001e40]">No Maintenance Metrics Yet</p>
                     <p class="text-[13px] text-[#43474f]">Regional equipment health statistics will calculate automatically once repair logs exist.</p>
                 </div>

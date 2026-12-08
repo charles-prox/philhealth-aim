@@ -48,7 +48,7 @@
                     <tr>
                         <td colspan="6" class="px-6 py-16 text-center">
                             <div class="flex flex-col items-center gap-2 text-[#43474f]">
-                                <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">approval</span>
+                                <x-icon name="approval" class="text-[48px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40]">No PRs in CU Processing Queue</p>
                                 <p class="text-xs max-w-sm">Receive an incoming transmittal from GSU first to check and stamp PRs.</p>
                             </div>

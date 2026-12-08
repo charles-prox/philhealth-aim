@@ -177,14 +177,14 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Flash Status --}}
     @if(session('cob_status'))
     <div class="flex items-center gap-3 p-4 bg-[#d5e3ff] border border-[#001e40]/20 text-[#001e40] rounded-xl text-sm font-bold">
-        <span class="material-symbols-outlined text-[20px]">check_circle</span>
+        <x-icon name="check_circle" class="text-[20px]" />
         {{ session('cob_status') }}
     </div>
     @endif
 
     @if(session('cob_error'))
     <div class="flex items-center gap-3 p-4 bg-[#ffdbca] border border-[#723610]/20 text-[#723610] rounded-xl text-sm font-bold">
-        <span class="material-symbols-outlined text-[20px]">error</span>
+        <x-icon name="error" class="text-[20px]" />
         {{ session('cob_error') }}
     </div>
     @endif
@@ -199,11 +199,11 @@ new #[Layout('layouts.app')] class extends Component
         <div class="hidden md:flex items-center gap-3 relative z-10">
             <button wire:click="$set('showYearForm', true)"
                     class="flex items-center gap-2 px-4 py-2.5 bg-white text-[#001e40] font-bold text-sm rounded-lg hover:bg-[#eeedf2] active:scale-95 transition-all shadow-md">
-                <span class="material-symbols-outlined text-[20px]">add</span>New Budget Year
+                <x-icon name="add" class="text-[20px]" />New Budget Year
             </button>
             <button wire:click="$set('showVersionForm', true)"
                     class="flex items-center gap-2 px-4 py-2.5 bg-[#a7c8ff] text-[#001b3c] font-bold text-sm rounded-lg hover:opacity-90 active:scale-95 transition-all shadow-md">
-                <span class="material-symbols-outlined text-[20px]">folder_open</span>New COB Version
+                <x-icon name="folder_open" class="text-[20px]" />New COB Version
             </button>
         </div>
         <div class="absolute -right-8 -top-8 w-48 h-48 rounded-full bg-white/5 pointer-events-none"></div>
@@ -229,7 +229,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="flex justify-between items-start">
                 <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
                 <div class="w-9 h-9 {{ $kpi['bg'] }} rounded-xl flex items-center justify-center">
-                    <span class="material-symbols-outlined {{ $kpi['ic'] }} text-[20px]">{{ $kpi['icon'] }}</span>
+                    <x-icon :name="$kpi['icon']" class="{{ $kpi['ic'] }} text-[20px]" />
                 </div>
             </div>
             @if($kpi['value'] !== null)
@@ -251,7 +251,7 @@ new #[Layout('layouts.app')] class extends Component
         <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex justify-between items-center">
             <div class="flex items-center gap-4">
                 <div class="w-12 h-12 rounded-xl {{ $year->status === 'OPEN' ? 'bg-[#001e40]' : 'bg-[#eeedf2]' }} flex items-center justify-center">
-                    <span class="material-symbols-outlined {{ $year->status === 'OPEN' ? 'text-[#a7c8ff]' : 'text-[#43474f]' }} text-[24px]">calendar_month</span>
+                    <x-icon class="{{ $year->status === 'OPEN' ? 'text-[#a7c8ff]' : 'text-[#43474f]' }} text-[24px]">calendar_month</x-icon>
                 </div>
                 <div>
                     <div class="flex items-center gap-2">
@@ -266,12 +266,12 @@ new #[Layout('layouts.app')] class extends Component
                 @if($year->status !== 'OPEN')
                 <button wire:click="activateYear('{{ $year->id }}')"
                         class="flex items-center gap-2 px-3 py-2 border border-[#c3c6d1] text-[#43474f] text-sm font-bold rounded-lg hover:border-[#001e40] hover:text-[#001e40] transition-all">
-                    <span class="material-symbols-outlined text-[18px]">power_settings_new</span>Set Active
+                    <x-icon name="power_settings_new" class="text-[18px]" />Set Active
                 </button>
                 @endif
                 <button wire:click="prepareVersion('{{ $year->id }}')"
                         class="flex items-center gap-2 px-3 py-2 bg-[#001e40] text-white text-sm font-bold rounded-lg hover:bg-[#003366] active:scale-95 transition-all">
-                    <span class="material-symbols-outlined text-[18px]">add</span>New Version
+                    <x-icon name="add" class="text-[18px]" />New Version
                 </button>
             </div>
         </div>
@@ -287,7 +287,7 @@ new #[Layout('layouts.app')] class extends Component
         @endphp
         @if($planVersions->isEmpty())
         <div class="py-12 text-center flex flex-col items-center gap-3">
-            <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">folder_open</span>
+            <x-icon name="folder_open" class="text-[48px] text-[#c3c6d1]" />
             <p class="font-bold text-[#001e40]">No COB Versions Yet</p>
             <p class="text-[13px] text-[#43474f]">Create the first version (e.g., "Original") to begin the upload process.</p>
         </div>
@@ -308,13 +308,13 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     </div>
                     <div class="flex items-center gap-4 text-[11px] text-[#43474f] font-bold uppercase tracking-wider">
-                        <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">list_alt</span>{{ number_format($ver->cobItems()->count()) }} items</span>
-                        <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">account_balance</span>₱{{ number_format($ver->cobItems()->sum('recom_amount')/1000000, 2) }}M</span>
-                        <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">schedule</span>Created {{ $ver->created_at->diffForHumans() }}</span>
+                        <span class="flex items-center gap-1"><x-icon name="list_alt" class="text-[14px]" />{{ number_format($ver->cobItems()->count()) }} items</span>
+                        <span class="flex items-center gap-1"><x-icon name="account_balance" class="text-[14px]" />₱{{ number_format($ver->cobItems()->sum('recom_amount')/1000000, 2) }}M</span>
+                        <span class="flex items-center gap-1"><x-icon name="schedule" class="text-[14px]" />Created {{ $ver->created_at->diffForHumans() }}</span>
                     </div>
                     @if($ver->remarks)
                         <div class="mt-2 flex gap-2 items-start text-[12px] text-[#43474f] bg-[#f4f3f8] p-2 rounded-lg border border-[#c3c6d1]/50">
-                            <span class="material-symbols-outlined text-[16px] text-[#001e40] mt-0.5">comment</span>
+                            <x-icon name="comment" class="text-[16px] text-[#001e40] mt-0.5" />
                             <p class="leading-relaxed"><span class="font-bold text-[#001e40] uppercase text-[10px] mr-1">Justification:</span>{{ $ver->remarks }}</p>
                         </div>
                     @endif
@@ -327,7 +327,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endphp
                         <div class="mt-3 flex flex-wrap items-center gap-3 bg-[#f9f9fe] border border-[#c3c6d1]/50 p-3 rounded-xl max-w-3xl">
                             <div class="flex items-center gap-2">
-                                <span class="material-symbols-outlined text-[#001e40] text-[18px]">gavel</span>
+                                <x-icon name="gavel" class="text-[#001e40] text-[18px]" />
                                 <span class="text-xs font-bold text-[#001e40]">APP Status:</span>
                             </div>
                             
@@ -351,14 +351,14 @@ new #[Layout('layouts.app')] class extends Component
                             <div class="ml-auto flex items-center gap-2">
                                 @if($appHeader)
                                     <a href="{{ route('procurement.app.items', $appHeader->id) }}" wire:navigate class="border border-[#c3c6d1] text-[#001e40] hover:bg-[#001e40]/5 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all">
-                                        <span class="material-symbols-outlined text-[16px]">list_alt</span>
+                                        <x-icon name="list_alt" class="text-[16px]" />
                                         View APP Items
                                     </a>
                                 @endif
 
                                 @hasanyrole('Admin Head|Admin')
                                     <button type="button" @click="$dispatch('open-app-modal', { year: {{ $year->fiscal_year }} })" class="bg-[#001e40] text-white hover:bg-[#003366] px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all">
-                                        <span class="material-symbols-outlined text-[16px]">publish</span>
+                                        <x-icon name="publish" class="text-[16px]" />
                                         APP Upload & Activation
                                     </button>
                                 @endhasanyrole
@@ -372,7 +372,7 @@ new #[Layout('layouts.app')] class extends Component
                     @if($ver->status === 'DRAFT' && !str_contains($ver->version_name, 'Revision'))
                         <button wire:click="openUploadModal('{{ $ver->id }}')"
                                class="flex items-center gap-2 px-4 py-2.5 border-2 border-dashed border-[#001e40]/30 text-[#001e40] font-bold text-sm rounded-lg hover:border-[#001e40] hover:bg-[#f4f3f8] transition-all relative">
-                            <span class="material-symbols-outlined text-[20px]">upload_file</span>
+                            <x-icon name="upload_file" class="text-[20px]" />
                             <span>Upload WFP Excel</span>
                         </button>
                     @endif
@@ -385,26 +385,26 @@ new #[Layout('layouts.app')] class extends Component
                                 onConfirm: () => $wire.activateVersion('{{ $ver->id }}')
                             })"
                             class="flex items-center gap-2 px-4 py-2.5 bg-green-700 text-white font-bold text-sm rounded-lg hover:bg-green-800 active:scale-95 transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[20px]">check_circle</span>Approve
+                        <x-icon name="check_circle" class="text-[20px]" />Approve
                     </button>
                     @endif
 
                     @if(($ver->status === 'APPROVED' || $ver->is_active) && !$year->versions->contains('status', 'DRAFT'))
                     <button wire:click="createRevision('{{ $ver->id }}')"
                             class="flex items-center gap-2 px-4 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-lg hover:bg-[#003366] active:scale-95 transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[20px]">content_copy</span>Create Revision
+                        <x-icon name="content_copy" class="text-[20px]" />Create Revision
                     </button>
                     @elseif($ver->status === 'APPROVED' || $ver->is_active)
                     <button disabled
                             class="flex items-center gap-2 px-4 py-2.5 bg-[#c3c6d1] text-[#43474f] font-bold text-sm rounded-lg cursor-not-allowed opacity-60"
                             title="A draft revision already exists for this year. Approve or delete it first.">
-                        <span class="material-symbols-outlined text-[20px]">block</span>Create Revision
+                        <x-icon name="block" class="text-[20px]" />Create Revision
                     </button>
                     @endif
 
                     @if($ver->status === 'SUPERSEDED')
                     <div class="flex items-center gap-2 px-4 py-2.5 bg-orange-50 border border-orange-200 text-orange-800 font-bold text-sm rounded-lg">
-                        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings:'FILL' 1;">archive</span>Archived
+                        <x-icon name="archive" class="text-[20px]" />Archived
                     </div>
                     @endif
 
@@ -437,7 +437,7 @@ new #[Layout('layouts.app')] class extends Component
                     <!-- Locked State Placeholder: Informational Banner matching MD3 Design Tokens -->
                     <div class="bg-[#eeedf2]/40 p-5 rounded-2xl border border-dashed border-[#c3c6d1] flex items-center gap-4 text-[#43474f]">
                         <div class="w-12 h-12 rounded-full bg-[#f4f3f8] flex items-center justify-center text-[#001e40] flex-shrink-0">
-                            <span class="material-symbols-outlined text-2xl">lock_clock</span>
+                            <x-icon name="lock_clock" class="text-2xl" />
                         </div>
                         <div>
                             <h4 class="text-xs font-bold uppercase tracking-wider text-[#001e40]">APP Upload & Activation Locked</h4>
@@ -452,12 +452,12 @@ new #[Layout('layouts.app')] class extends Component
     </div>
     @empty
     <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm py-20 text-center flex flex-col items-center gap-4">
-        <span class="material-symbols-outlined text-[64px] text-[#c3c6d1]">account_balance</span>
+        <x-icon name="account_balance" class="text-[64px] text-[#c3c6d1]" />
         <p class="font-bold text-[#001e40] text-xl">No Budget Years Configured</p>
         <p class="text-sm text-[#43474f] max-w-sm">Create a Budget Year to begin the COB initialization process. This is the foundation for all procurement and inventory tracking.</p>
         <button wire:click="$set('showYearForm', true)"
                 class="flex items-center gap-2 px-5 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-lg hover:bg-[#003366] active:scale-95 transition-all shadow-md mt-2">
-            <span class="material-symbols-outlined text-[20px]">add</span>Create First Budget Year
+            <x-icon name="add" class="text-[20px]" />Create First Budget Year
         </button>
     </div>
     @endforelse

@@ -12,15 +12,15 @@
                 <div class="flex justify-between items-start mb-3">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
                     <div class="w-9 h-9 {{ $kpi['icon_bg'] }} rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined {{ $kpi['icon_color'] }} text-[20px]">{{ $kpi['icon'] }}</span>
+                        <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }} text-[20px]" />
                     </div>
                 </div>
                 @if($kpi['value'] !== null)
                     <p class="text-3xl font-bold text-[#001e40]">{{ $kpi['value'] }}</p>
                     <p class="text-[11px] {{ $kpi['trend_color'] ?: 'text-[#43474f]' }} mt-2 font-bold uppercase tracking-wider flex items-center gap-1">
-                        @if($kpi['trend'] === 'up')    <span class="material-symbols-outlined text-[14px]">trending_up</span>
-                        @elseif($kpi['trend'] === 'alert') <span class="material-symbols-outlined text-[14px]">warning</span>
-                        @elseif($kpi['trend'] === 'check') <span class="material-symbols-outlined text-[14px]">check_circle</span>
+                        @if($kpi['trend'] === 'up')    <x-icon name="trending_up" class="text-[14px]" />
+                        @elseif($kpi['trend'] === 'alert') <x-icon name="warning" class="text-[14px]" />
+                        @elseif($kpi['trend'] === 'check') <x-icon name="check_circle" class="text-[14px]" />
                         @endif
                         {{ $kpi['sub'] }}
                     </p>
@@ -35,18 +35,18 @@
         {{-- Tab Switching --}}
         <div class="flex border-b border-[#c3c6d1] gap-6">
             <button wire:click="$set('activeTab', 'registry')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'registry' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-                <span class="material-symbols-outlined text-[18px]">format_list_bulleted</span>
+                <x-icon name="format_list_bulleted" class="text-[18px]" />
                 Procurement Registry
             </button>
             <button wire:click="$set('activeTab', 'triage')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 relative {{ $activeTab === 'triage' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                <x-icon name="move_to_inbox" class="text-[18px]" />
                 GSU Inbox
                 @if($triageCount > 0)
                     <span class="px-2 py-0.5 text-[10px] font-black bg-[#ba1a1a] text-white rounded-full animate-pulse">{{ $triageCount }}</span>
                 @endif
             </button>
             <button wire:click="$set('activeTab', 'transmittals')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 relative {{ $activeTab === 'transmittals' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-                <span class="material-symbols-outlined text-[18px]">send</span>
+                <x-icon name="send" class="text-[18px]" />
                 Transmittals (to CU)
                 @if($readyTransmittalCount > 0)
                     <span class="px-2 py-0.5 text-[10px] font-black bg-[#001e40] text-white rounded-full">{{ $readyTransmittalCount }}</span>

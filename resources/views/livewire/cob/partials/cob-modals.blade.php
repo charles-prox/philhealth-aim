@@ -10,7 +10,7 @@
                 <p class="text-[13px] text-[#43474f] mt-1">Define a new fiscal period for the COB system.</p>
             </div>
             <button wire:click="$set('showYearForm', false)" class="p-1.5 rounded-lg hover:bg-[#eeedf2] text-[#43474f] transition-all">
-                <span class="material-symbols-outlined">close</span>
+                <x-icon name="close" />
             </button>
         </div>
         <div class="space-y-4">
@@ -38,7 +38,7 @@
                 <p class="text-[13px] text-[#43474f] mt-1">Create a version container before uploading the WFP Excel file.</p>
             </div>
             <button wire:click="$set('showVersionForm', false)" class="p-1.5 rounded-lg hover:bg-[#eeedf2] text-[#43474f] transition-all">
-                <span class="material-symbols-outlined">close</span>
+                <x-icon name="close" />
             </button>
         </div>
         <div class="space-y-4">
@@ -73,7 +73,7 @@
                 <p class="text-[13px] text-[#43474f] mt-1">Upload the Work and Financial Plan (Excel/CSV) for processing.</p>
             </div>
             <button wire:click="$set('showUploadModal', false)" class="p-1.5 rounded-lg hover:bg-[#eeedf2] text-[#43474f] transition-all">
-                <span class="material-symbols-outlined">close</span>
+                <x-icon name="close" />
             </button>
         </div>
 
@@ -87,7 +87,7 @@
                 @if(!$wfpFile)
                     <div class="flex flex-col items-center gap-4">
                         <div class="w-16 h-16 rounded-full bg-[#f4f3f8] flex items-center justify-center">
-                            <span class="material-symbols-outlined text-[32px] text-[#001e40]">cloud_upload</span>
+                            <x-icon name="cloud_upload" class="text-[32px] text-[#001e40]" />
                         </div>
                         <div>
                             <p class="font-bold text-[#001e40]">Click to upload or drag and drop</p>
@@ -101,7 +101,7 @@
                 @else
                     <div class="flex flex-col items-center gap-4">
                         <div class="w-16 h-16 rounded-full bg-green-50 flex items-center justify-center">
-                            <span class="material-symbols-outlined text-[32px] text-green-700">description</span>
+                            <x-icon name="description" class="text-[32px] text-green-700" />
                         </div>
                         <div>
                             <p class="font-bold text-green-800">File Selected</p>
@@ -113,7 +113,7 @@
 
                 <div wire:loading wire:target="wfpFile" class="absolute inset-0 bg-white/80 backdrop-blur-[2px] flex items-center justify-center rounded-2xl">
                     <div class="flex flex-col items-center gap-3">
-                        <span class="material-symbols-outlined animate-spin text-[32px] text-[#001e40]">sync</span>
+                        <x-icon name="sync" class="animate-spin text-[32px] text-[#001e40]" />
                         <span class="text-sm font-bold text-[#001e40]">Uploading to server...</span>
                     </div>
                 </div>
@@ -122,14 +122,14 @@
             @if($wfpFile && !$uploading)
                 <button wire:click="uploadWfp" 
                         class="w-full bg-[#001e40] text-white font-bold py-4 rounded-xl hover:bg-[#003366] transition-all shadow-lg flex items-center justify-center gap-3">
-                    <span class="material-symbols-outlined">play_circle</span>
+                    <x-icon name="play_circle" />
                     Process & Map Budget DNA
                 </button>
             @endif
 
             @if($uploading)
                 <div class="w-full bg-[#f4f3f8] rounded-xl p-6 flex flex-col items-center gap-4">
-                    <span class="material-symbols-outlined animate-spin text-[40px] text-[#001e40]">database</span>
+                    <x-icon name="database" class="animate-spin text-[40px] text-[#001e40]" />
                     <div class="text-center">
                         <p class="font-bold text-[#001e40]">Processing Budget Items...</p>
                         <p class="text-[12px] text-[#43474f] mt-1">Please do not close this window. We are seeding the database using optimized chunking.</p>
@@ -154,13 +154,13 @@
                 <p class="text-[13px] text-[#43474f] mt-1">Initialize a new draft version. The current version will remain active until the revision is approved.</p>
             </div>
             <button wire:click="$set('showRevisionModal', false)" class="p-1.5 rounded-lg hover:bg-[#eeedf2] text-[#43474f] transition-all">
-                <span class="material-symbols-outlined">close</span>
+                <x-icon name="close" />
             </button>
         </div>
         
         <div class="space-y-4">
             <div class="p-4 bg-blue-50 border border-blue-100 rounded-xl flex gap-3">
-                <span class="material-symbols-outlined text-blue-600 text-[20px]">info</span>
+                <x-icon name="info" class="text-blue-600 text-[20px]" />
                 <p class="text-[12px] text-blue-800 leading-snug">
                     All budget lines and current encumbrances will be cloned into a new <b>DRAFT</b> version.
                 </p>
@@ -178,7 +178,7 @@
             <x-primary-button variant="secondary" wire:click="$set('showRevisionModal', false)" wire:loading.attr="disabled">Cancel</x-primary-button>
             <x-primary-button wire:click="confirmRevision" wire:loading.attr="disabled" wire:target="confirmRevision" class="min-w-[180px]">
                 <span class="flex items-center justify-center gap-2 whitespace-nowrap">
-                    <span wire:loading.remove wire:target="confirmRevision" class="material-symbols-outlined text-[20px]">content_copy</span>
+                    <x-icon name="content_copy" wire:loading.remove wire:target="confirmRevision" class="text-[20px]" />
                     <svg wire:loading wire:target="confirmRevision" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -203,13 +203,13 @@
         <div class="p-8 text-center">
             @if($importError)
                 <div class="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <span class="material-symbols-outlined text-[40px] text-red-600">error</span>
+                    <x-icon name="error" class="text-[40px] text-red-600" />
                 </div>
                 <h3 class="text-xl font-bold text-[#001e40]">Import Failed</h3>
                 <p class="text-sm text-[#43474f] mt-2 leading-relaxed">{{ $importError }}</p>
             @else
                 <div class="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <span class="material-symbols-outlined text-[40px] text-green-600">check_circle</span>
+                    <x-icon name="check_circle" class="text-[40px] text-green-600" />
                 </div>
                 <h3 class="text-xl font-bold text-[#001e40]">Import Successful</h3>
                 <div class="mt-4 p-4 bg-[#f4f3f8] rounded-2xl inline-block">
@@ -245,13 +245,13 @@
         <div class="flex justify-between items-start mb-4 pb-4 border-b border-[#eeedf2]">
             <div>
                 <h3 class="text-lg font-bold text-[#001e40] flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[24px]">gavel</span>
+                    <x-icon name="gavel" class="text-[24px]" />
                     APP Upload & Activation (FY {{ $appModalYear }})
                 </h3>
                 <p class="text-xs text-[#43474f] mt-1">Upload CSV layout files, final signed PDF, and activate the procurement portal for this fiscal year.</p>
             </div>
             <button wire:click="$set('showAppModal', false)" class="p-1.5 rounded-lg hover:bg-[#eeedf2] text-[#43474f] transition-all">
-                <span class="material-symbols-outlined">close</span>
+                <x-icon name="close" />
             </button>
         </div>
         

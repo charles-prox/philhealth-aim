@@ -65,7 +65,7 @@
                 </div>
             @empty
                 <div class="px-6 py-16 text-center flex flex-col items-center gap-2 text-[#43474f]">
-                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">inbox</span>
+                    <x-icon name="inbox" class="text-[48px] text-[#c3c6d1]" />
                     <p class="font-bold text-[#001e40]">No Incoming Transmittals</p>
                     <p class="text-xs max-w-sm">All transmittals forwarded from GSU Procurement have been received.</p>
                 </div>

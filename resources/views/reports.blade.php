@@ -14,7 +14,7 @@
             <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex flex-col justify-between h-32 {{ $kpi['accent'] }}">
                 <div class="flex justify-between items-start">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
-                    <span class="material-symbols-outlined {{ $kpi['icon_color'] }}">{{ $kpi['icon'] }}</span>
+                    <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }}" />
                 </div>
                 <div class="text-2xl font-bold text-[#c3c6d1]">—</div>
                 <div class="text-[11px] text-[#c3c6d1] font-bold uppercase tracking-wider">No data yet</div>
@@ -29,7 +29,7 @@
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-gutter flex flex-col gap-5">
                 <div>
                     <h3 class="font-h2 text-h2 text-[#001e40] flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[#001e40] bg-[#eeedf2] p-1.5 rounded-lg">bolt</span>
+                        <x-icon name="bolt" class="text-[#001e40] bg-[#eeedf2] p-1.5 rounded-lg" />
                         Quick Generate
                     </h3>
                     <p class="text-[12px] text-[#43474f] mt-1">Select a report type and date range to export.</p>
@@ -74,7 +74,7 @@
                     <h3 class="font-h2 text-h2 text-[#001e40]">Recent Reports</h3>
                     <div class="flex gap-2">
                         <div class="relative">
-                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                            <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                             <input type="text" placeholder="Search reports..." class="pl-9 pr-4 py-2 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all w-48 placeholder-[#43474f]/40"/>
                         </div>
                         <x-icon-button icon="filter_list" variant="secondary" tooltip="Filter Reports" />
@@ -96,7 +96,7 @@
                             <tr>
                                 <td colspan="6" class="px-6 py-20 text-center">
                                     <div class="flex flex-col items-center gap-3">
-                                        <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">assessment</span>
+                                        <x-icon name="assessment" class="text-[56px] text-[#c3c6d1]" />
                                         <p class="font-bold text-[#001e40] text-lg">No Reports Generated Yet</p>
                                         <p class="text-[13px] text-[#43474f] max-w-xs">Generated PDF, Excel, and CSV reports will appear here once created from the database.</p>
                                     </div>
@@ -112,7 +112,7 @@
         <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-gutter">
             <div class="flex justify-between items-center mb-4">
                 <h3 class="font-h2 text-h2 text-[#001e40] flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[#001e40] bg-[#eeedf2] p-1.5 rounded-lg">calendar_month</span>
+                    <x-icon name="calendar_month" class="text-[#001e40] bg-[#eeedf2] p-1.5 rounded-lg" />
                     Scheduled Reports
                 </h3>
                 <x-primary-button variant="secondary" icon="add">
@@ -120,7 +120,7 @@
                 </x-primary-button>
             </div>
             <div class="py-12 text-center flex flex-col items-center gap-2 text-[#43474f]">
-                <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">event_busy</span>
+                <x-icon name="event_busy" class="text-[48px] text-[#c3c6d1]" />
                 <p class="font-bold text-[#001e40]">No Scheduled Reports Configured</p>
                 <p class="text-xs max-w-sm">Automated recurring reports will appear here once schedules are configured.</p>
             </div>

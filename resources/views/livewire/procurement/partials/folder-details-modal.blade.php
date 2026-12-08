@@ -18,7 +18,7 @@
                     <span class="font-mono text-xs text-[#43474f]/70 bg-[#eeedf2]/50 px-2 py-0.5 rounded border border-[#c3c6d1] font-bold">{{ $vf->tracking_number }}</span>
                 </div>
                 <button wire:click="closeDetails" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
-                    <span class="material-symbols-outlined text-[20px] font-bold">close</span>
+                    <x-icon name="close" class="text-[20px] font-bold" />
                 </button>
             </div>
 
@@ -147,9 +147,7 @@
                             @foreach($vf->attachments as $attach)
                                 <div class="p-3 bg-white border border-[#eeedf2] rounded-xl flex items-center justify-between text-xs shadow-2xs">
                                     <span class="flex items-center gap-2 truncate pr-2">
-                                        <span class="material-symbols-outlined text-[18px] text-[#001e40]/60">
-                                            {{ str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description' }}
-                                        </span>
+                                        <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[18px] text-[#001e40]/60" />
                                         <span class="truncate font-semibold text-[#001e40]">{{ $attach->original_name }}</span>
                                         <span class="text-[9px] px-1.5 py-0.5 bg-[#eeedf2] text-[#43474f] rounded font-bold uppercase">{{ str_replace('SYSTEM_', '', $attach->attachment_type) }}</span>
                                     </span>

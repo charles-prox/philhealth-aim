@@ -17,7 +17,7 @@
                     <h3 class="text-sm font-bold text-[#001e40] uppercase tracking-wider">Purchase Request Compilation Wizard</h3>
                 @endif
                 <button x-on:click="$dispatch('close-pr-creation')" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
-                    <span class="material-symbols-outlined text-[20px] font-bold">close</span>
+                    <x-icon name="close" class="text-[20px] font-bold" />
                 </button>
             </div>
 

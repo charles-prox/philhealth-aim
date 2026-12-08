@@ -2,7 +2,7 @@
 <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter">
     <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
         <div class="w-12 h-12 bg-[#eeedf2] rounded-xl flex items-center justify-center">
-            <span class="material-symbols-outlined text-[#001e40] text-[26px]">group</span>
+            <x-icon name="group" class="text-[#001e40] text-[26px]" />
         </div>
         <div>
             <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Total Users</p>
@@ -11,7 +11,7 @@
     </div>
     <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
         <div class="w-12 h-12 bg-green-50 rounded-xl flex items-center justify-center">
-            <span class="material-symbols-outlined text-green-700 text-[26px]">how_to_reg</span>
+            <x-icon name="how_to_reg" class="text-green-700 text-[26px]" />
         </div>
         <div>
             <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Active Accounts</p>
@@ -20,7 +20,7 @@
     </div>
     <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
         <div class="w-12 h-12 bg-[#ffdad6] rounded-xl flex items-center justify-center">
-            <span class="material-symbols-outlined text-[#ba1a1a] text-[26px]">person_off</span>
+            <x-icon name="person_off" class="text-[#ba1a1a] text-[26px]" />
         </div>
         <div>
             <p class="text-[12px] font-bold text-[#ba1a1a] uppercase tracking-wider">Deactivated</p>
@@ -29,7 +29,7 @@
     </div>
     <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
         <div class="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center">
-            <span class="material-symbols-outlined text-indigo-700 text-[26px]">badge</span>
+            <x-icon name="badge" class="text-indigo-700 text-[26px]" />
         </div>
         <div>
             <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Linked to HR</p>

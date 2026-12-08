@@ -14,7 +14,7 @@
                     </p>
                 </div>
                 <button wire:click="$set('showEmployeeModal', false)" class="p-1.5 rounded-lg text-[#43474f] hover:bg-[#eeedf2] transition-colors">
-                    <span class="material-symbols-outlined">close</span>
+                    <x-icon name="close" />
                 </button>
             </div>
 
@@ -79,7 +79,7 @@
                     </button>
                     <button type="submit"
                             class="px-5 py-2 bg-[#001e40] text-white text-sm font-bold rounded-lg hover:bg-[#003272] transition-colors flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[18px]">save</span>
+                        <x-icon name="save" class="text-[18px]" />
                         {{ $editingEmployeeId ? 'Save Changes' : 'Add Employee' }}
                     </button>
                 </div>
@@ -102,7 +102,7 @@
                     </p>
                 </div>
                 <button wire:click="$set('showBulkModal', false)" class="p-1.5 rounded-lg text-[#43474f] hover:bg-[#eeedf2] transition-colors">
-                    <span class="material-symbols-outlined">close</span>
+                    <x-icon name="close" />
                 </button>
             </div>
 
@@ -112,7 +112,7 @@
                 {{-- Parsing Format Guideline --}}
                 <div class="p-4 bg-indigo-50/50 border border-indigo-200 rounded-xl space-y-2 text-xs text-[#001b3c]">
                     <p class="font-bold uppercase flex items-center gap-1.5 text-indigo-900">
-                        <span class="material-symbols-outlined text-[18px]">info</span> Required Columns Format (Tab or Comma Separated):
+                        <x-icon name="info" class="text-[18px]" /> Required Columns Format (Tab or Comma Separated):
                     </p>
                     <p class="font-mono bg-white p-2 rounded border border-indigo-100 text-[10px]">
                         ID_Number &emsp; Fullname &emsp; Designation &emsp; Salary_Grade &emsp; Office_Acronym &emsp; Sub_Office (Optional) &emsp; Status (Optional)
@@ -134,7 +134,7 @@
                 @if(!empty($bulkResults))
                     <div class="p-4 rounded-xl border {{ empty($bulkResults['skipped']) ? 'bg-green-50 border-green-200 text-green-950' : 'bg-amber-50 border-amber-200 text-amber-950' }} text-xs space-y-2">
                         <p class="font-bold flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-[18px]">analytics</span>
+                            <x-icon name="analytics" class="text-[18px]" />
                             Import Summary:
                         </p>
                         <ul class="list-disc pl-5 space-y-1">
@@ -162,7 +162,7 @@
                     </button>
                     <button type="button" wire:click="importBulk"
                             class="px-5 py-2 bg-[#001e40] text-white text-sm font-bold rounded-lg hover:bg-[#003272] transition-colors flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[18px]">publish</span>
+                        <x-icon name="publish" class="text-[18px]" />
                         Parse & Import
                     </button>
                 </div>

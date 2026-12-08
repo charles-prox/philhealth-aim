@@ -7,11 +7,11 @@
         <div class="bg-white border border-[#eeedf2] rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div class="flex justify-between items-center border-b border-[#eeedf2] pb-4">
                 <h4 class="text-base font-bold text-[#001e40] flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[24px]">history</span>
+                    <x-icon name="history" class="text-[24px]" />
                     Audit Trail: {{ $historyFolder?->pr_number ?? $historyFolder?->tracking_number }}
                 </h4>
                 <button wire:click="closeHistory" class="p-1.5 hover:bg-[#eeedf2] rounded-lg transition-colors">
-                    <span class="material-symbols-outlined text-[18px]">close</span>
+                    <x-icon name="close" class="text-[18px]" />
                 </button>
             </div>
 
@@ -64,7 +64,7 @@
                     </div>
                 @else
                     <div class="text-center py-10 space-y-2 text-[#43474f]">
-                        <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">history_toggle_off</span>
+                        <x-icon name="history_toggle_off" class="text-[48px] text-[#c3c6d1]" />
                         <p class="text-sm font-bold text-[#001e40]">No Activity Logged</p>
                         <p class="text-[11px] max-w-xs mx-auto">This Purchase Request has not transitioned states yet. Activities will be logged as signatures are routed.</p>
                     </div>

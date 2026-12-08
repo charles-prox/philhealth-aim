@@ -231,7 +231,7 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Breadcrumb / Header --}}
     <div class="flex items-center justify-between">
         <a href="{{ route('procurement.admin') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
-            <span class="material-symbols-outlined text-sm">arrow_back</span>
+            <x-icon name="arrow_back" class="text-sm" />
             Back to GSU Desk
         </a>
         <div class="flex items-center gap-3">
@@ -273,9 +273,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endphp
                         <button wire:click="$set('activeTab', {{ $index }})"
                                 class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $activeTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                            <span class="material-symbols-outlined text-[16px]">
-                                {{ str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description' }}
-                            </span>
+                            <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[16px]" />
                             <span>{{ $displayName }}</span>
                         </button>
                     @empty
@@ -288,7 +286,7 @@ new #[Layout('layouts.app')] class extends Component
                     @if(is_null($folder->gsu_received_at))
                         <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[#f9f9fe]">
                             <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
-                                <span class="material-symbols-outlined text-[36px]">mark_email_unread</span>
+                                <x-icon name="mark_email_unread" class="text-[36px]" />
                             </div>
                             <h4 class="text-lg font-bold text-[#001e40]">Receive Transmittal First</h4>
                             <p class="text-xs text-[#43474f] max-w-md mt-2 leading-relaxed">
@@ -297,7 +295,7 @@ new #[Layout('layouts.app')] class extends Component
                             <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
                                wire:navigate
                                class="mt-5 inline-flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold px-5 py-3 rounded-xl text-xs shadow-sm transition-all">
-                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                <x-icon name="move_to_inbox" class="text-[18px]" />
                                 <span>Go to Transmittals Page to Receive</span>
                             </a>
                         </div>
@@ -319,7 +317,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     @else
                         <div class="flex flex-col items-center justify-center h-full text-xs text-[#43474f]/50 italic gap-2">
-                            <span class="material-symbols-outlined text-[36px] text-[#c3c6d1]">find_in_page</span>
+                            <x-icon name="find_in_page" class="text-[36px] text-[#c3c6d1]" />
                             <span>No compliance documents compiled yet for this request.</span>
                         </div>
                     @endif
@@ -387,14 +385,14 @@ new #[Layout('layouts.app')] class extends Component
                     @if(is_null($folder->gsu_received_at))
                         <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-900">
                             <div class="font-bold flex items-center gap-1.5">
-                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                <x-icon name="move_to_inbox" class="text-[18px]" />
                                 Receive on Transmittals First
                             </div>
                             <p><strong>{{ $folder->tracking_number }}</strong> must be received through the checklist on the <strong>Transmittals</strong> page before the attachment checklist and PR numbering are unlocked.</p>
                             <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
                                wire:navigate
                                class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-xs">
-                                <span class="material-symbols-outlined text-[16px]">move_to_inbox</span>
+                                <x-icon name="move_to_inbox" class="text-[16px]" />
                                 <span>Open Transmittals</span>
                             </a>
                         </div>
@@ -404,7 +402,7 @@ new #[Layout('layouts.app')] class extends Component
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <h4 class="text-xs font-bold uppercase tracking-wider text-[#001e40] flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined text-[18px]">checklist</span>
+                                    <x-icon name="checklist" class="text-[18px]" />
                                     {{ $svpCode }} Document Checklist
                                 </h4>
                                 <p class="text-[10px] text-[#43474f] mt-0.5 leading-snug">
@@ -495,8 +493,8 @@ new #[Layout('layouts.app')] class extends Component
                                 wire:loading.attr="disabled"
                                 @disabled(!$this->canAssignPrNumber)
                                 class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm disabled:opacity-40 disabled:cursor-not-allowed">
-                            <span class="material-symbols-outlined" wire:loading.remove wire:target="acceptAndRoute">done_all</span>
-                            <span class="material-symbols-outlined animate-spin" wire:loading wire:target="acceptAndRoute" style="display:none">progress_activity</span>
+                            <x-icon name="done_all" wire:loading.remove wire:target="acceptAndRoute" />
+                            <x-icon name="progress_activity" class="animate-spin" wire:loading wire:target="acceptAndRoute" style="display:none" />
                             Assign PR Number & Ready for Transmittal
                         </button>
                     </div>
@@ -518,7 +516,7 @@ new #[Layout('layouts.app')] class extends Component
                         <button wire:click="returnToSender"
                                 wire:loading.attr="disabled"
                                 class="w-full flex items-center justify-center gap-1.5 bg-[#ba1a1a] hover:bg-[#93000a] text-white font-bold py-2.5 px-4 rounded-xl shadow-md transition-all active:scale-95 text-xs disabled:opacity-60">
-                            <span class="material-symbols-outlined text-[16px]">assignment_return</span>
+                            <x-icon name="assignment_return" class="text-[16px]" />
                             Return to Requesting Office
                         </button>
                     </div>
@@ -534,7 +532,7 @@ new #[Layout('layouts.app')] class extends Component
                     @forelse($folder->logs as $log)
                         <div class="flex items-start gap-3 text-xs">
                             <div class="mt-0.5">
-                                <span class="material-symbols-outlined text-[16px] text-[#43474f]">history</span>
+                                <x-icon name="history" class="text-[16px] text-[#43474f]" />
                             </div>
                             <div class="flex-1">
                                 <p class="font-bold text-[#1a1c1f]">
@@ -556,7 +554,7 @@ new #[Layout('layouts.app')] class extends Component
             {{-- Compliance Reminders --}}
             <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm text-xs space-y-3">
                 <h4 class="font-bold text-[#001e40] flex items-center gap-1 border-b border-[#eeedf2] pb-1.5">
-                    <span class="material-symbols-outlined text-sm">gavel</span>
+                    <x-icon name="gavel" class="text-sm" />
                     GSU Verification Reminders
                 </h4>
                 <div class="space-y-2 text-[#43474f] leading-relaxed">

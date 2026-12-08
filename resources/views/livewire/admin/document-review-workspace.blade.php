@@ -264,7 +264,7 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Breadcrumb / Header --}}
     <div class="flex items-center justify-between">
         <a href="{{ route('admin.unified-desk') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
-            <span class="material-symbols-outlined text-sm">arrow_back</span>
+            <x-icon name="arrow_back" class="text-sm" />
             Back to Approval Desk
         </a>
         <div class="flex items-center gap-2.5">
@@ -308,9 +308,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endphp
                         <button wire:click="$set('activeTab', {{ $index }})" 
                                 class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $activeTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                            <span class="material-symbols-outlined text-[16px]">
-                                {{ str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description' }}
-                            </span>
+                            <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[16px]" />
                             <span>{{ $displayName }}</span>
                         </button>
                     @endforeach
@@ -321,7 +319,7 @@ new #[Layout('layouts.app')] class extends Component
                     @if($task->status === 'PENDING' && !$task->isReceived())
                         <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[#f9f9fe]">
                             <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
-                                <span class="material-symbols-outlined text-[36px]">mark_email_unread</span>
+                                <x-icon name="mark_email_unread" class="text-[36px]" />
                             </div>
                             <h4 class="text-lg font-bold text-[#001e40]">Receive Transmittal First</h4>
                             <p class="text-xs text-[#43474f] max-w-md mt-2 leading-relaxed">
@@ -337,7 +335,7 @@ new #[Layout('layouts.app')] class extends Component
                             <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
                                wire:navigate
                                class="mt-5 inline-flex items-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold px-5 py-3 rounded-xl text-xs shadow-sm transition-all">
-                                <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                <x-icon name="move_to_inbox" class="text-[18px]" />
                                 <span>Go to Transmittals Page to Receive</span>
                             </a>
                         </div>
@@ -359,7 +357,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     @else
                         <div class="flex flex-col items-center justify-center h-full text-xs text-[#43474f]/50 italic gap-2">
-                            <span class="material-symbols-outlined text-[36px] text-[#c3c6d1]">find_in_page</span>
+                            <x-icon name="find_in_page" class="text-[36px] text-[#c3c6d1]" />
                             <span>No compliance documents compiled yet for this request.</span>
                         </div>
                     @endif
@@ -382,7 +380,7 @@ new #[Layout('layouts.app')] class extends Component
                         @if(!$task->isReceived())
                             <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-900">
                                 <div class="font-bold flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined text-[18px]">move_to_inbox</span>
+                                    <x-icon name="move_to_inbox" class="text-[18px]" />
                                     Receive on Transmittals First
                                 </div>
                                 <p>
@@ -391,14 +389,14 @@ new #[Layout('layouts.app')] class extends Component
                                 <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
                                    wire:navigate
                                    class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-xs">
-                                    <span class="material-symbols-outlined text-[16px]">move_to_inbox</span>
+                                    <x-icon name="move_to_inbox" class="text-[16px]" />
                                     <span>Open Transmittals</span>
                                 </a>
                             </div>
                         @elseif($hasOlderPending)
                             <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-800">
                                 <div class="font-bold flex items-center gap-1.5 text-amber-900">
-                                    <span class="material-symbols-outlined text-[18px]">warning</span>
+                                    <x-icon name="warning" class="text-[18px]" />
                                     Review Order Notice
                                 </div>
                                 <p>
@@ -407,7 +405,7 @@ new #[Layout('layouts.app')] class extends Component
                                 <div class="pt-2">
                                     <a href="{{ route('admin.document-workspace', $oldestPendingTask->id) }}" 
                                        class="w-full inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-all text-xs active:scale-95">
-                                        <span class="material-symbols-outlined text-[14px]">arrow_right_alt</span>
+                                        <x-icon name="arrow_right_alt" class="text-[14px]" />
                                         Open Oldest Document ({{ $oldestPendingTask->tracking_number }})
                                     </a>
                                 </div>
@@ -418,12 +416,12 @@ new #[Layout('layouts.app')] class extends Component
                             @if($isBudgetOfficer)
                                 <div class="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3 mb-2 text-xs">
                                     <div class="font-bold text-[#001e40] flex items-center gap-1.5">
-                                        <span class="material-symbols-outlined text-[16px]">account_balance_wallet</span>
+                                        <x-icon name="account_balance_wallet" class="text-[16px]" />
                                         Comptrollership Stamp Verification &amp; Sign-Off
                                     </div>
                                     @if($task->document->cu_stamped_at)
                                         <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-[10px] text-teal-900 flex items-start gap-2">
-                                            <span class="material-symbols-outlined text-[15px] text-teal-700 mt-0.5">approval</span>
+                                            <x-icon name="approval" class="text-[15px] text-teal-700 mt-0.5" />
                                             <div>
                                                 <p class="font-bold">Pre-stamped by CU Processor</p>
                                                 <p class="text-teal-800/90">
@@ -479,7 +477,7 @@ new #[Layout('layouts.app')] class extends Component
 
                             <div class="p-3 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 text-xs leading-relaxed">
                                 <span class="font-bold flex items-center gap-1 mb-1">
-                                    <span class="material-symbols-outlined text-[16px]">verified</span> Physical & Digital Verification
+                                    <x-icon name="verified" class="text-[16px]" /> Physical & Digital Verification
                                 </span>
                                 I hereby certify that I have received, reviewed, and signed the physical hard copy of this Purchase Request, and verified that all attached physical and digital documents are correct and consistent.
                             </div>
@@ -487,8 +485,8 @@ new #[Layout('layouts.app')] class extends Component
                             <button wire:click="executeApprovalSignature" 
                                     wire:loading.attr="disabled"
                                     class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] disabled:bg-[#001e40]/70 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm">
-                                <span class="material-symbols-outlined animate-spin" wire:loading wire:target="executeApprovalSignature" style="display:none">progress_activity</span>
-                                <span class="material-symbols-outlined" wire:loading.remove wire:target="executeApprovalSignature">draw</span>
+                                <x-icon name="progress_activity" class="animate-spin" wire:loading wire:target="executeApprovalSignature" style="display:none" />
+                                <x-icon name="draw" wire:loading.remove wire:target="executeApprovalSignature" />
                                 <span>Approve & Sign Document</span>
                             </button>
                         </div>
@@ -539,8 +537,8 @@ new #[Layout('layouts.app')] class extends Component
                             <button wire:click="submitDocumentRejection"
                                     wire:loading.attr="disabled"
                                     class="w-full flex items-center justify-center gap-1.5 bg-[#ba1a1a] hover:bg-[#93000a] disabled:bg-[#ba1a1a]/70 text-white font-bold py-2.5 px-4 rounded-xl shadow-md transition-all active:scale-95 text-xs">
-                                <span class="material-symbols-outlined animate-spin text-[16px]" wire:loading wire:target="submitDocumentRejection" style="display:none">progress_activity</span>
-                                <span class="material-symbols-outlined text-[16px]" wire:loading.remove wire:target="submitDocumentRejection">assignment_return</span>
+                                <x-icon name="progress_activity" class="animate-spin text-[16px]" wire:loading wire:target="submitDocumentRejection" style="display:none" />
+                                <x-icon name="assignment_return" class="text-[16px]" wire:loading.remove wire:target="submitDocumentRejection" />
                                 <span>Submit Rejection / Return</span>
                             </button>
                         </div>
@@ -550,7 +548,7 @@ new #[Layout('layouts.app')] class extends Component
                         <div class="text-center py-6 space-y-4">
                             @if($task->status === 'SIGNED')
                                 <div class="w-16 h-16 rounded-full bg-green-50 text-green-700 flex items-center justify-center mx-auto shadow-inner">
-                                    <span class="material-symbols-outlined text-[36px]">verified</span>
+                                    <x-icon name="verified" class="text-[36px]" />
                                 </div>
                                 <div>
                                     <h4 class="font-bold text-sm text-[#001e40]">Document Signed</h4>
@@ -559,7 +557,7 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                             @else
                                 <div class="w-16 h-16 rounded-full bg-red-50 text-red-700 flex items-center justify-center mx-auto shadow-inner">
-                                    <span class="material-symbols-outlined text-[36px]">assignment_return</span>
+                                    <x-icon name="assignment_return" class="text-[36px]" />
                                 </div>
                                 <div>
                                     <h4 class="font-bold text-sm text-[#ba1a1a]">Document Rejected</h4>
@@ -581,7 +579,7 @@ new #[Layout('layouts.app')] class extends Component
             {{-- Review Guidelines --}}
             <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm text-xs space-y-3">
                 <h4 class="font-bold text-[#001e40] flex items-center gap-1 border-b border-[#eeedf2] pb-1.5">
-                    <span class="material-symbols-outlined text-sm">gavel</span>
+                    <x-icon name="gavel" class="text-sm" />
                     Review Guidelines
                 </h4>
                 <div class="space-y-2 text-[#43474f] leading-relaxed">

@@ -24,13 +24,13 @@
             {{-- Metadata Fields --}}
             <div class="bg-[#f9f9fe] border border-[#eeedf2] p-5 rounded-2xl space-y-4">
                 <h4 class="text-sm font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-[18px]">info</span> PR General Info
+                    <x-icon name="info" class="text-[18px]" /> PR General Info
                 </h4>
                 
                 <div>
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">System Tracking Number</label>
                     <div class="relative">
-                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f]/60 text-[18px]">lock</span>
+                        <x-icon name="lock" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f]/60 text-[18px]" />
                         <input type="text" wire:model="form.trackingNumber" readonly disabled
                                class="w-full pl-9 pr-4 py-3 bg-[#eeedf2]/50 border border-[#c3c6d1] rounded-xl text-sm outline-none transition-all font-mono font-bold text-[#43474f]/70 cursor-not-allowed"/>
                     </div>
@@ -41,7 +41,7 @@
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Recommended By <span class="text-[#ba1a1a]">*</span></label>
                         <x-form-select label="" placeholder="Select Recommending Officer..." icon="recommend" searchable wire:model="form.recommendedById" :options="$this->validRecommenders->toArray()" :disabled="$inputsDisabled" />
                         @if($this->validRecommenders->isEmpty())
-                            <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">warning</span> No authorized recommenders configured in the Signatory Registry. Contact your system administrator.</p>
+                            <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><x-icon name="warning" class="text-[13px]" /> No authorized recommenders configured in the Signatory Registry. Contact your system administrator.</p>
                         @endif
                         @error('form.recommendedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
                     </div>
@@ -50,7 +50,7 @@
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Approved By <span class="text-[#ba1a1a]">*</span></label>
                         <x-form-select label="" placeholder="Select Approving Officer..." icon="person_check" searchable wire:model="form.approvedById" :options="$this->validApprovers->toArray()" :disabled="$inputsDisabled" />
                         @if($this->validApprovers->isEmpty())
-                            <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">warning</span> No authorized approving officers configured in the Signatory Registry. Contact your system administrator.</p>
+                            <p class="text-[10px] text-amber-600 mt-1 flex items-center gap-1"><x-icon name="warning" class="text-[13px]" /> No authorized approving officers configured in the Signatory Registry. Contact your system administrator.</p>
                         @endif
                         @error('form.approvedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
                     </div>
@@ -98,7 +98,7 @@
             {{-- Item Specifications --}}
             <div class="space-y-4">
                 <h4 class="text-sm font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-[18px]">receipt_long</span> PR Line Items Configuration
+                    <x-icon name="receipt_long" class="text-[18px]" /> PR Line Items Configuration
                 </h4>
 
                 <div class="space-y-4">
@@ -134,7 +134,7 @@
                                             <span class="text-[10px] font-bold text-[#001e40] uppercase tracking-wider">Item #{{ $loop->iteration }} Details</span>
                                             @if(!$inputsDisabled)
                                                 <button type="button" wire:click="removeItemRow('{{ $basketKey }}')" class="px-3 py-1 bg-[#ba1a1a]/10 hover:bg-[#ba1a1a]/20 text-[#ba1a1a] border border-[#ba1a1a]/20 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 active:scale-95">
-                                                    <span class="material-symbols-outlined text-[14px]">delete</span> Remove Row
+                                                    <x-icon name="delete" class="text-[14px]" /> Remove Row
                                                 </button>
                                             @endif
                                         </div>
@@ -204,7 +204,7 @@
 
                             @error('basket')
                                 <div class="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-bold flex items-center gap-1.5 shadow-2xs">
-                                    <span class="material-symbols-outlined text-[16px] text-red-600">error</span>
+                                    <x-icon name="error" class="text-[16px] text-red-600" />
                                     {{ $message }}
                                 </div>
                             @enderror
@@ -212,7 +212,7 @@
                             @if(!$inputsDisabled)
                                 <div class="flex justify-start border-t border-[#eeedf2] pt-3">
                                     <button type="button" wire:click="addItemRowToAppLine({{ $selectedAppLineId }})" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#f9f9fe] hover:bg-[#eeedf2] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40] text-[11px] font-bold rounded-lg shadow-2xs transition-all">
-                                        <span class="material-symbols-outlined text-[15px]">add</span> Add Item Row
+                                        <x-icon name="add" class="text-[15px]" /> Add Item Row
                                     </button>
                                 </div>
                             @endif
@@ -229,7 +229,7 @@
             <div class="bg-[#f9f9fe] border border-[#eeedf2] rounded-2xl p-5 shadow-2xs space-y-4">
                 <div class="flex items-center gap-2 border-b border-[#eeedf2] pb-3">
                     <div class="w-8 h-8 rounded-lg bg-[#001e40]/10 flex items-center justify-center text-[#001e40]">
-                        <span class="material-symbols-outlined text-[18px]">category</span>
+                        <x-icon name="category" class="text-[18px]" />
                     </div>
                     <div>
                         <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">PR Categorization</h4>
@@ -255,9 +255,7 @@
                         @if($selectedReqMeta)
                             <div class="mt-2 p-3 rounded-xl text-[11px] leading-relaxed {{ $selectedReqMeta['badge'] }}">
                                 <div class="font-bold flex items-center gap-1.5 mb-0.5">
-                                    <span class="material-symbols-outlined text-[15px]">
-                                        {{ $form->requestType === 'KALIWAAN' ? 'bolt' : ($selectedReqMeta['requires_po'] ? 'local_shipping' : 'payments') }}
-                                    </span>
+                                    <x-icon :name="$form->requestType === 'KALIWAAN' ? 'bolt' : ($selectedReqMeta['requires_po'] ? 'local_shipping' : 'payments')" class="text-[15px]" />
                                     <span>{{ $selectedReqMeta['label'] }}</span>
                                 </div>
                                 <p>{{ $selectedReqMeta['description'] }}</p>
@@ -310,7 +308,7 @@
                 <div class="flex flex-col gap-6">
                     <div class="flex items-center gap-2 border-b border-[#eeedf2] pb-3">
                         <div class="w-8 h-8 rounded-lg bg-[#001e40]/10 flex items-center justify-center text-[#001e40]">
-                            <span class="material-symbols-outlined text-[18px]">receipt_long</span>
+                            <x-icon name="receipt_long" class="text-[18px]" />
                         </div>
                         <div>
                             <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">PR Summary</h4>
@@ -338,7 +336,7 @@
 
                         <template x-if="totalValue > availableBudget">
                             <div class="bg-red-50 border border-red-200 rounded-xl p-4 flex gap-3 text-red-800 transition-all">
-                                <span class="material-symbols-outlined text-[20px] text-red-600 shrink-0 mt-0.5">warning</span>
+                                <x-icon name="warning" class="text-[20px] text-red-600 shrink-0 mt-0.5" />
                                 <div class="space-y-1">
                                     <h5 class="text-xs font-bold uppercase tracking-wider text-red-900">Budget Limit Exceeded</h5>
                                     <p class="text-[11px] leading-relaxed font-semibold">
@@ -356,10 +354,10 @@
     {{-- Buttons --}}
     <div class="border-t border-[#eeedf2] pt-6 flex justify-between items-center">
         <button wire:click="prevStep" class="px-5 py-2.5 text-sm font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-xl transition-all flex items-center gap-2">
-            <span class="material-symbols-outlined text-[18px]">arrow_back</span> Back to Catalog
+            <x-icon name="arrow_back" class="text-[18px]" /> Back to Catalog
         </button>
         <button wire:click="nextStep" class="px-6 py-2.5 bg-[#001e40] text-white font-bold text-sm rounded-xl hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center gap-2 shadow-md">
-            Next: Review & Submit <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+            Next: Review & Submit <x-icon name="arrow_forward" class="text-[18px]" />
         </button>
     </div>
 </div>

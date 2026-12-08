@@ -40,8 +40,7 @@
      x-transition:leave-end="opacity-0"
      role="alert"
      {{ $attributes->merge(['class' => "flex items-start gap-3 px-5 py-4 border rounded-xl text-sm font-semibold shadow-sm {$styles['wrapper']}"]) }}>
-    <span class="material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5 {{ $styles['iconColor'] }}"
-          style="font-variation-settings: 'FILL' 1;">{{ $styles['icon'] }}</span>
+    <x-icon :name="$styles['icon']" class="text-[20px] flex-shrink-0 mt-0.5 {{ $styles['iconColor'] }}" />
 
     <div class="flex-1 min-w-0">
         @if ($title)
@@ -57,7 +56,7 @@
                 @click="visible = false"
                 aria-label="Dismiss alert"
                 class="p-1 rounded-lg transition-colors flex-shrink-0 {{ $styles['closeHover'] }}">
-            <span class="material-symbols-outlined text-[18px]">close</span>
+            <x-icon name="close" class="text-[18px]" />
         </button>
     @endif
 </div>

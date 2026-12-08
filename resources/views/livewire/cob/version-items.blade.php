@@ -218,7 +218,7 @@ new #[Layout('layouts.app')] class extends Component
     <div class="flex items-center gap-4">
         <a href="{{ route('cob.registry') }}" wire:navigate
            class="p-2 border border-[#c3c6d1] rounded-lg hover:bg-white hover:border-[#001e40] text-[#43474f] hover:text-[#001e40] transition-all">
-            <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+            <x-icon name="arrow_back" class="text-[22px]" />
         </a>
         <div>
             <h2 class="text-xl font-bold text-[#001e40]">{{ $version->version_name }} — FY {{ $version->budgetYear->fiscal_year }}</h2>
@@ -282,7 +282,7 @@ new #[Layout('layouts.app')] class extends Component
             @if($search || count($filterCategory) > 0 || count($filterPpaDesc) > 0 || count($filterSubPpaDesc) > 0)
                 <button wire:click="resetFilters" 
                         class="text-[12px] font-bold text-red-600 hover:bg-red-50 px-3 py-2.5 rounded-lg transition-all flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">filter_alt_off</span>
+                    <x-icon name="filter_alt_off" class="text-[16px]" />
                     Clear
                 </button>
             @endif
@@ -306,41 +306,31 @@ new #[Layout('layouts.app')] class extends Component
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('exp_desc')">
                             <div class="flex items-center gap-1">
                                 Category
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'exp_desc' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'exp_desc' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'exp_desc' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'exp_desc' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider w-[250px] min-w-[200px] cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('ppa_desc')">
                             <div class="flex items-center gap-1">
                                 PPA Description
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'ppa_desc' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'ppa_desc' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'ppa_desc' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'ppa_desc' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('full_particulars')">
                             <div class="flex items-center gap-1">
                                 Item Description
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'full_particulars' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'full_particulars' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'full_particulars' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'full_particulars' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center w-[120px] cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('recom_qty')">
                             <div class="flex items-center justify-center gap-1">
                                 Qty / Unit
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'recom_qty' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'recom_qty' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'recom_qty' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'recom_qty' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right cursor-pointer hover:bg-[#d5e3ff] transition-colors group" wire:click="sortBy('recom_amount')">
                             <div class="flex items-center justify-end gap-1">
                                 Recommended Amount
-                                <span class="material-symbols-outlined text-[16px] {{ $sortField === 'recom_amount' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}">
-                                    {{ $sortField === 'recom_amount' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort' }}
-                                </span>
+                                <x-icon :name="$sortField === 'recom_amount' ? ($sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'sort'" class="text-[16px] {{ $sortField === 'recom_amount' ? 'text-[#001e40]' : 'text-[#c3c6d1] opacity-0 group-hover:opacity-100' }}" />
                             </div>
                         </th>
                         @if($version->status === 'DRAFT')
@@ -411,7 +401,7 @@ new #[Layout('layouts.app')] class extends Component
                     <tr>
                         <td colspan="{{ $version->status === 'DRAFT' ? 6 : 5 }}" class="px-6 py-20 text-center">
                             <div class="flex flex-col items-center gap-3">
-                                <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">upload_file</span>
+                                <x-icon name="upload_file" class="text-[56px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40] text-lg">No Budget Lines Loaded</p>
                                 <p class="text-[13px] text-[#43474f] max-w-xs">Upload the WFP Excel file on the Annual Kick-off page to populate this version's budget lines.</p>
                                 <a href="{{ route('cob.kickoff') }}" wire:navigate>

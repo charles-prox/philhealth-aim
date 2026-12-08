@@ -154,7 +154,7 @@ new class extends Component
         <div class="flex justify-between items-center border-b border-[#eeedf2] pb-4">
             <div>
                 <h3 class="font-bold text-[#001e40] text-lg flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[24px]">gavel</span>
+                    <x-icon name="gavel" class="text-[24px]" />
                     APP Upload & Activation
                 </h3>
                 <p class="text-xs text-[#43474f] mt-1">Ingest, activate, and manage the official APP to control system-wide PR creation rights.</p>
@@ -170,20 +170,20 @@ new class extends Component
     {{-- Feedback Messages --}}
     @if($successMessage)
         <div class="flex items-start gap-3 bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl shadow-xs animate-in fade-in duration-200">
-            <span class="material-symbols-outlined text-green-600">check_circle</span>
+            <x-icon name="check_circle" class="text-green-600" />
             <p class="text-xs font-bold flex-1 leading-relaxed">{{ $successMessage }}</p>
             <button @click="$wire.set('successMessage', null)" class="p-0.5 hover:bg-green-100 rounded">
-                <span class="material-symbols-outlined text-[16px]">close</span>
+                <x-icon name="close" class="text-[16px]" />
             </button>
         </div>
     @endif
 
     @if($errorMessage)
         <div class="flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl shadow-xs animate-in fade-in duration-200">
-            <span class="material-symbols-outlined text-red-600">error</span>
+            <x-icon name="error" class="text-red-600" />
             <p class="text-xs font-bold flex-1 leading-relaxed">{{ $errorMessage }}</p>
             <button @click="$wire.set('errorMessage', null)" class="p-0.5 hover:bg-red-100 rounded">
-                <span class="material-symbols-outlined text-[16px]">close</span>
+                <x-icon name="close" class="text-[16px]" />
             </button>
         </div>
     @endif
@@ -198,7 +198,7 @@ new class extends Component
                     <div class="bg-[#f9f9fe] border border-[#c3c6d1] p-5 rounded-2xl flex items-center justify-between shadow-2xs">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-green-50 border border-green-200 flex items-center justify-center text-green-700">
-                                <span class="material-symbols-outlined text-[20px]">check_circle</span>
+                                <x-icon name="check_circle" class="text-[20px]" />
                             </div>
                             <div>
                                 <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1">
@@ -210,7 +210,7 @@ new class extends Component
                             </div>
                         </div>
                         <button type="button" wire:click="$set('showCsvForm', true)" class="border border-[#c3c6d1] text-[#001e40] hover:bg-[#001e40]/5 py-2 px-4 rounded-lg text-xs font-bold transition-all flex items-center gap-1">
-                            <span class="material-symbols-outlined text-[16px]">edit</span>
+                            <x-icon name="edit" class="text-[16px]" />
                             Re-upload CSV
                         </button>
                     </div>
@@ -224,7 +224,7 @@ new class extends Component
                         <div class="flex justify-between items-start">
                             <div>
                                 <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined text-[18px]">table_chart</span>
+                                    <x-icon name="table_chart" class="text-[18px]" />
                                     Step 1: Structural Layout Ingestion (CSV)
                                 </h4>
                                 <p class="text-[11px] text-[#43474f] mt-1 leading-relaxed">
@@ -233,7 +233,7 @@ new class extends Component
                             </div>
                             @if($lineItemsCount > 0)
                                 <button type="button" wire:click="$set('showCsvForm', false)" class="text-[#43474f] hover:text-[#001e40] text-xs font-bold flex items-center gap-0.5 transition-all">
-                                    <span class="material-symbols-outlined text-[18px]">expand_less</span>
+                                    <x-icon name="expand_less" class="text-[18px]" />
                                     Collapse
                                 </button>
                             @endif
@@ -248,7 +248,7 @@ new class extends Component
                             @if(!$csv_file)
                                 <div class="flex flex-col items-center gap-2">
                                     <div class="w-12 h-12 rounded-full bg-[#f4f3f8] flex items-center justify-center">
-                                        <span class="material-symbols-outlined text-[24px] text-[#001e40]">cloud_upload</span>
+                                        <x-icon name="cloud_upload" class="text-[24px] text-[#001e40]" />
                                     </div>
                                     <div>
                                         <p class="font-bold text-[#001e40] text-xs">Click to upload or drag and drop</p>
@@ -262,7 +262,7 @@ new class extends Component
                             @else
                                 <div class="flex flex-col items-center gap-2">
                                     <div class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center">
-                                        <span class="material-symbols-outlined text-[24px] text-green-700">description</span>
+                                        <x-icon name="description" class="text-[24px] text-green-700" />
                                     </div>
                                     <div>
                                         <p class="font-bold text-green-800 text-xs">CSV Layout Selected</p>
@@ -274,7 +274,7 @@ new class extends Component
 
                             <div wire:loading wire:target="csv_file" class="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex items-center justify-center rounded-xl">
                                 <div class="flex items-center gap-2">
-                                    <span class="material-symbols-outlined animate-spin text-[20px] text-[#001e40]">sync</span>
+                                    <x-icon name="sync" class="animate-spin text-[20px] text-[#001e40]" />
                                     <span class="text-xs font-bold text-[#001e40]">Uploading CSV...</span>
                                 </div>
                             </div>
@@ -284,7 +284,7 @@ new class extends Component
                             <div class="flex justify-end">
                                 <button type="submit" wire:loading.attr="disabled" class="w-full bg-[#001e40] text-white py-2.5 px-5 rounded-lg text-xs font-bold hover:bg-[#001e40]/90 active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60">
                                     <span wire:loading wire:target="uploadCsv" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                                    <span wire:loading.remove wire:target="uploadCsv" class="material-symbols-outlined text-[16px]">publish</span>
+                                    <x-icon name="publish" wire:loading.remove wire:target="uploadCsv" class="text-[16px]" />
                                     Parse Layout Items
                                 </button>
                             </div>
@@ -304,7 +304,7 @@ new class extends Component
                       class="bg-green-50/50 border border-green-200/80 p-5 rounded-2xl space-y-4 shadow-xs animate-in fade-in slide-in-from-top-2 duration-300">
                     <div>
                         <h4 class="text-xs font-bold text-green-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-[18px]">verified_user</span>
+                            <x-icon name="verified_user" class="text-[18px]" />
                             Step 2: Upload Legal Scan & Open Portal (PDF)
                         </h4>
                         <p class="text-[11px] text-green-700/90 mt-1 leading-relaxed">
@@ -321,7 +321,7 @@ new class extends Component
                         @if(!$pdf_file)
                             <div class="flex flex-col items-center gap-2">
                                 <div class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[24px] text-green-800">cloud_upload</span>
+                                    <x-icon name="cloud_upload" class="text-[24px] text-green-800" />
                                 </div>
                                 <div>
                                     <p class="font-bold text-green-800 text-xs">Click to upload or drag and drop</p>
@@ -335,7 +335,7 @@ new class extends Component
                         @else
                             <div class="flex flex-col items-center gap-2">
                                 <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[24px] text-green-900">picture_as_pdf</span>
+                                    <x-icon name="picture_as_pdf" class="text-[24px] text-green-900" />
                                 </div>
                                 <div>
                                     <p class="font-bold text-green-950 text-xs">PDF Scan Selected</p>
@@ -347,7 +347,7 @@ new class extends Component
 
                         <div wire:loading wire:target="pdf_file" class="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex items-center justify-center rounded-xl">
                             <div class="flex items-center gap-2">
-                                <span class="material-symbols-outlined animate-spin text-[20px] text-green-800">sync</span>
+                                <x-icon name="sync" class="animate-spin text-[20px] text-green-800" />
                                 <span class="text-xs font-bold text-green-800">Uploading PDF...</span>
                             </div>
                         </div>
@@ -357,7 +357,7 @@ new class extends Component
                         <div class="flex justify-end">
                             <button type="submit" wire:loading.attr="disabled" class="w-full bg-green-700 text-white py-2.5 px-5 rounded-lg text-xs font-bold hover:bg-green-800 active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60">
                                 <span wire:loading wire:target="finalizeWithPdf" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                                <span wire:loading.remove wire:target="finalizeWithPdf" class="material-symbols-outlined text-[16px]">verified</span>
+                                <x-icon name="verified" wire:loading.remove wire:target="finalizeWithPdf" class="text-[16px]" />
                                 Approve & Activate APP
                             </button>
                         </div>
@@ -370,7 +370,7 @@ new class extends Component
             @if($appHeader && $appHeader->is_approved)
                 <div class="bg-green-50 border border-green-200 p-6 rounded-2xl space-y-4 shadow-sm flex items-start gap-4">
                     <div class="w-12 h-12 rounded-xl bg-green-600/10 border border-green-200 flex items-center justify-center text-green-700 flex-shrink-0">
-                        <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+                        <x-icon name="check_circle" class="text-[28px]" />
                     </div>
                     <div class="space-y-1">
                         <h4 class="text-sm font-bold text-green-900 leading-tight">APP Approved & Live</h4>
@@ -389,7 +389,7 @@ new class extends Component
         <div class="bg-[#f9f9fe] border border-[#eeedf2] p-5 rounded-2xl flex flex-col justify-between shadow-2xs space-y-4">
             <div class="space-y-4">
                 <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider flex items-center gap-1.5 border-b border-[#eeedf2] pb-2">
-                    <span class="material-symbols-outlined text-[18px]">query_stats</span>
+                    <x-icon name="query_stats" class="text-[18px]" />
                     APP Snapshot Metrics
                 </h4>
 
@@ -450,14 +450,14 @@ new class extends Component
                                         onConfirm: () => $wire.revokeApp()
                                     })"
                                     class="w-full border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 active:scale-95 transition-all flex items-center justify-center gap-1">
-                                <span class="material-symbols-outlined text-[16px]">block</span>
+                                <x-icon name="block" class="text-[16px]" />
                                 Revoke Approval
                             </button>
                         @endif
                         <div class="flex gap-2">
                             @if($appHeader->scanned_pdf_path)
                                 <button wire:click="downloadPdf({{ $appHeader->id }})" class="flex-1 border border-[#c3c6d1] text-[#43474f] py-2 px-3 rounded-lg text-xs font-bold hover:bg-gray-100 flex items-center justify-center gap-1.5" title="Download Approved PDF">
-                                    <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+                                    <x-icon name="picture_as_pdf" class="text-[16px]" />
                                     Download PDF
                                 </button>
                             @endif
@@ -471,7 +471,7 @@ new class extends Component
                                         onConfirm: () => $wire.deleteApp()
                                     })"
                                     class="flex-1 border border-[#ba1a1a] text-[#ba1a1a] py-2 px-3 rounded-lg text-xs font-bold hover:bg-red-50 flex items-center justify-center gap-1.5" title="Delete APP">
-                                <span class="material-symbols-outlined text-[16px]">delete</span>
+                                <x-icon name="delete" class="text-[16px]" />
                                 Delete Layout
                             </button>
                         </div>

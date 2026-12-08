@@ -14,7 +14,7 @@
                     </p>
                 </div>
                 <button wire:click="$set('showUserModal', false)" class="p-1.5 rounded-lg text-[#43474f] hover:bg-[#eeedf2] transition-colors">
-                    <span class="material-symbols-outlined">close</span>
+                    <x-icon name="close" />
                 </button>
             </div>
 
@@ -24,7 +24,7 @@
                 {{-- HR Employee Linkage --}}
                 <div class="p-4 bg-indigo-50/50 border border-indigo-200 rounded-xl space-y-3">
                     <div class="flex items-center gap-2 text-indigo-900 font-bold text-[13px] border-b border-indigo-200 pb-2">
-                        <span class="material-symbols-outlined text-[20px] text-indigo-700" style="font-variation-settings: 'FILL' 1;">badge</span>
+                        <x-icon name="badge" class="text-[20px] text-indigo-700" />
                         <span>HRIS Employee Profile Link</span>
                     </div>
 
@@ -32,19 +32,19 @@
                     @if($selectedEmpId)
                         @php $linkedEmp = \App\Models\Employee::find($selectedEmpId); @endphp
                         <div class="flex items-center gap-3 p-3 bg-white border border-indigo-200 rounded-lg">
-                            <span class="material-symbols-outlined text-[24px] text-indigo-600" style="font-variation-settings: 'FILL' 1;">badge</span>
+                            <x-icon name="badge" class="text-[24px] text-indigo-600" />
                             <div class="flex flex-col">
                                 <span class="font-bold text-[#001e40] text-[13px]">{{ $linkedEmp?->fullname }}</span>
                                 <span class="text-[11px] text-[#43474f]">{{ $linkedEmp?->designation }} · {{ $linkedEmp?->office_division }}</span>
                             </div>
                             <button type="button" wire:click="clearSelectedEmployee"
                                     class="ml-auto text-xs font-bold text-[#ba1a1a] hover:underline flex items-center gap-1">
-                                <span class="material-symbols-outlined text-[16px]">link_off</span> Remove
+                                <x-icon name="link_off" class="text-[16px]" /> Remove
                             </button>
                         </div>
                     @else
                         <div class="flex items-center gap-2 text-[#ba1a1a] font-bold text-[11px] uppercase tracking-wide">
-                            <span class="material-symbols-outlined text-[16px]">link_off</span> No employee record linked.
+                            <x-icon name="link_off" class="text-[16px]" /> No employee record linked.
                         </div>
                     @endif
 
@@ -54,7 +54,7 @@
                             <div>
                                 <label class="block text-[11px] font-bold text-[#43474f] uppercase tracking-wider mb-1">Search HR Database</label>
                                 <div class="relative">
-                                    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                                    <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                                     <input wire:model.live.debounce.300ms="employeeSearch"
                                            type="text"
                                            placeholder="Type 2+ letters to filter..."
@@ -67,7 +67,7 @@
                                     @forelse($this->matchingEmployees as $emp)
                                         <button type="button" wire:click="selectEmployee({{ $emp->id }})"
                                                 class="w-full text-left px-3 py-2 flex items-center gap-2 transition-colors hover:bg-[#f4f3f8] border-b border-[#c3c6d1] last:border-0">
-                                            <span class="material-symbols-outlined text-[18px] text-[#c3c6d1]">badge</span>
+                                            <x-icon name="badge" class="text-[18px] text-[#c3c6d1]" />
                                             <div class="flex flex-col">
                                                 <span class="font-bold text-[#001e40] text-[12px]">{{ $emp->fullname }}</span>
                                                 <span class="text-[10px] text-[#43474f]">{{ $emp->designation }} · {{ $emp->office_division }}</span>
@@ -101,7 +101,7 @@
                             Full Name
                             @if($isNameAutoFilled)
                                 <span class="ml-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-[#1a6b3a] bg-[#d4f0e0] border border-[#a3d9b8] rounded-full px-2 py-0.5 normal-case tracking-normal">
-                                    <span class="material-symbols-outlined text-[12px]">auto_fix_high</span>
+                                    <x-icon name="auto_fix_high" class="text-[12px]" />
                                     Auto-filled
                                 </span>
                             @endif
@@ -118,7 +118,7 @@
                             HRIS ID (8-Digit)
                             @if($isHrisAutoFilled)
                                 <span class="ml-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-[#1a6b3a] bg-[#d4f0e0] border border-[#a3d9b8] rounded-full px-2 py-0.5 normal-case tracking-normal">
-                                    <span class="material-symbols-outlined text-[12px]">auto_fix_high</span>
+                                    <x-icon name="auto_fix_high" class="text-[12px]" />
                                     Auto-filled
                                 </span>
                             @endif
@@ -138,7 +138,7 @@
                             Office / Department Assignment <span class="text-red-500 ml-0.5">*</span>
                             @if($isOfficeAutoFilled)
                                 <span class="ml-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-[#1a6b3a] bg-[#d4f0e0] border border-[#a3d9b8] rounded-full px-2 py-0.5 normal-case tracking-normal">
-                                    <span class="material-symbols-outlined text-[12px]">auto_fix_high</span>
+                                    <x-icon name="auto_fix_high" class="text-[12px]" />
                                     Auto-filled
                                 </span>
                             @endif
@@ -147,9 +147,9 @@
                     @if($isOfficeAutoFilled)
                         <div class="w-full pl-10 pr-4 py-2.5 border border-[#a3d9b8] bg-[#f0fbf5] text-[#1a6b3a] font-semibold text-sm rounded-lg cursor-not-allowed relative flex items-center justify-between select-none"
                              title="Locked to linked HRIS Employee Profile. Remove the HRIS link above to edit manually.">
-                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#1a6b3a] text-[20px]">corporate_fare</span>
+                            <x-icon name="corporate_fare" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#1a6b3a] text-[20px]" />
                             <span class="truncate">{{ $linkedOffice->name }}{{ $linkedOffice->acronym ? " ({$linkedOffice->acronym})" : '' }}</span>
-                            <span class="material-symbols-outlined text-[16px] text-[#1a6b3a]/70 flex-shrink-0">lock</span>
+                            <x-icon name="lock" class="text-[16px] text-[#1a6b3a]/70 flex-shrink-0" />
                         </div>
                         @error('userOfficeId') <span class="text-xs text-[#ba1a1a] font-bold mt-1 block">{{ $message }}</span> @enderror
                     @else
@@ -170,7 +170,7 @@
                 <div class="p-4 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl space-y-3">
                     <div class="flex items-center justify-between border-b border-[#c3c6d1] pb-2">
                         <div class="flex items-center gap-2 text-[#001e40] font-bold text-[12px] uppercase tracking-wider">
-                            <span class="material-symbols-outlined text-[18px]">manage_accounts</span>
+                            <x-icon name="manage_accounts" class="text-[18px]" />
                             <span>System Roles</span>
                             <span class="text-[#ba1a1a]">*</span>
                         </div>
@@ -200,7 +200,7 @@
                 <div class="p-4 bg-[#f4f3f8] border border-[#c3c6d1] rounded-xl space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-[#001e40] font-bold text-[13px] border-b border-[#c3c6d1] pb-2">
                         <div class="flex items-center gap-2">
-                            <span class="material-symbols-outlined text-[20px]">lock</span>
+                            <x-icon name="lock" class="text-[20px]" />
                             <span>Security Password</span>
                         </div>
                         <label class="inline-flex items-center gap-2 text-xs font-bold text-[#001e40] cursor-pointer">
@@ -222,7 +222,8 @@
                             <button type="button"
                                     @click="navigator.clipboard?.writeText({{ Js::from($defaultPwd) }}); copied = true; setTimeout(() => copied = false, 2000)"
                                     class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-[#c3c6d1] hover:border-[#001e40] rounded-lg text-[11px] font-bold text-[#001e40] transition-all">
-                                <span class="material-symbols-outlined text-[14px]" x-text="copied ? 'check' : 'content_copy'"></span>
+                                <x-icon name="check" class="text-[14px]" x-show="copied" style="display:none;" />
+                                <x-icon name="content_copy" class="text-[14px]" x-show="!copied" />
                                 <span x-text="copied ? 'Copied' : 'Copy'"></span>
                             </button>
                         </div>
@@ -255,7 +256,7 @@
                     </button>
                     <button type="submit"
                             class="px-5 py-2 bg-[#001e40] text-white text-sm font-bold rounded-lg hover:bg-[#003272] transition-colors flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[18px]">save</span>
+                        <x-icon name="save" class="text-[18px]" />
                         {{ $editingUserId ? 'Save Changes' : 'Create Account' }}
                     </button>
                 </div>

@@ -43,27 +43,27 @@
                             @if($inputsDisabled)
                                 @if(!$inBasket)
                                     <button disabled class="bg-gray-100 text-gray-400 border border-gray-200 px-3.5 py-2 rounded-lg text-xs font-bold cursor-not-allowed flex items-center gap-1.5">
-                                        <span class="material-symbols-outlined text-[14px]">add_shopping_cart</span>Select
+                                        <x-icon name="add_shopping_cart" class="text-[14px]" />Select
                                     </button>
                                 @else
                                     <button disabled class="text-xs font-bold text-gray-400 bg-gray-50 px-3 py-2 rounded-lg border border-gray-200 cursor-not-allowed flex items-center gap-1">
-                                        <span class="material-symbols-outlined text-[14px]">remove_shopping_cart</span>Selected
+                                        <x-icon name="remove_shopping_cart" class="text-[14px]" />Selected
                                     </button>
                                 @endif
                             @else
                                 @if(!$inBasket)
                                     @if($available > 0)
                                         <button wire:click="toggleSelection({{ $item->id }})" class="bg-[#001e40] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-[#001e40]/90 active:scale-95 transition-all flex items-center gap-1.5 shadow-xs">
-                                            <span class="material-symbols-outlined text-[14px]">add_shopping_cart</span>Select
+                                            <x-icon name="add_shopping_cart" class="text-[14px]" />Select
                                         </button>
                                     @else
                                         <span class="text-[11px] text-[#ba1a1a] font-bold italic flex items-center gap-1">
-                                            <span class="material-symbols-outlined text-[14px]">block</span> Exhausted
+                                            <x-icon name="block" class="text-[14px]" /> Exhausted
                                         </span>
                                     @endif
                                 @else
                                     <button wire:click="toggleSelection({{ $item->id }})" class="text-xs font-bold text-[#ba1a1a] hover:bg-red-50 px-3 py-2 rounded-lg border border-red-100 transition-all flex items-center gap-1">
-                                        <span class="material-symbols-outlined text-[14px]">remove_shopping_cart</span>Deselect
+                                        <x-icon name="remove_shopping_cart" class="text-[14px]" />Deselect
                                     </button>
                                 @endif
                             @endif
@@ -73,7 +73,7 @@
             </div>
         @empty
             <div class="bg-white border border-[#c3c6d1] rounded-2xl p-16 text-center">
-                <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">search_off</span>
+                <x-icon name="search_off" class="text-[48px] text-[#c3c6d1]" />
                 <p class="font-bold text-[#001e40] mt-2">No APP line items found.</p>
             </div>
         @endforelse
@@ -89,7 +89,7 @@
             <div class="bg-white border border-[#eeedf2] rounded-2xl p-5 shadow-2xs space-y-4">
                 <div class="flex items-center gap-2 border-b border-[#eeedf2] pb-3">
                     <div class="w-8 h-8 rounded-lg bg-[#001e40]/10 flex items-center justify-center text-[#001e40]">
-                        <span class="material-symbols-outlined text-[18px]">info</span>
+                        <x-icon name="info" class="text-[18px]" />
                     </div>
                     <div>
                         <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">Selected Item Details</h4>
@@ -119,7 +119,7 @@
             <div class="bg-white border border-[#eeedf2] rounded-2xl p-5 shadow-2xs space-y-4">
                 <div class="flex items-center gap-2 border-b border-[#eeedf2] pb-3">
                     <div class="w-8 h-8 rounded-lg bg-[#fffbe6] flex items-center justify-center text-[#d48806]">
-                        <span class="material-symbols-outlined text-[18px]">history</span>
+                        <x-icon name="history" class="text-[18px]" />
                     </div>
                     <div>
                         <h4 class="text-xs font-bold text-[#001e40] uppercase tracking-wider">Item Activity Log</h4>
@@ -138,7 +138,7 @@
                                 <div x-on:click="expanded = !expanded" class="p-3.5 flex items-start justify-between gap-3 cursor-pointer hover:bg-[#eeedf2]/40 transition-all select-none">
                                     <div class="space-y-1 flex-1 min-w-0">
                                         <div class="flex items-center gap-1.5 font-bold text-[#001e40]">
-                                            <span class="material-symbols-outlined text-[18px] text-[#001e40]/60 transition-transform duration-200 flex-shrink-0" :class="expanded ? 'rotate-180' : ''">expand_more</span>
+                                            <x-icon name="expand_more" class="text-[18px] text-[#001e40]/60 transition-transform duration-200 flex-shrink-0" x-bind:class="expanded ? 'rotate-180' : ''" />
                                             <span class="truncate">{{ $prDisplay }}</span>
                                         </div>
                                         <div class="text-[10px] text-[#43474f] leading-snug pl-6 mt-1">
@@ -150,7 +150,7 @@
                                     </div>
                                     <div class="flex items-center gap-1.5 flex-shrink-0">
                                         <a href="{{ route('procurement.pr.pdf', $first->folder_id) }}" target="_blank" x-on:click.stop class="p-1 hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40] rounded-lg transition-all flex items-center justify-center" title="View PR PDF">
-                                            <span class="material-symbols-outlined text-[16px] text-red-600">picture_as_pdf</span>
+                                            <x-icon name="picture_as_pdf" class="text-[16px] text-red-600" />
                                         </a>
                                         @php
                                             $statusColors = [
@@ -206,7 +206,7 @@
         @else
             <!-- Unselected sidebar placeholder -->
             <div class="bg-[#f9f9fe] border border-dashed border-[#c3c6d1] rounded-2xl p-8 text-center text-[#43474f]/50">
-                <span class="material-symbols-outlined text-[36px] mb-2 block">ads_click</span>
+                <x-icon name="ads_click" class="text-[36px] mb-2 block" />
                 <p class="text-xs font-bold">Select an APP Catalog item to inspect details and recent office procurement history.</p>
             </div>
         @endif

@@ -15,7 +15,7 @@
                     <p class="text-[11px] text-[#43474f] mt-1 font-mono">{{ $selectedCobItem->ppa_code }}</p>
                 </div>
                 <button wire:click="closePane" class="flex-shrink-0 p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] transition-all">
-                    <span class="material-symbols-outlined text-[20px]">close</span>
+                    <x-icon name="close" class="text-[20px]" />
                 </button>
             </div>
 
@@ -137,14 +137,14 @@
                         <div class="flex-shrink-0">
                             <button wire:click="addAllocation"
                                     class="px-4 py-2 bg-[#001e40] text-white font-bold text-sm rounded-lg hover:bg-[#1f3f66] active:scale-95 transition-all flex items-center justify-center gap-1 h-[38px] whitespace-nowrap">
-                                <span class="material-symbols-outlined text-[18px]">add</span>Add
+                                <x-icon name="add" class="text-[18px]" />Add
                             </button>
                         </div>
                     </div>
                 </div>
             @else
                 <div class="bg-green-50 border border-green-100 rounded-xl px-4 py-2 flex items-center gap-2.5">
-                    <span class="material-symbols-outlined text-green-700 text-[18px]">check_circle</span>
+                    <x-icon name="check_circle" class="text-green-700 text-[18px]" />
                     <p class="text-[11px] font-bold text-green-800 uppercase tracking-wider">All item quantities have been fully distributed.</p>
                 </div>
             @endif
@@ -159,14 +159,14 @@
                             <p class="font-bold text-[#1a1c1f] text-sm">{{ $dist->office->name ?? '—' }}</p>
                             @if($dist->is_locked)
                                 <span class="px-2 py-0.5 bg-[#d5e3ff] text-[#001b3c] text-[9px] font-bold rounded-full uppercase tracking-wider flex items-center gap-1">
-                                    <span class="material-symbols-outlined text-[11px]">lock</span>Locked
+                                    <x-icon name="lock" class="text-[11px]" />Locked
                                 </span>
                             @endif
                         </div>
                         <div class="flex flex-col gap-1 mt-1">
                             @if($dist->employee)
                                 <div class="flex items-center gap-1.5 text-[11px] text-[#43474f]">
-                                    <span class="material-symbols-outlined text-[14px] text-[#001e40]/75">assignment_ind</span>
+                                    <x-icon name="assignment_ind" class="text-[14px] text-[#001e40]/75" />
                                     <span class="font-semibold text-[#001b3c]">{{ $dist->employee->fullname }}</span>
                                     <span class="text-[9px] bg-[#d5e3ff] text-[#001b3c] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Regular</span>
                                 </div>
@@ -176,7 +176,7 @@
 
                             @if($dist->subEmployee)
                                 <div class="flex items-center gap-1.5 text-[11px] text-[#43474f]">
-                                    <span class="material-symbols-outlined text-[14px] text-[#43474f]/70 font-light">subdirectory_arrow_right</span>
+                                    <x-icon name="subdirectory_arrow_right" class="text-[14px] text-[#43474f]/70 font-light" />
                                     <span>User: <span class="font-medium text-[#1a1c1f]">{{ $dist->subEmployee->fullname }}</span></span>
                                     <span class="text-[9px] bg-[#f1f3f9] text-[#43474f] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">{{ $dist->subEmployee->employment_status }}</span>
                                 </div>
@@ -206,7 +206,7 @@
                 </div>
             @empty
                 <div class="py-20 text-center text-[#43474f]">
-                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">inventory_2</span>
+                    <x-icon name="inventory_2" class="text-[48px] text-[#c3c6d1]" />
                     <p class="text-[12px] font-bold text-[#001e40] mt-3">Ledger is Empty</p>
                     <p class="text-[11px] text-[#43474f] max-w-[240px] mx-auto mt-1">Select an office above to record the initial allocation.</p>
                 </div>
@@ -216,7 +216,7 @@
     @else
         {{-- Pane placeholder (nothing selected yet) --}}
         <div class="flex-1 flex flex-col items-center justify-center gap-3 text-[#43474f] px-8 text-center bg-[#f9f9fe]">
-            <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">arrow_back</span>
+            <x-icon name="arrow_back" class="text-[56px] text-[#c3c6d1]" />
             <p class="font-bold text-[#001e40]">Active Allocation Ledger</p>
             <p class="text-[13px] max-w-[280px]">Select any budget item on the left to review its dynamic capacity, view existing distributions, or rapidly record a new allocation.</p>
         </div>

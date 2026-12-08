@@ -31,7 +31,7 @@
                 <div class="flex justify-between items-start">
                     <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
                     <div class="w-9 h-9 {{ $kpi['icon_bg'] }} rounded-xl flex items-center justify-center">
-                        <span class="material-symbols-outlined {{ $kpi['icon_color'] }} text-[20px]">{{ $kpi['icon'] }}</span>
+                        <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }} text-[20px]" />
                     </div>
                 </div>
                 @if($kpi['value'] !== null)
@@ -48,7 +48,7 @@
         {{-- Action Bar --}}
         <div class="flex flex-col md:flex-row justify-between items-center bg-white p-4 rounded-xl border border-[#c3c6d1] gap-4 shadow-sm">
             <div class="relative w-full md:w-96">
-                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]">search</span>
+                <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                 <input type="text" placeholder="Search by Asset ID, Custodian, or Section..." class="w-full pl-10 pr-4 py-2.5 bg-[#f9f9fe] rounded-lg border border-[#c3c6d1] focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] text-sm outline-none transition-all placeholder-[#43474f]/40"/>
             </div>
             <div class="flex gap-2 w-full md:w-auto">
@@ -95,7 +95,7 @@
                         <tr>
                             <td colspan="7" class="px-6 py-20 text-center">
                                 <div class="flex flex-col items-center gap-3">
-                                    <span class="material-symbols-outlined text-[56px] text-[#c3c6d1]">assignment_ind</span>
+                                    <x-icon name="assignment_ind" class="text-[56px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40] text-lg">No Assets Recorded</p>
                                     <p class="text-[13px] text-[#43474f] max-w-xs">No accountable items have been issued in the database yet. Issue a PAR or ICS to start tracking.</p>
                                 </div>
@@ -112,10 +112,10 @@
             {{-- Recent Transfers --}}
             <div class="lg:col-span-2 bg-white p-gutter rounded-xl border border-[#c3c6d1] shadow-sm">
                 <h3 class="font-bold text-[#001e40] text-lg mb-4 flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[#001e40]">history</span>Recent Transfers
+                    <x-icon name="history" class="text-[#001e40]" />Recent Transfers
                 </h3>
                 <div class="py-12 text-center flex flex-col items-center gap-3">
-                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">sync_alt</span>
+                    <x-icon name="sync_alt" class="text-[48px] text-[#c3c6d1]" />
                     <p class="font-bold text-[#001e40]">No Transfers Yet</p>
                     <p class="text-[13px] text-[#43474f]">Asset transfer history will appear here once property handovers are recorded.</p>
                 </div>
@@ -129,11 +129,11 @@
                 </div>
                 <div class="my-8 relative z-10">
                     <div class="flex flex-col items-center gap-2 py-4">
-                        <span class="material-symbols-outlined text-[36px] text-white/30">hourglass_empty</span>
+                        <x-icon name="hourglass_empty" class="text-[36px] text-white/30" />
                         <p class="text-[12px] text-white/60 font-bold uppercase tracking-wider">No audit data yet</p>
                     </div>
                 </div>
-                <span class="material-symbols-outlined absolute -right-4 -top-4 text-[100px] text-white/5">verified_user</span>
+                <x-icon name="verified_user" class="absolute -right-4 -top-4 text-[100px] text-white/5" />
             </div>
         </div>
     </div>

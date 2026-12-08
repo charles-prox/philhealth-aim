@@ -15,9 +15,7 @@
 
 <button type="{{ $type }}" {{ $attributes->merge(['class' => $classes]) }}>
     @if($icon)
-        <span class="material-symbols-outlined text-[20px] {{ $variant === 'primary' ? 'group-hover:translate-x-0.5 transition-transform' : '' }}">
-            {{ $icon }}
-        </span>
+        <x-icon :name="$icon" class="text-[20px] {{ $variant === 'primary' ? 'group-hover:translate-x-0.5 transition-transform' : '' }}" />
     @endif
     
     <span>{{ $slot }}</span>

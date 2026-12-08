@@ -51,7 +51,7 @@
                         <tr>
                             <td colspan="5" class="px-6 py-16 text-center">
                                 <div class="flex flex-col items-center gap-2 text-[#43474f]">
-                                    <span class="material-symbols-outlined text-[48px] text-[#c3c6d1]">send</span>
+                                    <x-icon name="send" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">No Stamped PRs Ready</p>
                                     <p class="text-xs max-w-sm">Stamp received PRs in the Check & Stamp tab first before forwarding them to the Budget Officer.</p>
                                 </div>
@@ -80,7 +80,7 @@
                             onConfirm: () => $wire.forwardBulkToBudget()
                         })"
                         class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
-                    <span class="material-symbols-outlined text-[18px]">send</span>
+                    <x-icon name="send" class="text-[18px]" />
                     <span>Create Transmittal & Forward ({{ count($selectedForBudget) }})</span>
                 </button>
             </div>

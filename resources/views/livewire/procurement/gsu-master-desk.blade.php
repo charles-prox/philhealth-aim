@@ -526,7 +526,7 @@ new #[Layout('layouts.app')] class extends Component
             {{-- APP Warning Banner --}}
             @if(!$appGateCleared)
                 <div class="flex items-start gap-4 bg-amber-50 border border-amber-200 text-amber-900 px-6 py-4 rounded-xl shadow-sm">
-                    <span class="material-symbols-outlined text-amber-600 text-[28px] mt-0.5" style="font-variation-settings: 'FILL' 1;">warning</span>
+                    <x-icon name="warning" class="text-amber-600 text-[28px] mt-0.5" />
                     <div class="flex-1">
                         <h4 class="text-sm font-bold text-amber-950">Procurement Pipeline Suspended</h4>
                         <p class="text-xs text-amber-800 mt-1 leading-relaxed">
@@ -540,10 +540,10 @@ new #[Layout('layouts.app')] class extends Component
             {{-- Success Banner --}}
             @if($successMessage)
                 <div class="flex items-center gap-3 bg-green-50 border border-green-200 text-green-800 px-5 py-3 rounded-xl shadow-sm" x-data="{ show: true }" x-show="show">
-                    <span class="material-symbols-outlined text-green-600">check_circle</span>
+                    <x-icon name="check_circle" class="text-green-600" />
                     <p class="text-sm font-bold flex-1">{{ $successMessage }}</p>
                     <button @click="show = false" wire:click="$set('successMessage', null)" class="p-1 hover:bg-green-100 rounded-lg">
-                        <span class="material-symbols-outlined text-[18px]">close</span>
+                        <x-icon name="close" class="text-[18px]" />
                     </button>
                 </div>
             @endif
@@ -551,10 +551,10 @@ new #[Layout('layouts.app')] class extends Component
             {{-- Error Banner --}}
             @if(session('error') || $errorMessage)
                 <div class="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 px-6 py-4 rounded-xl shadow-sm" x-data="{ show: true }" x-show="show">
-                    <span class="material-symbols-outlined text-red-600">error</span>
+                    <x-icon name="error" class="text-red-600" />
                     <p class="text-sm font-bold flex-1">{{ session('error') ?? $errorMessage }}</p>
                     <button @click="show = false" @if($errorMessage) wire:click="$set('errorMessage', null)" @endif class="p-1 hover:bg-red-100 rounded-lg">
-                        <span class="material-symbols-outlined text-[18px]">close</span>
+                        <x-icon name="close" class="text-[18px]" />
                     </button>
                 </div>
             @endif

@@ -42,9 +42,10 @@ class="fixed top-20 right-6 z-[250] flex flex-col gap-3 pointer-events-none w-fu
                 'bg-[#eeedf2] text-[#001e40]': toast.type === 'info',
                 'bg-amber-50 text-amber-600': toast.type === 'warning'
             }">
-                <span class="material-symbols-outlined text-[24px]"
-                      style="font-variation-settings: 'FILL' 1;"
-                      x-text="toast.type === 'success' ? 'check_circle' : ((toast.type === 'error' || toast.type === 'danger') ? 'error' : (toast.type === 'warning' ? 'warning' : 'info'))"></span>
+                <x-icon name="check_circle" class="text-[24px]" x-show="toast.type === 'success'" style="display:none;" />
+                <x-icon name="error" class="text-[24px]" x-show="toast.type === 'error' || toast.type === 'danger'" style="display:none;" />
+                <x-icon name="warning" class="text-[24px]" x-show="toast.type === 'warning'" style="display:none;" />
+                <x-icon name="info" class="text-[24px]" x-show="!['success', 'error', 'danger', 'warning'].includes(toast.type)" style="display:none;" />
             </div>
 
             <div class="p-4 pr-10 flex-1 relative">
@@ -54,7 +55,7 @@ class="fixed top-20 right-6 z-[250] flex flex-col gap-3 pointer-events-none w-fu
 
                 <button type="button" @click="remove(toast.id)" aria-label="Dismiss notification"
                         class="absolute top-2.5 right-2.5 text-[#43474f]/60 hover:text-[#001e40] transition-colors p-1 rounded-lg hover:bg-[#f4f3f8]">
-                    <span class="material-symbols-outlined text-[18px]">close</span>
+                    <x-icon name="close" class="text-[18px]" />
                 </button>
             </div>
         </div>
