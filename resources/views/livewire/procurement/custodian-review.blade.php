@@ -41,13 +41,14 @@ new #[Layout('layouts.app')] class extends Component
             $this->folder->load('attachments');
         }
 
-        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, then others
+        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, SYSTEM_RFQ, then others
         $sortedAttachments = $this->folder->attachments->sortBy(function($attach) {
             return match($attach->attachment_type) {
                 'SYSTEM_PR' => 1,
                 'SYSTEM_COVER_LETTER' => 2,
                 'SYSTEM_ABC' => 3,
-                default => 4
+                'SYSTEM_RFQ' => 4,
+                default => 5
             };
         })->values();
 
@@ -173,7 +174,8 @@ new #[Layout('layouts.app')] class extends Component
                             'SYSTEM_PR' => 1,
                             'SYSTEM_COVER_LETTER' => 2,
                             'SYSTEM_ABC' => 3,
-                            default => 4
+                            'SYSTEM_RFQ' => 4,
+                            default => 5
                         };
                     })->values();
                 @endphp
@@ -184,6 +186,7 @@ new #[Layout('layouts.app')] class extends Component
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
+                                'SYSTEM_RFQ' => 'RFQ',
                                 default => pathinfo($attach->original_name, PATHINFO_FILENAME)
                             };
                         @endphp

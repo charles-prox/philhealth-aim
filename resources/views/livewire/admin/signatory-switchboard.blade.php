@@ -10,9 +10,20 @@ use Livewire\Attributes\Computed;
 
 new #[Layout('layouts.app')] class extends Component
 {
-    // ─── Modal state ──────────────────────────────────────────────────────────
+    // ─── Active tab ───────────────────────────────────────────────────────────
+    public string $activeTab = 'signatories'; // 'signatories' | 'addresses'
+
+    // ─── Modal state (Signatory Slot) ─────────────────────────────────────────
     public bool $showEditModal     = false;
     public ?int $editingRegistryId = null;
+
+    // ─── Modal state (Office Address) ─────────────────────────────────────────
+    public bool $showAddressModal   = false;
+    public ?int $editingOfficeId    = null;
+    public string $editingOfficeName = '';
+    public string $officeAddress     = '';
+    public string $officeCityAddress = '';
+    public string $officeProvince    = '';
 
     // ─── Edit form fields ─────────────────────────────────────────────────────
     public string $positionTitle       = '';
@@ -172,18 +183,84 @@ new #[Layout('layouts.app')] class extends Component
         }
     }
 
+    // ─── Office Address editor (Regional Office & LHIOs) ──────────────────────
+
+    public function openAddressEdit(int $officeId): void
+    {
+        $this->resetErrorBag();
+        $this->successMessage = null;
+        $this->errorMessage   = null;
+
+        $office = Office::findOrFail($officeId);
+        $this->editingOfficeId   = $office->id;
+        $this->editingOfficeName = $office->acronym === 'ORVP'
+            ? 'PhilHealth Regional Office X (Regional Office)'
+            : $office->name;
+        $this->officeAddress     = (string) ($office->address ?? '');
+        $this->officeCityAddress = (string) ($office->city_address ?? '');
+        $this->officeProvince    = (string) ($office->province ?? '');
+        $this->showAddressModal  = true;
+    }
+
+    public function closeAddressEdit(): void
+    {
+        $this->showAddressModal  = false;
+        $this->editingOfficeId   = null;
+        $this->editingOfficeName = '';
+        $this->officeAddress     = '';
+        $this->officeCityAddress = '';
+        $this->officeProvince    = '';
+    }
+
+    public function saveOfficeAddress(): void
+    {
+        if (!$this->editingOfficeId) {
+            return;
+        }
+
+        $this->validate([
+            'officeAddress'     => 'required|string|max:255',
+            'officeCityAddress' => 'required|string|max:150',
+            'officeProvince'    => 'required|string|max:150',
+        ], [
+            'officeAddress.required'     => 'Street / Building address is required for RFQ documents.',
+            'officeCityAddress.required' => 'City / Municipality is required.',
+            'officeProvince.required'    => 'Province is required.',
+        ]);
+
+        $office = Office::findOrFail($this->editingOfficeId);
+        $office->update([
+            'address'      => trim($this->officeAddress),
+            'city_address' => trim($this->officeCityAddress),
+            'province'     => trim($this->officeProvince),
+        ]);
+
+        $label = $office->acronym === 'ORVP' ? 'PhilHealth Regional Office X' : $office->name;
+        $this->successMessage = "Office address for \"{$label}\" updated successfully.";
+        $this->errorMessage   = null;
+        $this->closeAddressEdit();
+    }
+
     // ─── Data ─────────────────────────────────────────────────────────────────
 
     public function with(): array
     {
-        // Group by: regional (office_id null) first, then per-office slots grouped by Division
+        // Group by: regional authority (office_id null, non-canvasser), official canvassers (RO + LHIOs), and divisional slots
         $regional = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office'])
             ->whereNull('office_id')
+            ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
             ->orderByRaw("CASE position_code WHEN 'RVP' THEN 1 WHEN 'MSD_HEAD' THEN 2 WHEN 'HCDMD_CHIEF' THEN 3 WHEN 'FOD_CHIEF' THEN 4 WHEN 'BUDGET_OFFICER' THEN 5 ELSE 6 END")
+            ->get();
+
+        $canvassers = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office'])
+            ->where('position_code', 'OFFICIAL_CANVASSER')
+            ->orderByRaw('CASE WHEN office_id IS NULL THEN 0 ELSE 1 END ASC')
+            ->orderBy('position_title', 'asc')
             ->get();
 
         $divisional = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office.parent'])
             ->whereNotNull('office_id')
+            ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
             ->get()
             ->groupBy(function ($row) {
                 return $row->office?->division?->name ?? 'Other Local Slots';
@@ -198,11 +275,21 @@ new #[Layout('layouts.app')] class extends Component
                 return $order[$key] ?? 99;
             });
 
-        $totalSlots    = SignatoryRegistry::count();
-        $activeOics    = SignatoryRegistry::where('active_holder', '!=', 'PRIMARY')->count();
-        $unassigned    = SignatoryRegistry::where('primary_employee_id', SignatoryRegistry::first()?->primary_employee_id ?? 0)->count();
+        $addressOffices = Office::query()
+            ->where('acronym', 'ORVP')
+            ->orWhere(function ($q) {
+                $q->where(DB::raw("LOWER(COALESCE(acronym, ''))"), 'like', 'lhio%')
+                    ->orWhere(DB::raw("LOWER(COALESCE(name, ''))"), 'like', '%local health insurance office%');
+            })
+            ->orderByRaw("CASE WHEN acronym = 'ORVP' THEN 0 ELSE 1 END ASC")
+            ->orderBy('name', 'asc')
+            ->get();
 
-        return compact('regional', 'divisional', 'totalSlots', 'activeOics');
+        $totalSlots          = SignatoryRegistry::count();
+        $activeOics          = SignatoryRegistry::where('active_holder', '!=', 'PRIMARY')->count();
+        $configuredAddresses = $addressOffices->filter(fn ($o) => filled($o->address))->count();
+
+        return compact('regional', 'canvassers', 'divisional', 'addressOffices', 'totalSlots', 'activeOics', 'configuredAddresses');
     }
 }; ?>
 
@@ -274,6 +361,23 @@ new #[Layout('layouts.app')] class extends Component
         </div>
     </div>
 
+    {{-- Section Tabs: Authorized Signatories vs Office Addresses --}}
+    <div class="flex border-b border-[#c3c6d1] gap-6">
+        <button wire:click="$set('activeTab', 'signatories')"
+                class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'signatories' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
+            <x-icon name="stylus_note" class="text-[18px]" />
+            <span>Signatories &amp; Official Canvassers</span>
+            <span class="px-2 py-0.5 text-[10px] font-black rounded-full {{ $activeTab === 'signatories' ? 'bg-[#001e40] text-white' : 'bg-[#eeedf2] text-[#43474f]' }}">{{ $totalSlots }}</span>
+        </button>
+        <button wire:click="$set('activeTab', 'addresses')"
+                class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 {{ $activeTab === 'addresses' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
+            <x-icon name="location_on" class="text-[18px]" />
+            <span>Office Addresses (RO &amp; LHIOs)</span>
+            <span class="px-2 py-0.5 text-[10px] font-black rounded-full {{ $activeTab === 'addresses' ? 'bg-[#001e40] text-white' : 'bg-[#eeedf2] text-[#43474f]' }}">{{ $configuredAddresses }}/{{ $addressOffices->count() }}</span>
+        </button>
+    </div>
+
+    @if($activeTab === 'signatories')
     {{-- Legend --}}
     <div class="bg-[#f9f9fe] border border-[#eeedf2] rounded-xl px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] font-bold text-[#43474f]">
         <span class="uppercase tracking-wider text-[10px] text-[#43474f]/60">Active Holder Legend:</span>
@@ -309,6 +413,44 @@ new #[Layout('layouts.app')] class extends Component
                         <tr>
                             <td colspan="6" class="px-gutter py-12 text-center text-sm text-[#43474f]/60 italic">
                                 No regional slots found. Run the SignatoryRegistrySeeder.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {{-- Official Canvassers (RFQ Signatories for Regional Office X & LHIOs) --}}
+    <div x-data="{ open: true }" class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden transition-all duration-200">
+        <div @click="open = !open" class="px-6 py-4 bg-gradient-to-r from-[#1f477b] to-[#2e5d99] flex items-center gap-3 cursor-pointer select-none">
+            <x-icon name="chevron_right" class="text-white/80 text-[20px] transition-transform duration-200" x-bind:class="open ? 'rotate-90' : ''" />
+            <x-icon name="badge" class="text-white/90 text-[20px]" />
+            <div>
+                <h2 class="font-bold text-white text-sm uppercase tracking-wider">Official Canvassers (RFQ) — Regional Office &amp; LHIOs</h2>
+                <p class="text-[11px] text-white/75">Printed on the Request for Quotation (RFQ) generated with each Purchase Request</p>
+            </div>
+            <span class="ml-auto text-xs text-white/80 font-semibold">{{ $canvassers->count() }} {{ Str::plural('slot', $canvassers->count()) }}</span>
+        </div>
+        <div x-show="open" x-transition class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office / Jurisdiction</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Primary Canvasser</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">OIC 1</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">OIC 2</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center">Active Holder</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Configure</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#eeedf2] text-[13px]">
+                    @forelse($canvassers as $row)
+                        @include('livewire.admin.partials.signatory-row', ['row' => $row])
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-gutter py-10 text-center text-sm text-[#43474f]/60 italic">
+                                No Official Canvasser slots found. Run database migrations or SignatoryRegistrySeeder.
                             </td>
                         </tr>
                     @endforelse
@@ -353,6 +495,140 @@ new #[Layout('layouts.app')] class extends Component
             <p class="text-xs text-[#43474f]/60 mt-1">Run the SignatoryRegistrySeeder to seed Section and Unit level signatory slots.</p>
         </div>
     @endforelse
+    @else
+    {{-- Office Addresses Panel (Regional Office X & LHIOs) --}}
+    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex items-center gap-3">
+            <x-icon name="location_on" class="text-white/90 text-[20px]" />
+            <div>
+                <h2 class="font-bold text-white text-sm uppercase tracking-wider">Office Addresses — PhilHealth Regional Office X &amp; LHIOs</h2>
+                <p class="text-[11px] text-white/75">Used in the "TO:" mailing &amp; quotation return block on generated Request for Quotation (RFQ) documents</p>
+            </div>
+            <span class="ml-auto text-xs text-white/80 font-semibold">{{ $configuredAddresses }} of {{ $addressOffices->count() }} configured</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Office</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Street / Building Address</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">City / Municipality</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Province</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#eeedf2] text-[13px]">
+                    @forelse($addressOffices as $office)
+                        <tr class="hover:bg-[#f4f3f8] transition-colors">
+                            <td class="p-table-cell-padding">
+                                <div class="font-bold text-[#001e40]">
+                                    {{ $office->acronym === 'ORVP' ? 'PhilHealth Regional Office X' : $office->name }}
+                                </div>
+                                <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded text-[10px] font-mono font-bold {{ $office->acronym === 'ORVP' ? 'bg-[#d5e3ff] text-[#001b3c]' : 'bg-[#eeedf2] text-[#43474f]' }}">
+                                    {{ $office->acronym === 'ORVP' ? 'REGIONAL OFFICE (RO X)' : ($office->acronym ?: 'LHIO') }}
+                                </span>
+                            </td>
+                            <td class="p-table-cell-padding text-[#1a1c1f]">
+                                @if(filled($office->address))
+                                    {{ $office->address }}
+                                @else
+                                    <span class="text-xs italic text-amber-700 font-semibold">Not set (uses Regional Office fallback)</span>
+                                @endif
+                            </td>
+                            <td class="p-table-cell-padding text-[#43474f]">{{ $office->city_address ?: '—' }}</td>
+                            <td class="p-table-cell-padding text-[#43474f]">{{ $office->province ?: '—' }}</td>
+                            <td class="p-table-cell-padding text-right">
+                                <button wire:click="openAddressEdit({{ $office->id }})"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#001e40] hover:text-white hover:border-[#001e40] text-xs font-bold text-[#001e40] transition-all">
+                                    <x-icon name="edit" class="text-[15px]" />
+                                    <span>Edit Address</span>
+                                </button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-gutter py-12 text-center text-sm text-[#43474f]/60 italic">
+                                No Regional Office or LHIO records found.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
     @include('livewire.admin.partials.signatory-edit-modal')
+
+    {{-- Office Address Edit Modal --}}
+    @if($showAddressModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+             x-data
+             x-on:keydown.escape.window="$wire.closeAddressEdit()">
+            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div class="px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex items-center justify-between">
+                    <div class="flex items-center gap-2.5 text-white">
+                        <x-icon name="location_on" class="text-[20px]" />
+                        <div>
+                            <h3 class="text-sm font-bold">Configure Office Address</h3>
+                            <p class="text-[11px] text-white/75">{{ $editingOfficeName }}</p>
+                        </div>
+                    </div>
+                    <button wire:click="closeAddressEdit" class="p-1 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition-colors">
+                        <x-icon name="close" class="text-[20px]" />
+                    </button>
+                </div>
+
+                <form wire:submit="saveOfficeAddress" class="p-6 space-y-4">
+                    <div class="space-y-1.5">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f]">
+                            Street / Building / Barangay Address <span class="text-[#ba1a1a]">*</span>
+                        </label>
+                        <input type="text"
+                               wire:model="officeAddress"
+                               placeholder="e.g., 8F Gateway Tower 2, Limketkai Center, C.M. Recto Avenue"
+                               class="w-full px-3.5 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                        @error('officeAddress') <p class="text-[11px] font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-1.5">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f]">
+                                City / Municipality <span class="text-[#ba1a1a]">*</span>
+                            </label>
+                            <input type="text"
+                                   wire:model="officeCityAddress"
+                                   placeholder="e.g., Cagayan de Oro City"
+                                   class="w-full px-3.5 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                            @error('officeCityAddress') <p class="text-[11px] font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f]">
+                                Province <span class="text-[#ba1a1a]">*</span>
+                            </label>
+                            <input type="text"
+                                   wire:model="officeProvince"
+                                   placeholder="e.g., Misamis Oriental"
+                                   class="w-full px-3.5 py-2.5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl text-sm text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                            @error('officeProvince') <p class="text-[11px] font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-[#eeedf2]">
+                        <button type="button" wire:click="closeAddressEdit"
+                                class="px-4 py-2 rounded-xl border border-[#c3c6d1] bg-white hover:bg-[#f4f3f8] text-xs font-bold text-[#43474f] transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                wire:loading.attr="disabled"
+                                class="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold shadow-sm transition-all">
+                            <x-icon name="save" class="text-[16px]" />
+                            <span>Save Address</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
 </div>

@@ -45,11 +45,4 @@
                     <span class="px-2 py-0.5 text-[10px] font-black bg-[#ba1a1a] text-white rounded-full animate-pulse">{{ $triageCount }}</span>
                 @endif
             </button>
-            <button wire:click="$set('activeTab', 'transmittals')" class="pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 relative {{ $activeTab === 'transmittals' ? 'border-[#001e40] text-[#001e40]' : 'border-transparent text-[#43474f] hover:text-[#001e40]' }}">
-                <x-icon name="send" class="text-[18px]" />
-                Transmittals (to CU)
-                @if($readyTransmittalCount > 0)
-                    <span class="px-2 py-0.5 text-[10px] font-black bg-[#001e40] text-white rounded-full">{{ $readyTransmittalCount }}</span>
-                @endif
-            </button>
         </div>

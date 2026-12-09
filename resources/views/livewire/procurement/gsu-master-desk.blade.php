@@ -19,6 +19,10 @@ new #[Layout('layouts.app')] class extends Component
         if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer'])) {
             abort(403, 'Unauthorized access.');
         }
+
+        if (!in_array($this->activeTab, ['registry', 'triage'], true)) {
+            $this->activeTab = 'registry';
+        }
     }
 
     #[Url]
@@ -41,11 +45,9 @@ new #[Layout('layouts.app')] class extends Component
     // Approver/Recommender: which drawer row is expanded
     public ?string $expandedDrawerId = null;
 
-    // GSU Inbox & Bulk Transmittal State
+    // GSU Desk Active Tab
     #[Url(as: 'tab')]
     public string $activeTab = 'registry';
-    public array $selectedForTransmittal = [];
-    public string $transmittalRemarks = '';
 
     #[On('pr-created')]
     public function onPrCreated()
@@ -343,47 +345,6 @@ new #[Layout('layouts.app')] class extends Component
         $this->successMessage = "PR {$folder->tracking_number} received in GSU and logged. You may now open and verify its attachments.";
     }
 
-    public function toggleSelectAllTransmittal(): void
-    {
-        $eligibleIds = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
-            ->whereNotNull('pr_number')
-            ->pluck('id')
-            ->all();
-
-        if (count($this->selectedForTransmittal) === count($eligibleIds) && !empty($eligibleIds)) {
-            $this->selectedForTransmittal = [];
-        } else {
-            $this->selectedForTransmittal = $eligibleIds;
-        }
-    }
-
-    public function forwardBulkToCu(\App\Services\TransmittalService $transmittalService): void
-    {
-        $actor = auth()->user()->employee;
-        if (!$actor) {
-            $this->errorMessage = 'System error: Your account is not linked to an Employee record.';
-            return;
-        }
-
-        try {
-            $transmittal = $transmittalService->createBulkTransmittal(
-                $this->selectedForTransmittal,
-                'GSU_TO_CU',
-                $actor->id,
-                $this->transmittalRemarks
-            );
-
-            $count = $transmittal->folders->count();
-            $this->selectedForTransmittal = [];
-            $this->transmittalRemarks = '';
-            $this->errorMessage = null;
-            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created and {$count} PR(s) forwarded to Comptrollership Unit (CU Processor). Please print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).";
-            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
-        } catch (\Exception $e) {
-            $this->errorMessage = $e->getMessage();
-        }
-    }
-
     public function with(): array
     {
         $user = auth()->user();
@@ -470,21 +431,6 @@ new #[Layout('layouts.app')] class extends Component
         $triageCount = $triageQuery->count();
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
 
-        // Ready for Bulk Transmittal to CU Processor
-        $readyForTransmittalQuery = ProcurementFolder::where('status', 'READY_FOR_TRANSMITTAL')
-            ->whereNotNull('pr_number')
-            ->with(['prItems', 'office', 'requestedBy', 'creator.employee', 'attachments']);
-        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
-            $readyForTransmittalQuery->where('office_id', (int) $this->officeFilter);
-        }
-        $readyForTransmittal = $readyForTransmittalQuery->orderByDesc('gsu_accepted_at')->get();
-
-        $gsuTransmittals = \App\Models\Transmittal::with(['forwardedBy', 'receivedBy', 'folders.prItems'])
-            ->where('stage', 'GSU_TO_CU')
-            ->orderByDesc('forwarded_at')
-            ->limit(25)
-            ->get();
-
         // Check if APP gate is cleared for the current year
         $currentYear = \App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
         $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
@@ -505,9 +451,6 @@ new #[Layout('layouts.app')] class extends Component
             'approverPendingValue' => 0,
             'triageFolders'        => $triageFolders,
             'triageCount'          => $triageCount,
-            'readyForTransmittal'  => $readyForTransmittal,
-            'readyTransmittalCount'=> $readyForTransmittal->count(),
-            'gsuTransmittals'      => $gsuTransmittals,
             'appGateCleared'       => $appGateCleared,
             'currentYear'          => $currentYear,
             'offices'              => \App\Models\Office::orderBy('name')->get(['id', 'name', 'acronym']),

@@ -44,16 +44,31 @@ class SignatoryRegistrySeeder extends Seeder
                 'position_title' => 'Budget Officer',
                 'office_id' => null,
             ],
+            [
+                'position_code' => 'OFFICIAL_CANVASSER',
+                'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
+                'office_id' => null,
+            ],
         ];
 
         // Local Section Slots (type = SECTION)
-        $sections = DB::table('offices')->where('type', 'SECTION')->get(['id', 'name']);
+        $sections = DB::table('offices')->where('type', 'SECTION')->get(['id', 'name', 'acronym']);
         foreach ($sections as $section) {
             $slots[] = [
                 'position_code' => 'SECTION_HEAD',
                 'position_title' => "Head — {$section->name}",
                 'office_id' => $section->id,
             ];
+
+            $isLhio = str_starts_with(strtolower((string) ($section->acronym ?? '')), 'lhio')
+                || str_contains(strtolower((string) $section->name), 'local health insurance office');
+            if ($isLhio) {
+                $slots[] = [
+                    'position_code' => 'OFFICIAL_CANVASSER',
+                    'position_title' => "Official Canvasser — {$section->name}",
+                    'office_id' => $section->id,
+                ];
+            }
         }
 
         // Local Unit Slots (type = UNIT)

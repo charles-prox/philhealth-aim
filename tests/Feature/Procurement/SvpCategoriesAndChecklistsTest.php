@@ -205,11 +205,17 @@ it('matches the Procurement Officer GSU checklist to the selected individual SVP
         ->call('acceptAndRoute')
         ->assertHasErrors('checkedItems');
 
+    $nextPendingAfterSvp4 = ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')
+        ->where('id', '!=', $svp4Folder->id)
+        ->orderBy('created_at', 'asc')
+        ->orderBy('id', 'asc')
+        ->firstOrFail();
+
     Volt::test('procurement.gsu-inbox-review', ['folderId' => $svp4Folder->id])
         ->set('checkedItems', $requiredKeys)
         ->set('prNumber', '2612PR-401')
         ->call('acceptAndRoute')
-        ->assertRedirect(route('procurement.admin', ['tab' => 'transmittals']));
+        ->assertRedirect(route('procurement.gsu.review', ['folderId' => $nextPendingAfterSvp4->id]));
 
     $svp4Folder->refresh();
     expect($svp4Folder->status)->toBe('READY_FOR_TRANSMITTAL')
@@ -357,13 +363,13 @@ it('requires mandatory MPhilGEPS Posting Notice and PhilGEPS Reference Number wh
         ->call('acceptAndRoute')
         ->assertHasErrors('philgepsReferenceNumber');
 
-    // Providing PhilGEPS Reference Number succeeds and saves proof
+    // Providing PhilGEPS Reference Number succeeds, saves proof, and advances to next pending GSU PR
     Volt::test('procurement.gsu-inbox-review', ['folderId' => $over50k->id])
         ->set('checkedItems', $requiredKeys)
         ->set('philgepsReferenceNumber', 'MPHILGEPS-2026-998877')
         ->set('prNumber', '2612PR-555')
         ->call('acceptAndRoute')
-        ->assertRedirect(route('procurement.admin', ['tab' => 'transmittals']));
+        ->assertRedirect(route('procurement.gsu.review', ['folderId' => $exact50k->id]));
 
     $over50k->refresh();
     expect($over50k->status)->toBe('READY_FOR_TRANSMITTAL')

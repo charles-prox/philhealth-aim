@@ -11,12 +11,19 @@ class ProcurementPdfService
     public function compileCoreComplianceTemplates(ProcurementFolder $folder, string $folderName): void
     {
         // Fallback employee ID if running in a background queue context without an active auth user session
-        $employeeId = auth()->user()->employee_id ?? $folder->created_by_id ?? 1;
+        $employeeId = auth()->user()?->employee_id
+            ?? $folder->creator?->employee_id
+            ?? $folder->requested_by_id
+            ?? 1;
+
+        // Ensure office lineage and items are loaded for PR, Cover Letter, ABC, and RFQ templates
+        $folder->loadMissing(['office.parent', 'prItems']);
 
         // Base paths for target folder allocation
         $prPath = "{$folderName}/generated/PR_{$folder->id}.pdf";
         $coverPath = "{$folderName}/generated/COVER_{$folder->id}.pdf";
         $abcPath = "{$folderName}/generated/ABC_{$folder->id}.pdf";
+        $rfqPath = "{$folderName}/generated/RFQ_{$folder->id}.pdf";
 
         $disk = Storage::disk('secure_procurement');
 
@@ -38,8 +45,9 @@ class ProcurementPdfService
             $folder->attachments()->where('attachment_type', 'SYSTEM_ABC')->delete();
         }
 
-        // Purge any existing SYSTEM_RFQ attachments to clear them from UI tabs
-        $folder->attachments()->where('attachment_type', 'SYSTEM_RFQ')->delete();
+        // Generate official Request for Quotation (RFQ) document alongside the PR
+        Pdf::view('pdf.templates.request-for-quotation', compact('folder'))
+            ->save($disk->path($rfqPath));
 
         $docName = $folder->pr_number ?: $folder->tracking_number;
 
@@ -57,6 +65,13 @@ class ProcurementPdfService
                 'original_name' => "Cover_Letter_{$docName}.pdf",
                 'mime_type' => 'application/pdf',
                 'file_size' => $disk->exists($coverPath) ? $disk->size($coverPath) : 0,
+                'uploaded_by_employee_id' => $employeeId,
+            ],
+            'SYSTEM_RFQ' => [
+                'file_path' => $rfqPath,
+                'original_name' => "RFQ_{$docName}.pdf",
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($rfqPath) ? $disk->size($rfqPath) : 0,
                 'uploaded_by_employee_id' => $employeeId,
             ],
         ];

@@ -1,0 +1,308 @@
+<?php
+
+use App\Models\Employee;
+use App\Models\Office;
+use App\Models\PrItem;
+use App\Models\ProcurementFolder;
+use App\Models\SignatoryRegistry;
+use App\Models\User;
+use App\Services\ProcurementPdfService;
+use App\Services\SignatoryService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Volt\Volt;
+use Spatie\LaravelPdf\Facades\Pdf;
+use Spatie\Permission\Models\Role;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Role::firstOrCreate(['name' => 'Admin']);
+    Role::firstOrCreate(['name' => 'Procurement Officer']);
+
+    $this->orvp = Office::create([
+        'name' => 'Office of the Regional Vice President',
+        'acronym' => 'ORVP',
+        'type' => 'DIVISION',
+        'address' => '8F Gateway Tower 2, Limketkai Center, C.M. Recto Avenue',
+        'city_address' => 'Cagayan de Oro City',
+        'province' => 'Misamis Oriental',
+    ]);
+
+    $this->fod = Office::create([
+        'name' => 'Field Operations Division',
+        'acronym' => 'FOD',
+        'type' => 'DIVISION',
+        'parent_id' => $this->orvp->id,
+    ]);
+
+    $this->gsu = Office::create([
+        'name' => 'General Services Unit',
+        'acronym' => 'GSU',
+        'type' => 'UNIT',
+        'parent_id' => $this->orvp->id,
+    ]);
+
+    $this->lhioBuk = Office::create([
+        'name' => 'Bukidnon Local Health Insurance Office',
+        'acronym' => 'LHIO-BUK',
+        'type' => 'SECTION',
+        'parent_id' => $this->fod->id,
+    ]);
+
+    $this->pbcUnderBuk = Office::create([
+        'name' => 'PBC Malaybalay Sub-Unit',
+        'acronym' => 'PBC-MAL',
+        'type' => 'UNIT',
+        'parent_id' => $this->lhioBuk->id,
+    ]);
+
+    $this->adminEmp = Employee::create([
+        'id' => 501,
+        'emp_number' => 'EMP-501',
+        'fullname' => 'Admin Officer',
+        'designation' => 'Systems Admin',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'ORVP',
+    ]);
+
+    $this->roCanvasser = Employee::create([
+        'id' => 502,
+        'emp_number' => 'EMP-502',
+        'fullname' => 'Maria Regional Canvasser',
+        'designation' => 'Procurement Assistant',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->lhioCanvasser = Employee::create([
+        'id' => 503,
+        'emp_number' => 'EMP-503',
+        'fullname' => 'Juan Bukidnon Canvasser',
+        'designation' => 'Admin Aide VI',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-BUK',
+    ]);
+
+    $this->lhioHead = Employee::create([
+        'id' => 504,
+        'emp_number' => 'EMP-504',
+        'fullname' => 'Elena Bukidnon Chief',
+        'designation' => 'Chief Social Insurance Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-BUK',
+    ]);
+
+    $this->gsuHead = Employee::create([
+        'id' => 505,
+        'emp_number' => 'EMP-505',
+        'fullname' => 'Carlos GSU Head',
+        'designation' => 'Supervising Administrative Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->adminUser = User::factory()->create([
+        'employee_id' => $this->adminEmp->id,
+        'office_id' => $this->orvp->id,
+    ]);
+    $this->adminUser->assignRole('Admin');
+});
+
+it('removes the redundant Transmittals (to CU) tab from GSU Procurement Desk', function () {
+    $this->actingAs($this->adminUser);
+
+    Volt::test('procurement.gsu-master-desk')
+        ->assertSee('Procurement Registry')
+        ->assertSee('GSU Inbox')
+        ->assertDontSee('Transmittals (to CU)');
+
+    // Visiting with stale ?tab=transmittals gracefully falls back to registry
+    Volt::withQueryParams(['tab' => 'transmittals'])
+        ->test('procurement.gsu-master-desk')
+        ->assertSet('activeTab', 'registry')
+        ->assertDontSee('Transmittals (to CU)');
+});
+
+it('places GSU Verification Reminders before the SVP Document Checklist in GSU Inbox Review', function () {
+    $this->actingAs($this->adminUser);
+
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8801',
+        'status' => 'SUBMITTED_TO_GSU',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => $this->gsu->name,
+        'procurement_category' => 'Office Supplies',
+        'overall_purpose' => 'Quarterly office supplies',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->adminEmp->id,
+        'gsu_received_at' => now(),
+        'gsu_received_by_id' => $this->adminEmp->id,
+    ]);
+
+    $html = Volt::test('procurement.gsu-inbox-review', ['folderId' => $folder->id])->html();
+
+    $remindersPos = strpos($html, 'GSU Verification Reminders');
+    $checklistPos = strpos($html, 'Document Checklist');
+
+    expect($remindersPos)->not->toBeFalse()
+        ->and($checklistPos)->not->toBeFalse()
+        ->and($remindersPos)->toBeLessThan($checklistPos);
+});
+
+it('manages Official Canvassers and Office Addresses on Authorized Signatories without polluting Approving Officers', function () {
+    $roSlot = SignatoryRegistry::firstOrCreate(
+        [
+            'position_code' => 'OFFICIAL_CANVASSER',
+            'office_id' => null,
+        ],
+        [
+            'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
+            'active_holder' => 'PRIMARY',
+        ]
+    );
+
+    $lhioSlot = SignatoryRegistry::firstOrCreate(
+        [
+            'position_code' => 'OFFICIAL_CANVASSER',
+            'office_id' => $this->lhioBuk->id,
+        ],
+        [
+            'position_title' => 'Official Canvasser — Bukidnon Local Health Insurance Office',
+            'active_holder' => 'PRIMARY',
+        ]
+    );
+
+    SignatoryRegistry::create([
+        'position_code' => 'SECTION_HEAD',
+        'position_title' => 'Head — Bukidnon Local Health Insurance Office',
+        'office_id' => $this->lhioBuk->id,
+        'primary_employee_id' => $this->lhioHead->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'UNIT_HEAD',
+        'position_title' => 'Head — General Services Unit',
+        'office_id' => $this->gsu->id,
+        'primary_employee_id' => $this->gsuHead->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $this->actingAs($this->adminUser);
+
+    // Assign Regional Office & LHIO Official Canvassers via Authorized Signatories UI
+    Volt::test('admin.signatory-switchboard')
+        ->assertSee('Official Canvassers (RFQ)')
+        ->call('openEdit', $roSlot->id)
+        ->set('primaryEmployeeId', $this->roCanvasser->id)
+        ->call('saveSlot')
+        ->call('openEdit', $lhioSlot->id)
+        ->set('primaryEmployeeId', $this->lhioCanvasser->id)
+        ->call('saveSlot')
+        ->set('activeTab', 'addresses')
+        ->assertSee('Office Addresses — PhilHealth Regional Office X & LHIOs')
+        ->call('openAddressEdit', $this->lhioBuk->id)
+        ->set('officeAddress', 'Fortich Street, Barangay 9')
+        ->set('officeCityAddress', 'Malaybalay City')
+        ->set('officeProvince', 'Bukidnon')
+        ->call('saveOfficeAddress')
+        ->assertSee('Fortich Street, Barangay 9')
+        ->assertSee('Malaybalay City');
+
+    // Verify resolvers: LHIO & PBC under LHIO resolve LHIO canvasser/address; Regional Unit resolves RO canvasser/address
+    expect(SignatoryService::getOfficialCanvasserForOffice($this->lhioBuk->fresh())?->id)->toBe($this->lhioCanvasser->id)
+        ->and(SignatoryService::getOfficialCanvasserForOffice($this->pbcUnderBuk->fresh())?->id)->toBe($this->lhioCanvasser->id)
+        ->and(SignatoryService::getOfficialCanvasserForOffice($this->gsu->fresh())?->id)->toBe($this->roCanvasser->id)
+        ->and($this->lhioBuk->fresh()->resolveAddressParts()['address'])->toBe('Fortich Street, Barangay 9')
+        ->and($this->pbcUnderBuk->fresh()->resolveAddressParts()['city_address'])->toBe('Malaybalay City')
+        ->and($this->gsu->fresh()->resolveAddressParts()['city_address'])->toBe('Cagayan de Oro City');
+
+    // Critical guard: Official Canvassers must NOT be treated as Approving Officers or Approval Desk signatories
+    $validApprovers = SignatoryService::getValidApproverIds();
+    expect($validApprovers)->toContain($this->lhioHead->id)
+        ->and($validApprovers)->not->toContain($this->lhioCanvasser->id)
+        ->and($validApprovers)->not->toContain($this->roCanvasser->id)
+        ->and(SignatoryRegistry::isEmployeeSignatory($this->lhioCanvasser->id))->toBeFalse()
+        ->and(SignatoryRegistry::isEmployeeSignatory($this->lhioHead->id))->toBeTrue();
+});
+
+it('renders the official RFQ template with office address, canvasser, office head, and generates SYSTEM_RFQ alongside PR', function () {
+    $this->lhioBuk->update([
+        'address' => 'Fortich Street, Barangay 9',
+        'city_address' => 'Malaybalay City',
+        'province' => 'Bukidnon',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'OFFICIAL_CANVASSER',
+        'position_title' => 'Official Canvasser — Bukidnon Local Health Insurance Office',
+        'office_id' => $this->lhioBuk->id,
+        'primary_employee_id' => $this->lhioCanvasser->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'SECTION_HEAD',
+        'position_title' => 'Head — Bukidnon Local Health Insurance Office',
+        'office_id' => $this->lhioBuk->id,
+        'primary_employee_id' => $this->lhioHead->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9901',
+        'pr_number' => '2612PR-099',
+        'status' => 'DRAFT',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => $this->lhioBuk->name,
+        'overall_purpose' => 'Procurement of office printers for LHIO Bukidnon frontlines',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->adminEmp->id,
+    ]);
+
+    PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'All-in-One Ink Tank Printer',
+        'unit' => 'unit',
+        'total_qty' => 3,
+        'estimated_unit_cost' => 14500,
+    ]);
+
+    $folder->load(['office.parent', 'prItems']);
+
+    // Verify RFQ template content matches official PhilHealth Region X layout
+    $renderedRfq = view('pdf.templates.request-for-quotation', compact('folder'))->render();
+    expect($renderedRfq)
+        ->toContain('REQUEST FOR QUOTATION')
+        ->toContain('Bukidnon Local Health Insurance Office')
+        ->toContain('2612PR-099')
+        ->toContain('General Conditions:')
+        ->toContain('G-EPS website')
+        ->toContain('JUAN BUKIDNON CANVASSER')
+        ->toContain('Official Canvasser')
+        ->toContain('ELENA BUKIDNON CHIEF')
+        ->toContain('Chief Social Insurance Officer')
+        ->toContain('Fortich Street, Barangay 9')
+        ->toContain('Malaybalay City, Bukidnon')
+        ->toContain('All-in-One Ink Tank Printer')
+        ->toContain('Procurement of office printers for LHIO Bukidnon frontlines')
+        ->toContain('Tax Identification Number');
+
+    // Verify ProcurementPdfService compiles SYSTEM_RFQ together with SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC
+    Storage::fake('secure_procurement');
+    Pdf::fake();
+
+    $this->actingAs($this->adminUser);
+    app(ProcurementPdfService::class)->compileCoreComplianceTemplates($folder, "PR_{$folder->id}");
+
+    $types = $folder->attachments()->pluck('attachment_type')->all();
+    expect($types)
+        ->toContain('SYSTEM_PR')
+        ->toContain('SYSTEM_COVER_LETTER')
+        ->toContain('SYSTEM_ABC')
+        ->toContain('SYSTEM_RFQ');
+
+    $rfqAttachment = $folder->attachments()->where('attachment_type', 'SYSTEM_RFQ')->first();
+    expect($rfqAttachment->original_name)->toBe('RFQ_2612PR-099.pdf');
+});

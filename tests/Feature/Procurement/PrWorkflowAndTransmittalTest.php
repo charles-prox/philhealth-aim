@@ -209,12 +209,17 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
         ->and($recTask2->fresh()->received_at)->not->toBeNull();
 
     // 2C. Recommending Officer signs both PRs (SIGNING ONLY -> RECOMMENDED_SIGNED)
+    // Fluid continuity: signing PR #1 moves directly to next pending document (PR #2)
     Volt::test('admin.document-review-workspace', ['taskId' => $recTask1->id])
+        ->assertSee('Pending Documents Queue')
         ->call('executeApprovalSignature')
-        ->assertRedirect(route('transmittals.index', ['tab' => 'forward']));
+        ->assertRedirect(route('admin.document-workspace', ['taskId' => $recTask2->id]));
 
     Volt::test('admin.document-review-workspace', ['taskId' => $recTask2->id])
-        ->call('executeApprovalSignature');
+        ->call('executeApprovalSignature')
+        ->assertNoRedirect()
+        ->assertSee('Document Signed')
+        ->assertSee('Go to Transmittals to Forward');
 
     expect($folder1->fresh()->status)->toBe('RECOMMENDED_SIGNED')
         ->and($folder2->fresh()->status)->toBe('RECOMMENDED_SIGNED')
@@ -261,24 +266,28 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
         ->call('acceptAndRoute')
         ->assertHasErrors('checkedItems');
 
+    // Fluid continuity: verifying PR #1 automatically advances to next pending PR (#2)
     Volt::test('procurement.gsu-inbox-review', ['folderId' => $folder1->id])
+        ->assertSee('Pending GSU Queue')
         ->set('checkedItems', $allKeys1)
         ->set('prNumber', '2612PR-001')
         ->call('acceptAndRoute')
-        ->assertRedirect(route('procurement.admin', ['tab' => 'transmittals']));
+        ->assertRedirect(route('procurement.gsu.review', ['folderId' => $folder2->id]));
 
     $allKeys2 = collect($service->buildAttachmentChecklist($folder2->fresh()))->pluck('key')->all();
     Volt::test('procurement.gsu-inbox-review', ['folderId' => $folder2->id])
         ->set('checkedItems', $allKeys2)
         ->set('prNumber', '2612PR-002')
-        ->call('acceptAndRoute');
+        ->call('acceptAndRoute')
+        ->assertNoRedirect()
+        ->assertSet('completedState', 'VERIFIED')
+        ->assertSee('Go to Transmittals to Forward to CU');
 
-    // 3C. Procurement Officer bulk-forwards both PRs to CU Processor
-    Volt::test('procurement.gsu-master-desk')
-        ->set('activeTab', 'transmittals')
-        ->set('selectedForTransmittal', [$folder1->id, $folder2->id])
-        ->set('transmittalRemarks', 'Batch #1 for Comptrollership verification')
-        ->call('forwardBulkToCu')
+    // 3C. Procurement Officer bulk-forwards both PRs to CU Processor via Transmittals page
+    Livewire::test(TransmittalsPortal::class)
+        ->set('activeTab', 'forward')
+        ->set('selectedWorkflowFolders', [$folder1->id, $folder2->id])
+        ->call('forwardWorkflowSelected')
         ->assertDispatched('open-pdf');
 
     $gsuToCuTrm = Transmittal::where('stage', 'GSU_TO_CU')->first();
@@ -317,10 +326,12 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
     Livewire::test(TransmittalsPortal::class)
         ->call('receiveTransmittal', $budgetTransmittal->id);
 
+    $budgetTask2 = ApprovalTask::where('document_id', $folder2->id)->where('target_employee_id', $this->budgetEmp->id)->where('status', 'PENDING')->first();
+
     Volt::test('admin.document-review-workspace', ['taskId' => $budgetTask1->id])
         ->assertSee('Pre-stamped by CU Processor')
         ->call('executeApprovalSignature')
-        ->assertRedirect(route('transmittals.index', ['tab' => 'forward']));
+        ->assertRedirect(route('admin.document-workspace', ['taskId' => $budgetTask2->id]));
 
     expect($folder1->fresh()->status)->toBe('BUDGET_SIGNED')
         ->and($folder1->fresh()->budget_signed_at)->not->toBeNull()
@@ -346,7 +357,9 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
 
     Volt::test('admin.document-review-workspace', ['taskId' => $approverTask1->id])
         ->call('executeApprovalSignature')
-        ->assertRedirect(route('admin.unified-desk'));
+        ->assertNoRedirect()
+        ->assertSee('Document Signed')
+        ->assertSee('Return to Approval Desk');
 
     expect($folder1->fresh()->status)->toBe('APPROVED');
 

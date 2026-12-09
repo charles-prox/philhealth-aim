@@ -66,6 +66,8 @@ class SignatoryRegistry extends Model
 
         if ($officeId !== null) {
             $query->where('office_id', $officeId);
+        } else {
+            $query->whereNull('office_id');
         }
 
         $registry = $query->first();
@@ -140,15 +142,22 @@ class SignatoryRegistry extends Model
             return false;
         }
 
-        return self::where('primary_employee_id', $employeeId)
-            ->orWhere('oic_primary_employee_id', $employeeId)
-            ->orWhere('oic_secondary_employee_id', $employeeId)
+        return self::where('position_code', '!=', 'OFFICIAL_CANVASSER')
+            ->where(function ($q) use ($employeeId) {
+                $q->where('primary_employee_id', $employeeId)
+                    ->orWhere('oic_primary_employee_id', $employeeId)
+                    ->orWhere('oic_secondary_employee_id', $employeeId);
+            })
             ->exists();
     }
 
     protected static function booted()
     {
         static::updating(function ($registry) {
+            if ($registry->position_code === 'OFFICIAL_CANVASSER') {
+                return;
+            }
+
             if ($registry->isDirty('active_holder') || $registry->isDirty('primary_employee_id') || $registry->isDirty('oic_primary_employee_id') || $registry->isDirty('oic_secondary_employee_id')) {
                 // Retrieve the old state from DB before dirty attributes are applied
                 $oldSignatoryId = null;

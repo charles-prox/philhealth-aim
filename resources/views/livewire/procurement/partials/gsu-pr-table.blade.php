@@ -327,8 +327,6 @@
                     </table>
                 </div>
             </div>
-        @else
-            @include('livewire.procurement.partials.gsu-transmittal-panel')
         @endif
 
         {{-- Operational Insights (Empty States until PO & Warehouse metrics are tracked) --}}

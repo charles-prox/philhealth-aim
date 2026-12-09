@@ -41,7 +41,9 @@ class SignatoryService
 
         return SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOffice->id)
             ?? self::resolveActiveEmployeeId(
-                SignatoryRegistry::where('office_id', $gsuOffice->id)->first()
+                SignatoryRegistry::where('office_id', $gsuOffice->id)
+                    ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
+                    ->first()
             );
     }
 
@@ -56,7 +58,9 @@ class SignatoryService
         }
 
         // 1. Direct office-bound slot in Authorized Signatories (UNIT_HEAD, SECTION_HEAD, DIVISION_CHIEF)
-        $directSlot = SignatoryRegistry::where('office_id', $office->id)->first();
+        $directSlot = SignatoryRegistry::where('office_id', $office->id)
+            ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
+            ->first();
         if ($directEmployeeId = self::resolveActiveEmployeeId($directSlot)) {
             return $directEmployeeId;
         }
@@ -81,7 +85,9 @@ class SignatoryService
         if ($section && $section->id !== $office->id) {
             $sectionSigner = SignatoryRegistry::getActiveSignatoryFor('SECTION_HEAD', $section->id)
                 ?? self::resolveActiveEmployeeId(
-                    SignatoryRegistry::where('office_id', $section->id)->first()
+                    SignatoryRegistry::where('office_id', $section->id)
+                        ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
+                        ->first()
                 );
             if ($sectionSigner) {
                 return $sectionSigner;
@@ -175,6 +181,7 @@ class SignatoryService
         }
 
         $lhioSlots = SignatoryRegistry::with('office')
+            ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
             ->where(function ($q) {
                 $q->whereHas('office', function ($oq) {
                     $oq->where(DB::raw('LOWER(COALESCE(acronym, \'\'))'), 'like', 'lhio%')
@@ -192,6 +199,51 @@ class SignatoryService
         }
 
         return array_values(array_filter(array_unique($ids)));
+    }
+
+    /**
+     * Resolves the active Official Canvasser Employee for the given office.
+     * - LHIOs (and PBCs under an LHIO) resolve their LHIO's Official Canvasser slot first.
+     * - Regional Office divisions/sections/units (and fallback if an LHIO canvasser isn't assigned yet)
+     *   resolve the Regional Office X Official Canvasser slot (office_id IS NULL).
+     */
+    public static function getOfficialCanvasserForOffice(?Office $office): ?Employee
+    {
+        $canvasserId = null;
+
+        $lhio = $office?->governing_lhio;
+        if ($lhio) {
+            $canvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', $lhio->id);
+        }
+
+        if (!$canvasserId) {
+            $canvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+        }
+
+        return $canvasserId ? Employee::find($canvasserId) : null;
+    }
+
+    /**
+     * Resolves the active Office Head Employee for the RFQ signatory & ATTENTION block.
+     */
+    public static function getOfficeHeadEmployeeForRfq(?Office $office): ?Employee
+    {
+        $headId = null;
+
+        $lhio = $office?->governing_lhio;
+        if ($lhio) {
+            $headId = self::getOfficeHeadForOffice($lhio);
+        }
+
+        if (!$headId && $office) {
+            $headId = self::getOfficeHeadForOffice($office);
+        }
+
+        if (!$headId) {
+            $headId = self::getGsuHeadSignatory() ?? SignatoryRegistry::getActiveSignatoryFor('MSD_HEAD');
+        }
+
+        return $headId ? Employee::find($headId) : null;
     }
 
     /**

@@ -24,6 +24,11 @@ new #[Layout('layouts.app')] class extends Component
     public string $returnRemarks = '';
     public string $returnMode = ''; // 'ACCEPT' or 'RETURN'
 
+    // In-view completion state (when last pending PR is processed so workspace doesn't abruptly close)
+    public ?string $completedState = null; // 'VERIFIED' or 'RETURNED'
+    public ?string $completedMessage = null;
+    public ?string $assignedPrNumber = null;
+
     public function mount(string $folderId, \App\Services\TransmittalService $transmittalService)
     {
         $user = auth()->user();
@@ -50,13 +55,14 @@ new #[Layout('layouts.app')] class extends Component
         $this->checklist = $transmittalService->buildAttachmentChecklist($this->folder);
         $this->checkedItems = [];
 
-        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, then others
+        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, SYSTEM_RFQ, then others
         $sortedAttachments = $this->folder->attachments->sortBy(function($attach) {
             return match($attach->attachment_type) {
                 'SYSTEM_PR' => 1,
                 'SYSTEM_COVER_LETTER' => 2,
                 'SYSTEM_ABC' => 3,
-                default => 4
+                'SYSTEM_RFQ' => 4,
+                default => 5
             };
         })->values();
 
@@ -70,6 +76,26 @@ new #[Layout('layouts.app')] class extends Component
 
         // Pre-fill PR number suggestion
         $this->prNumber = ProcurementFolder::generateNextPrNumber();
+    }
+
+    public function getPendingQueueProperty()
+    {
+        return ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')
+            ->with(['office:id,name,acronym'])
+            ->orderByRaw('CASE WHEN gsu_received_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'tracking_number', 'pr_number', 'office_id', 'requesting_unit', 'gsu_received_at', 'created_at']);
+    }
+
+    protected function findNextPendingFolder(?string $excludeFolderId = null): ?ProcurementFolder
+    {
+        return ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')
+            ->when($excludeFolderId, fn ($q) => $q->where('id', '!=', $excludeFolderId))
+            ->orderByRaw('CASE WHEN gsu_received_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->first();
     }
 
     public function getRequiredChecklistCountProperty(): int
@@ -171,8 +197,20 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        session()->flash('success', "Checklist verified & official PR Number {$this->prNumber} assigned! You can now forward it to the CU Processor via Transmittal.");
-        return $this->redirectRoute('procurement.admin', ['tab' => 'transmittals']);
+        $assignedNo = $this->prNumber;
+        $nextFolder = $this->findNextPendingFolder($this->folder->id);
+
+        if ($nextFolder) {
+            session()->flash('success', "Verified & assigned official PR Number {$assignedNo}! Automatically moved to next pending request ({$nextFolder->tracking_number}).");
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
+        }
+
+        $this->folder->refresh();
+        $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        $this->completedState = 'VERIFIED';
+        $this->assignedPrNumber = $assignedNo;
+        $this->completedMessage = "Checklist verified & official PR Number {$assignedNo} assigned! All pending GSU requests have been processed. You can now forward verified PRs to CU via Transmittals.";
+        $this->dispatch('toast', type: 'success', message: "PR Number {$assignedNo} assigned. All pending GSU requests reviewed!");
     }
 
     public function returnToSender()
@@ -208,8 +246,19 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         });
 
-        session()->flash('success', 'Purchase Request returned to the requesting office for compliance.');
-        return $this->redirectRoute('procurement.admin');
+        $returnedRef = $this->folder->tracking_number;
+        $nextFolder = $this->findNextPendingFolder($this->folder->id);
+
+        if ($nextFolder) {
+            session()->flash('success', "PR {$returnedRef} returned for compliance. Automatically moved to next pending request ({$nextFolder->tracking_number}).");
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
+        }
+
+        $this->folder->refresh();
+        $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        $this->completedState = 'RETURNED';
+        $this->completedMessage = "Purchase Request {$returnedRef} returned to the requesting office for compliance. No more pending GSU requests remain.";
+        $this->dispatch('toast', type: 'success', message: "PR {$returnedRef} returned for compliance.");
     }
 }; ?>
 
@@ -229,18 +278,88 @@ new #[Layout('layouts.app')] class extends Component
     @endif
 
     {{-- Breadcrumb / Header --}}
-    <div class="flex items-center justify-between">
-        <a href="{{ route('procurement.admin') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{{ route('procurement.admin', ['tab' => 'triage']) }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />
             Back to GSU Desk
         </a>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5">
+            @if($folder->pr_number)
+                <span class="text-xs text-emerald-800 font-mono font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">{{ $folder->pr_number }}</span>
+            @endif
             <span class="text-xs text-[#43474f] font-mono bg-[#eeedf2] px-2.5 py-1 rounded-lg border border-[#c3c6d1]">{{ $folder->tracking_number }}</span>
-            <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
-                Pending GSU Review
-            </span>
+            @if($completedState === 'VERIFIED')
+                <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Verified &amp; Ready for Transmittal
+                </span>
+            @elseif($completedState === 'RETURNED')
+                <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-700 border border-red-200">
+                    Returned for Compliance
+                </span>
+            @else
+                <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                    Pending GSU Review
+                </span>
+            @endif
         </div>
     </div>
+
+    {{-- Pending GSU Queue Bar (Fluid Continuity Switcher) --}}
+    @php
+        $pendingQueue = $this->pendingQueue;
+        $queueCount = $pendingQueue->count();
+        $currentIndex = $pendingQueue->search(fn ($item) => $item->id === $folder->id);
+        $prevPending = ($currentIndex !== false && $currentIndex > 0) ? $pendingQueue[$currentIndex - 1] : null;
+        $nextPending = ($currentIndex !== false && $currentIndex < $queueCount - 1) ? $pendingQueue[$currentIndex + 1] : null;
+    @endphp
+    @if($queueCount > 0)
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm px-4 py-3 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#001e40]">
+                        <x-icon name="pending_actions" class="text-[16px] text-[#001e40]" />
+                        Pending GSU Queue
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#001e40] text-white">{{ $queueCount }}</span>
+                    @if($currentIndex !== false)
+                        <span class="text-[11px] font-semibold text-[#43474f]">Document {{ $currentIndex + 1 }} of {{ $queueCount }}</span>
+                    @endif
+                </div>
+                <div class="flex items-center gap-1.5">
+                    @if($prevPending)
+                        <a href="{{ route('procurement.gsu.review', $prevPending->id) }}" wire:navigate
+                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
+                            <x-icon name="chevron_left" class="text-[15px]" />
+                            Prev
+                        </a>
+                    @endif
+                    @if($nextPending)
+                        <a href="{{ route('procurement.gsu.review', $nextPending->id) }}" wire:navigate
+                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
+                            Next
+                            <x-icon name="chevron_right" class="text-[15px]" />
+                        </a>
+                    @endif
+                </div>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                @foreach($pendingQueue as $idx => $qFolder)
+                    @php
+                        $isCurrent = $qFolder->id === $folder->id;
+                        $isReceived = !is_null($qFolder->gsu_received_at);
+                        $officeCode = $qFolder->office?->acronym ?: \Illuminate\Support\Str::limit($qFolder->requesting_unit ?? 'PR', 12);
+                    @endphp
+                    <a href="{{ route('procurement.gsu.review', $qFolder->id) }}" wire:navigate
+                       class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-[#f9f9fe] text-[#001e40] border-[#c3c6d1] hover:bg-[#eeedf2]' }}">
+                        <span class="w-2 h-2 rounded-full {{ $isReceived ? ($isCurrent ? 'bg-emerald-300' : 'bg-emerald-500') : ($isCurrent ? 'bg-amber-300' : 'bg-amber-500') }}"
+                              title="{{ $isReceived ? 'Received in GSU' : 'Pending Transmittal Receipt' }}"></span>
+                        <span class="font-mono">{{ $qFolder->tracking_number }}</span>
+                        <span class="text-[10px] font-semibold {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }}">{{ $officeCode }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     {{-- Split-Screen Workspace Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter items-start">
@@ -257,7 +376,8 @@ new #[Layout('layouts.app')] class extends Component
                             'SYSTEM_PR' => 1,
                             'SYSTEM_COVER_LETTER' => 2,
                             'SYSTEM_ABC' => 3,
-                            default => 4
+                            'SYSTEM_RFQ' => 4,
+                            default => 5
                         };
                     })->values();
                 @endphp
@@ -268,6 +388,7 @@ new #[Layout('layouts.app')] class extends Component
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
+                                'SYSTEM_RFQ' => 'RFQ',
                                 default => pathinfo($attach->original_name, PATHINFO_FILENAME)
                             };
                         @endphp
@@ -382,7 +503,45 @@ new #[Layout('layouts.app')] class extends Component
                     <h3 class="font-bold text-sm text-[#001e40]">GSU Review & Action</h3>
                 </div>
                 <div class="p-6 flex flex-col gap-6">
-                    @if(is_null($folder->gsu_received_at))
+                    @if($completedState === 'VERIFIED')
+                        <div class="text-center py-4 space-y-4">
+                            <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
+                                <x-icon name="verified" class="text-[36px]" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <h4 class="font-bold text-sm text-[#001e40]">PR Verified &amp; Number Assigned</h4>
+                                @if($assignedPrNumber)
+                                    <p class="font-mono text-sm font-black text-emerald-700">{{ $assignedPrNumber }}</p>
+                                @endif
+                                <p class="text-xs text-[#43474f] leading-relaxed">{{ $completedMessage }}</p>
+                            </div>
+                            <div class="flex flex-col gap-2 pt-1">
+                                <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate
+                                   class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-xs">
+                                    <x-icon name="send" class="text-[16px]" />
+                                    <span>Go to Transmittals to Forward to CU</span>
+                                </a>
+                                <a href="{{ route('procurement.admin', ['tab' => 'triage']) }}" wire:navigate
+                                   class="w-full inline-flex items-center justify-center gap-1.5 bg-[#eeedf2] hover:bg-[#c3c6d1] text-[#001e40] font-bold py-2 px-4 rounded-xl transition-all text-xs">
+                                    Back to GSU Desk
+                                </a>
+                            </div>
+                        </div>
+                    @elseif($completedState === 'RETURNED')
+                        <div class="text-center py-4 space-y-4">
+                            <div class="w-16 h-16 rounded-full bg-red-50 text-red-700 flex items-center justify-center mx-auto shadow-inner">
+                                <x-icon name="assignment_return" class="text-[36px]" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <h4 class="font-bold text-sm text-[#ba1a1a]">Returned for Compliance</h4>
+                                <p class="text-xs text-[#43474f] leading-relaxed">{{ $completedMessage }}</p>
+                            </div>
+                            <a href="{{ route('procurement.admin', ['tab' => 'triage']) }}" wire:navigate
+                               class="w-full inline-flex items-center justify-center gap-1.5 bg-[#eeedf2] hover:bg-[#c3c6d1] text-[#001e40] font-bold py-2.5 px-4 rounded-xl transition-all text-xs">
+                                Back to GSU Desk
+                            </a>
+                        </div>
+                    @elseif(is_null($folder->gsu_received_at))
                         <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3 text-xs leading-relaxed text-amber-900">
                             <div class="font-bold flex items-center gap-1.5">
                                 <x-icon name="move_to_inbox" class="text-[18px]" />
@@ -397,6 +556,19 @@ new #[Layout('layouts.app')] class extends Component
                             </a>
                         </div>
                     @else
+                    {{-- GSU Verification Reminders (Positioned right before the Document Checklist) --}}
+                    <div class="p-4 bg-[#f4f7fb] border border-[#c3c6d1] rounded-xl text-[11px] space-y-2">
+                        <h4 class="font-bold text-[#001e40] flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
+                            <x-icon name="gavel" class="text-[15px] text-[#001e40]" />
+                            GSU Verification Reminders
+                        </h4>
+                        <div class="space-y-1.5 text-[#43474f] leading-relaxed">
+                            <p>1. <strong>Physical vs. Digital Match:</strong> Ensure the physical documents received match the compiled system record before accepting.</p>
+                            <p>2. <strong>Completeness Check:</strong> Verify all items listed in the Cover Letter's document checklist are present in the physical package.</p>
+                            <p>3. <strong>Sequential PR Numbering:</strong> Assign the next official PR number in sequence to maintain audit compliance.</p>
+                        </div>
+                    </div>
+
                     {{-- Step 1: Small Value Procurement (CM 2026-0001) Verification Checklist --}}
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
@@ -548,19 +720,6 @@ new #[Layout('layouts.app')] class extends Component
                     @empty
                         <p class="text-xs text-[#43474f]/60 italic">No historical timeline records found.</p>
                     @endforelse
-                </div>
-            </div>
-
-            {{-- Compliance Reminders --}}
-            <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm text-xs space-y-3">
-                <h4 class="font-bold text-[#001e40] flex items-center gap-1 border-b border-[#eeedf2] pb-1.5">
-                    <x-icon name="gavel" class="text-sm" />
-                    GSU Verification Reminders
-                </h4>
-                <div class="space-y-2 text-[#43474f] leading-relaxed">
-                    <p>1. <strong>Physical vs. Digital Match:</strong> Ensure the physical documents received match the compiled system record before accepting.</p>
-                    <p>2. <strong>Completeness Check:</strong> Verify all items listed in the Cover Letter's document checklist are present in the physical package.</p>
-                    <p>3. <strong>Sequential PR Numbering:</strong> Assign the next official PR number in sequence to maintain audit compliance.</p>
                 </div>
             </div>
 

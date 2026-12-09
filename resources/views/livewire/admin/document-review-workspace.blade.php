@@ -19,6 +19,8 @@ new #[Layout('layouts.app')] class extends Component
 
     public bool $hasOlderPending = false;
     public ?ApprovalTask $oldestPendingTask = null;
+    public ?string $completedActionMessage = null;
+    public bool $needsTransmittalForward = false;
 
     public function mount($taskId)
     {
@@ -67,7 +69,8 @@ new #[Layout('layouts.app')] class extends Component
                 'SYSTEM_PR' => 1,
                 'SYSTEM_COVER_LETTER' => 2,
                 'SYSTEM_ABC' => 3,
-                default => 4
+                'SYSTEM_RFQ' => 4,
+                default => 5
             };
         })->values();
 
@@ -77,6 +80,36 @@ new #[Layout('layouts.app')] class extends Component
                 break;
             }
         }
+    }
+
+    public function getPendingTasksProperty()
+    {
+        $employeeId = auth()->user()->employee_id;
+        if (!$employeeId) {
+            return collect();
+        }
+
+        return ApprovalTask::where('target_employee_id', $employeeId)
+            ->where('status', 'PENDING')
+            ->with(['document.office'])
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+    }
+
+    protected function findNextPendingTask(?int $excludeTaskId = null): ?ApprovalTask
+    {
+        $employeeId = auth()->user()->employee_id;
+        if (!$employeeId) {
+            return null;
+        }
+
+        return ApprovalTask::where('target_employee_id', $employeeId)
+            ->where('status', 'PENDING')
+            ->when($excludeTaskId, fn ($q) => $q->where('id', '!=', $excludeTaskId))
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->first();
     }
 
     public function confirmReceiveDocument(\App\Services\TransmittalService $transmittalService): void
@@ -150,19 +183,24 @@ new #[Layout('layouts.app')] class extends Component
         });
 
         $freshStatus = $this->task->document->fresh()?->status;
+        $signedRef = $this->task->tracking_number;
+        $needsForward = in_array($freshStatus, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true);
+        $nextTask = $this->findNextPendingTask($this->task->id);
 
-        if ($freshStatus === 'RECOMMENDED_SIGNED') {
-            session()->flash('status', "Document {$this->task->tracking_number} signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to GSU Procurement.");
-            return $this->redirectRoute('transmittals.index', ['tab' => 'forward']);
+        if ($nextTask) {
+            $forwardHint = $needsForward ? ' Forward signed documents via Transmittals when finished.' : '';
+            session()->flash('success', "Document {$signedRef} approved & signed! Moved to next pending document ({$nextTask->tracking_number}).{$forwardHint}");
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
         }
 
-        if ($freshStatus === 'BUDGET_SIGNED') {
-            session()->flash('status', "Document {$this->task->tracking_number} signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to the Approving Officer.");
-            return $this->redirectRoute('transmittals.index', ['tab' => 'forward']);
-        }
-
-        session()->flash('success', "Document {$this->task->tracking_number} approved and signed successfully.");
-        return $this->redirectRoute('admin.unified-desk');
+        $this->task->refresh();
+        $this->hasOlderPending = false;
+        $this->oldestPendingTask = null;
+        $this->needsTransmittalForward = $needsForward;
+        $this->completedActionMessage = $needsForward
+            ? "Document {$signedRef} approved & signed! All pending documents have been reviewed — go to Transmittals to forward your signed documents."
+            : "Document {$signedRef} approved and signed successfully! All pending documents in your queue have been processed.";
+        $this->dispatch('toast', type: 'success', message: "Document {$signedRef} signed. All pending documents processed!");
     }
 
     public function submitDocumentRejection()
@@ -254,17 +292,42 @@ new #[Layout('layouts.app')] class extends Component
             }
         });
 
-        session()->flash('success', 'Document processing completed. Record pushed back to the originator.');
-        return $this->redirectRoute('admin.unified-desk');
+        $rejectedRef = $this->task->tracking_number;
+        $nextTask = $this->findNextPendingTask($this->task->id);
+
+        if ($nextTask) {
+            session()->flash('success', "Document {$rejectedRef} returned/rejected. Moved to next pending document ({$nextTask->tracking_number}).");
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
+        }
+
+        $this->task->refresh();
+        $this->hasOlderPending = false;
+        $this->oldestPendingTask = null;
+        $this->completedActionMessage = "Document {$rejectedRef} returned/rejected and pushed back to the originator. No more pending documents remain in your queue.";
+        $this->dispatch('toast', type: 'success', message: "Document {$rejectedRef} processed.");
     }
 }; ?>
 
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'Document Review')
 
+    {{-- Flash Messages --}}
+    @if(session('success') || session('status'))
+        <div class="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2">
+            <x-icon name="check_circle" class="text-[18px] text-emerald-600 shrink-0" />
+            <span>{{ session('success') ?? session('status') }}</span>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-xs font-bold flex items-center gap-2">
+            <x-icon name="error" class="text-[18px] text-red-600 shrink-0" />
+            <span>{{ session('error') }}</span>
+        </div>
+    @endif
+
     {{-- Breadcrumb / Header --}}
-    <div class="flex items-center justify-between">
-        <a href="{{ route('admin.unified-desk') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{{ route('admin.unified-desk') }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />
             Back to Approval Desk
         </a>
@@ -277,6 +340,65 @@ new #[Layout('layouts.app')] class extends Component
             <span class="text-xs text-[#43474f] font-mono">TASK-ID: #{{ $task->id }}</span>
         </div>
     </div>
+
+    {{-- Pending Approvals Queue Bar (Fluid Continuity Switcher) --}}
+    @php
+        $pendingTasks = $this->pendingTasks;
+        $pendingCount = $pendingTasks->count();
+        $currentTaskIndex = $pendingTasks->search(fn ($t) => $t->id === $task->id);
+        $prevPendingTask = ($currentTaskIndex !== false && $currentTaskIndex > 0) ? $pendingTasks[$currentTaskIndex - 1] : null;
+        $nextPendingTask = ($currentTaskIndex !== false && $currentTaskIndex < $pendingCount - 1) ? $pendingTasks[$currentTaskIndex + 1] : null;
+    @endphp
+    @if($pendingCount > 0)
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm px-4 py-3 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#001e40]">
+                        <x-icon name="pending_actions" class="text-[16px] text-[#001e40]" />
+                        Pending Documents Queue
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#001e40] text-white">{{ $pendingCount }}</span>
+                    @if($currentTaskIndex !== false)
+                        <span class="text-[11px] font-semibold text-[#43474f]">Document {{ $currentTaskIndex + 1 }} of {{ $pendingCount }}</span>
+                    @endif
+                </div>
+                <div class="flex items-center gap-1.5">
+                    @if($prevPendingTask)
+                        <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}" wire:navigate
+                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
+                            <x-icon name="chevron_left" class="text-[15px]" />
+                            Prev
+                        </a>
+                    @endif
+                    @if($nextPendingTask)
+                        <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}" wire:navigate
+                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
+                            Next
+                            <x-icon name="chevron_right" class="text-[15px]" />
+                        </a>
+                    @endif
+                </div>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                @foreach($pendingTasks as $idx => $qTask)
+                    @php
+                        $isCurrent = $qTask->id === $task->id;
+                        $isReceived = $qTask->isReceived();
+                        $qOffice = ($qTask->document instanceof \App\Models\ProcurementFolder)
+                            ? ($qTask->document->office?->acronym ?: \Illuminate\Support\Str::limit($qTask->document->requesting_unit ?? 'PR', 12))
+                            : 'DOC';
+                    @endphp
+                    <a href="{{ route('admin.document-workspace', $qTask->id) }}" wire:navigate
+                       class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-[#f9f9fe] text-[#001e40] border-[#c3c6d1] hover:bg-[#eeedf2]' }}">
+                        <span class="w-2 h-2 rounded-full {{ $isReceived ? ($isCurrent ? 'bg-emerald-300' : 'bg-emerald-500') : ($isCurrent ? 'bg-amber-300' : 'bg-amber-500') }}"
+                              title="{{ $isReceived ? 'Received' : 'Awaiting Transmittal Receipt' }}"></span>
+                        <span class="font-mono">{{ $qTask->tracking_number }}</span>
+                        <span class="text-[10px] font-semibold {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }}">{{ $qOffice }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     {{-- Split-Screen Workspace Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter items-start">
@@ -293,7 +415,8 @@ new #[Layout('layouts.app')] class extends Component
                             'SYSTEM_PR' => 1,
                             'SYSTEM_COVER_LETTER' => 2,
                             'SYSTEM_ABC' => 3,
-                            default => 4
+                            'SYSTEM_RFQ' => 4,
+                            default => 5
                         };
                     })->values();
                 @endphp
@@ -304,6 +427,7 @@ new #[Layout('layouts.app')] class extends Component
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
+                                'SYSTEM_RFQ' => 'RFQ',
                                 default => pathinfo($attach->original_name, PATHINFO_FILENAME)
                             };
                         @endphp
@@ -553,7 +677,7 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                                 <div>
                                     <h4 class="font-bold text-sm text-[#001e40]">Document Signed</h4>
-                                    <p class="text-xs text-[#43474f] mt-1">This task was approved and signed off.</p>
+                                    <p class="text-xs text-[#43474f] mt-1 leading-relaxed">{{ $completedActionMessage ?: 'This task was approved and signed off.' }}</p>
                                     <p class="text-[10px] font-mono text-[#43474f]/70 mt-2">Processed: {{ $task->updated_at->format('M d, Y h:i A') }}</p>
                                 </div>
                             @else
@@ -562,13 +686,22 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                                 <div>
                                     <h4 class="font-bold text-sm text-[#ba1a1a]">Document Rejected</h4>
-                                    <p class="text-xs text-[#43474f] mt-1">This task was rejected/returned.</p>
+                                    <p class="text-xs text-[#43474f] mt-1 leading-relaxed">{{ $completedActionMessage ?: 'This task was rejected/returned.' }}</p>
                                     <p class="text-[10px] font-mono text-[#43474f]/70 mt-2">Processed: {{ $task->updated_at->format('M d, Y h:i A') }}</p>
                                 </div>
                             @endif
-                            <a href="{{ route('admin.unified-desk') }}" class="inline-flex items-center gap-1 bg-[#eeedf2] hover:bg-[#c3c6d1] text-[#001e40] text-xs font-bold px-4 py-2 rounded-xl transition-all">
-                                Return to Desk
-                            </a>
+                            <div class="flex flex-col gap-2 pt-1">
+                                @if($needsTransmittalForward || in_array($task->document?->status, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true))
+                                    <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate
+                                       class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition-all">
+                                        <x-icon name="send" class="text-[16px]" />
+                                        <span>Go to Transmittals to Forward</span>
+                                    </a>
+                                @endif
+                                <a href="{{ route('admin.unified-desk') }}" wire:navigate class="w-full inline-flex items-center justify-center gap-1 bg-[#eeedf2] hover:bg-[#c3c6d1] text-[#001e40] text-xs font-bold px-4 py-2 rounded-xl transition-all">
+                                    Return to Approval Desk
+                                </a>
+                            </div>
                         </div>
                     @endif
                 </div>
