@@ -5,10 +5,18 @@ namespace App\Models;
 use App\Notifications\DocumentReRoutedNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class SignatoryRegistry extends Model
 {
     protected $table = 'signatory_registry';
+
+    /**
+     * Transient migration state between `updating` and `saved` hooks (never persisted to DB).
+     *
+     * @var array{old: int, new: int}|null
+     */
+    protected ?array $pendingSignatoryMigration = null;
 
     protected $fillable = [
         'position_code',
@@ -172,18 +180,24 @@ class SignatoryRegistry extends Model
         });
 
         static::saved(function ($registry) {
-            if (isset($registry->pendingSignatoryMigration)) {
+            if ($registry->pendingSignatoryMigration !== null) {
                 $oldSignatoryId = $registry->pendingSignatoryMigration['old'];
                 $newSignatoryId = $registry->pendingSignatoryMigration['new'];
-                unset($registry->pendingSignatoryMigration);
+                $registry->pendingSignatoryMigration = null;
 
-                \DB::transaction(function () use ($oldSignatoryId, $newSignatoryId) {
+                DB::transaction(function () use ($registry, $oldSignatoryId, $newSignatoryId) {
                     $inFlightFolders = ProcurementFolder::where('current_signatory_id', $oldSignatoryId)
                         ->where('status', 'ROUTING')
                         ->get();
 
                     foreach ($inFlightFolders as $folder) {
-                        $folder->update(['current_signatory_id' => $newSignatoryId]);
+                        $updates = ['current_signatory_id' => $newSignatoryId];
+                        if (empty($folder->recommended_signed_at) && (int) $folder->recommended_by_id === (int) $oldSignatoryId) {
+                            $updates['recommended_by_id'] = $newSignatoryId;
+                        } elseif (!empty($folder->budget_signed_at) && empty($folder->approved_signed_at) && (int) $folder->approved_by_id === (int) $oldSignatoryId) {
+                            $updates['approved_by_id'] = $newSignatoryId;
+                        }
+                        $folder->update($updates);
 
                         ProcurementLog::create([
                             'procurement_folder_id' => $folder->id,

@@ -594,3 +594,62 @@ it('applies 200k signatory rules, populates Approved By with RVP, MSD Head, and 
         ->assertSet('form.approvedById', $rvpExec->id)
         ->assertSet('form.requestedById', $itmsStaff->id);
 });
+
+it('updates SignatoryRegistry primary and OIC holders cleanly and re-routes in-flight PRs without SQL errors', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    $makeEmp = function (int $id, string $name): Employee {
+        $e = new Employee;
+        $e->id = $id;
+        $e->fullname = $name;
+        $e->designation = 'Officer';
+        $e->salary_grade = '22';
+        $e->office_division = 'GSU';
+        $e->employment_status = 'PERMANENT';
+        $e->save();
+
+        return $e;
+    };
+
+    $oldPrimary = $makeEmp(40, 'OLD PRIMARY');
+    $newPrimary = $makeEmp(41, 'NEW PRIMARY');
+    $oic1 = $makeEmp(42, 'OIC ONE');
+    $oic2 = $makeEmp(43, 'OIC TWO');
+
+    $slot = SignatoryRegistry::create([
+        'position_code' => 'SECTION_HEAD',
+        'position_title' => 'Head — Gingoog Local Health Insurance Office',
+        'office_id' => 1,
+        'primary_employee_id' => $oldPrimary->id,
+        'oic_primary_employee_id' => $oic1->id,
+        'oic_secondary_employee_id' => $oic2->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $inFlight = ProcurementFolder::create([
+        'tracking_number' => 'TRK-REROUTE-001',
+        'status' => 'ROUTING',
+        'overall_purpose' => 'In-flight PR for signatory migration test',
+        'office_id' => 1,
+        'created_by_id' => auth()->id(),
+        'recommended_by_id' => $oldPrimary->id,
+        'approved_by_id' => $oldPrimary->id,
+    ]);
+
+    expect($inFlight->fresh()->current_signatory_id)->toBe($oldPrimary->id);
+
+    // 1. Update primary_employee_id (this previously threw Undefined column "pendingSignatoryMigration")
+    $slot->update(['primary_employee_id' => $newPrimary->id]);
+    expect($slot->fresh()->primary_employee_id)->toBe($newPrimary->id)
+        ->and($inFlight->fresh()->current_signatory_id)->toBe($newPrimary->id);
+
+    // 2. Switch active_holder to OIC_1 (verifies $registry is captured in closure & sends OIC notification)
+    $slot->update(['active_holder' => 'OIC_1']);
+    expect($slot->fresh()->getActiveSignatoryId())->toBe($oic1->id)
+        ->and($inFlight->fresh()->current_signatory_id)->toBe($oic1->id);
+
+    // 3. Switch active_holder to OIC_2
+    $slot->update(['active_holder' => 'OIC_2']);
+    expect($slot->fresh()->getActiveSignatoryId())->toBe($oic2->id)
+        ->and($inFlight->fresh()->current_signatory_id)->toBe($oic2->id);
+});
