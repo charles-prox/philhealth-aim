@@ -66,7 +66,7 @@
                             'Admin Head'          => 'bg-[#ffd8e4] text-[#31111d]',
                             'MSD Head'            => 'bg-[#ffdad6] text-[#410002]',
                             'Auditor'             => 'bg-[#d8e1ea] text-[#2c3135]',
-                            'Document custodian'  => 'bg-[#e8f0fe] text-[#1a73e8]',
+                            'Admin Designate'     => 'bg-[#e8f0fe] text-[#1a73e8]',
                             'Office Head'         => 'bg-[#f3e8ff] text-[#6b21a8]',
                             'Regional Vice President' => 'bg-[#ffdcc0] text-[#301400]',
                         ];

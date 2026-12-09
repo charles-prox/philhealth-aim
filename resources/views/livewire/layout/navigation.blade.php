@@ -96,7 +96,7 @@ new class extends Component
                 Procurement Portal
             </x-sidebar-link>
         @else
-            @hasanyrole('Document custodian|Office Head')
+            @hasanyrole('Admin Designate|Office Head')
                 <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
                     Procurement Portal
                 </x-sidebar-link>
@@ -193,7 +193,7 @@ new class extends Component
             @endphp
             <x-sidebar-link :href="route('admin.signatory')" :active="request()->routeIs('admin.signatory')" icon="stylus_note">
                 <span class="flex items-center justify-between w-full">
-                    <span x-show="!sidebarCollapsed">Authorized Signatories</span>
+                    <span x-show="!sidebarCollapsed">Signatories &amp; Offices</span>
                     @if($activeOicCount > 0)
                         <span class="ml-auto bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none" x-show="!sidebarCollapsed" title="{{ $activeOicCount }} active OIC assignment(s)">{{ $activeOicCount }} OIC</span>
                     @endif

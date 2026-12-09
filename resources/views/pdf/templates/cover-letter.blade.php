@@ -22,9 +22,9 @@
     // From Office Name
     $fromOffice = $folder->office ? $folder->office->name : ($folder->requesting_unit ?? 'End-User Office');
 
-    // Requester (Custodian)
-    $requesterName = $folder->requestedBy->fullname ?? 'Custodian';
-    $requesterDesig = $folder->requested_by_designation ?? 'Document Custodian';
+    // Requester (Admin Designate / Requesting Officer)
+    $requesterName = $folder->requestedBy->fullname ?? 'Admin Designate';
+    $requesterDesig = $folder->requested_by_designation ?? 'Admin Designate';
     $preparedBySignedAt = $folder->requested_signed_at;
 
     // Dynamically build document list

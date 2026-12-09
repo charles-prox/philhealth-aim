@@ -27,7 +27,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    foreach (['Admin', 'Document custodian', 'Procurement Officer', 'CU Processor', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
+    foreach (['Admin', 'Admin Designate', 'Procurement Officer', 'CU Processor', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
         Role::firstOrCreate(['name' => $role]);
     }
 
@@ -57,7 +57,7 @@ beforeEach(function () {
         return [$emp, $user];
     };
 
-    [$this->creatorEmp, $this->creatorUser] = $makeActor('Jane Creator', 'Admin Officer I', 'Document custodian');
+    [$this->creatorEmp, $this->creatorUser] = $makeActor('Jane Creator', 'Admin Officer I', 'Admin Designate');
     [$this->recEmp, $this->recUser] = $makeActor('Juan Recommending', 'Division Chief', 'Office Head');
     [$this->gsuEmp, $this->gsuUser] = $makeActor('Pedro Procurement', 'Procurement Officer', 'Procurement Officer');
     [$this->cuEmp, $this->cuUser] = $makeActor('Maria CU Processor', 'Comptrollership Processor', 'CU Processor');
@@ -211,7 +211,7 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
     // 2C. Recommending Officer signs both PRs (SIGNING ONLY -> RECOMMENDED_SIGNED)
     // Fluid continuity: signing PR #1 moves directly to next pending document (PR #2)
     Volt::test('admin.document-review-workspace', ['taskId' => $recTask1->id])
-        ->assertSee('Pending Documents Queue')
+        ->assertSet('selectedQueueTaskId', (string) $recTask1->id)
         ->call('executeApprovalSignature')
         ->assertRedirect(route('admin.document-workspace', ['taskId' => $recTask2->id]));
 
@@ -268,7 +268,7 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
 
     // Fluid continuity: verifying PR #1 automatically advances to next pending PR (#2)
     Volt::test('procurement.gsu-inbox-review', ['folderId' => $folder1->id])
-        ->assertSee('Pending GSU Queue')
+        ->assertSet('selectedQueueFolderId', (string) $folder1->id)
         ->set('checkedItems', $allKeys1)
         ->set('prNumber', '2612PR-001')
         ->call('acceptAndRoute')
@@ -552,7 +552,7 @@ it('scopes document tables by office for custodians, allows office filtering for
         'office_id' => $otherOffice->id,
         'is_active' => true,
     ]);
-    $otherCustodianUser->assignRole('Document custodian');
+    $otherCustodianUser->assignRole('Admin Designate');
 
     $prMine = ProcurementFolder::create([
         'tracking_number' => 'TRK-SCOPE-MINE',

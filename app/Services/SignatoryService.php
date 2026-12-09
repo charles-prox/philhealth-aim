@@ -330,6 +330,41 @@ class SignatoryService
     }
 
     /**
+     * Resolve the default "Prepared By" employee ID for the creator's office:
+     * prioritizes an employee whose user holds the "Admin Designate" role in the same office
+     * (preferring the currently authenticated user if they are an Admin Designate in that office),
+     * falling back to the PR creator's employee record.
+     */
+    public static function getDefaultPreparedByForOffice(?Office $office, ?Employee $creatorEmployee = null): ?int
+    {
+        $authUser = auth()->user();
+
+        if ($authUser && $authUser->employee_id && $authUser->hasRole('Admin Designate')) {
+            if (!$office || (int) $authUser->office_id === (int) $office->id) {
+                return (int) $authUser->employee_id;
+            }
+        }
+
+        if ($office) {
+            $adminDesignateEmpId = User::where('office_id', $office->id)
+                ->whereNotNull('employee_id')
+                ->whereHas('roles', fn ($q) => $q->where('name', 'Admin Designate'))
+                ->orderBy('id')
+                ->value('employee_id');
+
+            if ($adminDesignateEmpId) {
+                return (int) $adminDesignateEmpId;
+            }
+        }
+
+        if ($creatorEmployee) {
+            return (int) $creatorEmployee->id;
+        }
+
+        return self::getSameOfficeEmployees($office, $creatorEmployee)->first()?->id;
+    }
+
+    /**
      * Resolve the default "Requested By" employee ID for the creator's office:
      * the employee under the same office with the largest Salary Grade (SG) number
      * who is not already selected in Recommended By or Approved By.

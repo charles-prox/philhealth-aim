@@ -5,13 +5,21 @@
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
                     <h3 class="font-bold text-[#001e40] text-lg">Office PR Registry</h3>
                     <div class="flex flex-wrap items-center gap-3">
-                        <select wire:model.live="officeFilter"
-                                class="pl-3 pr-8 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
-                            <option value="all">All Offices</option>
-                            @foreach($offices as $office)
-                                <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
-                            @endforeach
-                        </select>
+                        @php
+                            $gsuOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                                (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                            ])->all();
+                        @endphp
+                        <div class="w-56">
+                            <x-form-select
+                                size="sm"
+                                icon="apartment"
+                                searchable
+                                placeholder="All Offices"
+                                wire:model.live="officeFilter"
+                                :options="$gsuOfficeOptions"
+                            />
+                        </div>
                         <div class="relative">
                             <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
                             <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search PR or purpose..." class="pl-9 pr-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all w-56 placeholder-[#43474f]/40"/>
@@ -116,12 +124,16 @@
                                                             <span>View PR Details</span>
                                                         </button>
 
-                                                        {{-- View PDF Form (Only if not Draft or Cancelled) --}}
+                                                        {{-- View PDF Form & Print RFQ (Only if not Draft or Cancelled) --}}
                                                         @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
                                                             <button wire:click="generateAndViewPdf('{{ $folder->id }}')" wire:loading.attr="disabled" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all relative whitespace-nowrap">
                                                                 <x-icon name="visibility" class="text-[18px]" />
                                                                 <span>View PDF Form</span>
                                                             </button>
+                                                            <a href="{{ route('procurement.rfq.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="print" class="text-[18px]" />
+                                                                <span>Print RFQ</span>
+                                                            </a>
                                                         @endif
 
                                                         {{-- Audit Log History (Always Available) --}}
@@ -215,13 +227,21 @@
                         <h3 class="font-bold text-[#001e40] text-lg">GSU Inbox</h3>
                         <p class="text-[11px] text-[#43474f] mt-0.5">Incoming Purchase Requests recommended for GSU review. Receive each document first, check all attachments, and assign an official PR number.</p>
                     </div>
-                    <select wire:model.live="officeFilter"
-                            class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
-                        <option value="all">All Offices</option>
-                        @foreach($offices as $office)
-                            <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
-                        @endforeach
-                    </select>
+                    @php
+                        $gsuTriageOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                            (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                        ])->all();
+                    @endphp
+                    <div class="w-56">
+                        <x-form-select
+                            size="sm"
+                            icon="apartment"
+                            searchable
+                            placeholder="All Offices"
+                            wire:model.live="officeFilter"
+                            :options="$gsuTriageOfficeOptions"
+                        />
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto custom-scrollbar">

@@ -4,13 +4,21 @@
             <h3 class="font-bold text-[#001e40] text-lg">Check & Stamp Received PRs</h3>
             <p class="text-xs text-[#43474f] mt-0.5">Verify each received Purchase Request and affix the Comptrollership Unit stamp before forwarding to the Budget Officer.</p>
         </div>
-        <select wire:model.live="officeFilter"
-                class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
-            <option value="all">All Offices</option>
-            @foreach ($offices as $office)
-                <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
-            @endforeach
-        </select>
+        @php
+            $cuStampOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+            ])->all();
+        @endphp
+        <div class="w-56">
+            <x-form-select
+                size="sm"
+                icon="apartment"
+                searchable
+                placeholder="All Offices"
+                wire:model.live="officeFilter"
+                :options="$cuStampOfficeOptions"
+            />
+        </div>
     </div>
 
     <div class="overflow-x-auto custom-scrollbar">

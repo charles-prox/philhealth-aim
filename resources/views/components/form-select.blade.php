@@ -1,13 +1,13 @@
-@props(['label', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'disabledOptions' => [], 'disabledHint' => 'Already assigned as signatory', 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom', 'wrap' => false])
+@props(['label' => '', 'icon' => null, 'placeholder' => 'Select an option', 'options' => [], 'disabledOptions' => [], 'disabledHint' => 'Already assigned as signatory', 'error' => null, 'multiple' => false, 'searchable' => false, 'placement' => 'bottom', 'wrap' => false, 'size' => 'md', 'name' => null, 'value' => null, 'autoSubmit' => false])
 
-<div class="flex flex-col gap-2" 
+<div class="flex flex-col {{ $label ? 'gap-2' : '' }}" 
      :class="open ? 'relative z-[9999]' : ''"
      data-options="{{ json_encode($options) }}"
      data-disabled-options="{{ json_encode(array_values(array_map('strval', $disabledOptions))) }}"
      x-data="{ 
         open: false, 
         multiple: {{ $multiple ? 'true' : 'false' }},
-        selected: @if($attributes->wire('model')->value() && isset($__livewire)) @entangle($attributes->wire('model')) @else null @endif,
+        selected: @if($attributes->wire('model')->value() && isset($__livewire)) @entangle($attributes->wire('model')) @else @js($value) @endif,
         searchTerm: '',
         options: {{ json_encode($options) }},
         disabledOptions: {{ json_encode(array_values(array_map('strval', $disabledOptions))) }},
@@ -19,20 +19,22 @@
             const spaceBelow = window.innerHeight - rect.bottom;
             const spaceAbove = rect.top;
             const useTop = (placement === 'top' || (spaceBelow < 250 && spaceAbove > spaceBelow));
+            const menuWidth = rect.width < 120 ? Math.max(rect.width, 96) : Math.max(rect.width, 220);
+            const clampedLeft = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
             
             if (useTop) {
                 return {
                     position: 'fixed',
                     bottom: (window.innerHeight - rect.top + 4) + 'px',
-                    left: rect.left + 'px',
-                    width: rect.width + 'px',
+                    left: clampedLeft + 'px',
+                    width: menuWidth + 'px',
                 };
             } else {
                 return {
                     position: 'fixed',
                     top: (rect.bottom + 4) + 'px',
-                    left: rect.left + 'px',
-                    width: rect.width + 'px',
+                    left: clampedLeft + 'px',
+                    width: menuWidth + 'px',
                 };
             }
         },
@@ -120,6 +122,12 @@
             } else {
                 this.selected = val;
                 this.open = false;
+                @if($autoSubmit)
+                this.$nextTick(() => {
+                    const form = this.$el.closest('form');
+                    if (form) form.submit();
+                });
+                @endif
             }
         },
 
@@ -141,26 +149,35 @@
         </div>
     @endif
 
+    @if($name)
+        <input type="hidden" name="{{ $name }}" :value="selected ?? ''">
+    @endif
+
     <div class="relative" :class="open ? 'z-[9999]' : ''" @click.away="open = false" @scroll.window.capture="if ($refs.menu && !$refs.menu.contains($event.target)) open = false" @resize.window="open = false">
         <!-- Trigger Button -->
         <button type="button" 
                 x-ref="button"
                 @click="open = !open" 
-                {{ $attributes->except(['label', 'icon', 'error', 'options', 'placeholder'])->class([
-                    'w-full py-2.5 bg-white border rounded-lg focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] transition-all text-sm flex items-center justify-between hover:border-[#001e40] group',
+                {{ $attributes->except(['label', 'icon', 'error', 'options', 'placeholder', 'size', 'name', 'value', 'autoSubmit', 'disabledOptions', 'disabledHint'])->class([
+                    'w-full bg-white border rounded-lg focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] transition-all flex items-center justify-between hover:border-[#001e40] group',
+                    'py-2.5 text-sm' => $size === 'md',
+                    'py-1.5 text-xs font-semibold' => $size === 'sm',
                     'border-red-500' => $error,
                     'border-[#c3c6d1]' => !$error,
-                    'pl-10' => $icon,
-                    'px-4' => !$icon,
-                    'pr-4' => true,
+                    'pl-10' => $icon && $size === 'md',
+                    'pl-8' => $icon && $size === 'sm',
+                    'px-4' => !$icon && $size === 'md',
+                    'px-3' => !$icon && $size === 'sm',
+                    'pr-3' => $size === 'sm',
+                    'pr-4' => $size === 'md',
                 ]) }}>
             <div class="flex items-center min-w-0 flex-1">
                 @if($icon)
-                    <x-icon :name="$icon" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[20px] group-hover:text-[#001e40] transition-colors" />
+                    <x-icon :name="$icon" class="absolute {{ $size === 'sm' ? 'left-2.5 text-[16px]' : 'left-3 text-[20px]' }} top-1/2 -translate-y-1/2 text-[#43474f] group-hover:text-[#001e40] transition-colors" />
                 @endif
                 <span class="text-[#1a1c1f] text-left pr-2 {{ $wrap ? 'whitespace-normal break-words leading-snug' : 'whitespace-nowrap truncate' }}" x-text="displayLabel"></span>
             </div>
-            <x-icon name="expand_more" class="inline-block text-[#43474f] text-[20px] transition-transform duration-200 flex-shrink-0" x-bind:class="open ? 'rotate-180' : 'rotate-0'" />
+            <x-icon name="expand_more" class="inline-block text-[#43474f] {{ $size === 'sm' ? 'text-[17px]' : 'text-[20px]' }} transition-transform duration-200 flex-shrink-0" x-bind:class="open ? 'rotate-180' : 'rotate-0'" />
         </button>
 
         <!-- Dropdown Menu -->

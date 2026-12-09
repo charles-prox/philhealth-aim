@@ -126,16 +126,22 @@
                     <h3 class="font-bold text-[#001e40] text-lg">Recent Procurement Activity</h3>
                     <div class="flex items-center gap-3">
                         @if($canFilterOffices ?? false)
-                            <form method="GET" action="{{ route('dashboard') }}">
-                                <select name="office" onchange="this.form.submit()"
-                                        class="pl-3 pr-7 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
-                                    <option value="all" @selected(($officeFilter ?? 'all') === 'all')>All Offices</option>
-                                    @foreach($offices as $office)
-                                        <option value="{{ $office->id }}" @selected((string) ($officeFilter ?? 'all') === (string) $office->id)>
-                                            {{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
+                            @php
+                                $dashOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                                    (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                                ])->all();
+                            @endphp
+                            <form method="GET" action="{{ route('dashboard') }}" class="w-56">
+                                <x-form-select
+                                    size="sm"
+                                    icon="apartment"
+                                    searchable
+                                    name="office"
+                                    :value="(string) ($officeFilter ?? 'all')"
+                                    :autoSubmit="true"
+                                    placeholder="All Offices"
+                                    :options="$dashOfficeOptions"
+                                />
                             </form>
                         @endif
                         <a href="{{ route('procurement') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">

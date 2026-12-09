@@ -17,9 +17,18 @@
                     </span>
                     <span class="font-mono text-xs text-[#43474f]/70 bg-[#eeedf2]/50 px-2 py-0.5 rounded border border-[#c3c6d1] font-bold">{{ $vf->tracking_number }}</span>
                 </div>
-                <button wire:click="closeDetails" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
-                    <x-icon name="close" class="text-[20px] font-bold" />
-                </button>
+                <div class="flex items-center gap-2">
+                    @if(!in_array($vf->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
+                        <a href="{{ route('procurement.rfq.pdf', $vf->id) }}" target="_blank"
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold transition-all shadow-xs">
+                            <x-icon name="print" class="text-[16px]" />
+                            <span>Print RFQ</span>
+                        </a>
+                    @endif
+                    <button wire:click="closeDetails" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
+                        <x-icon name="close" class="text-[20px] font-bold" />
+                    </button>
+                </div>
             </div>
 
             <!-- Modal Body -->

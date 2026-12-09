@@ -102,7 +102,7 @@ new #[Layout('layouts.app')] class extends Component
     #[On('open-new-pr')]
     public function openNewPr()
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Document custodian', 'Office Head'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -123,7 +123,7 @@ new #[Layout('layouts.app')] class extends Component
 
     public function editPr($id)
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Document custodian', 'Office Head'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -464,7 +464,7 @@ new #[Layout('layouts.app')] class extends Component
     @push('header_actions')
         @if($isCreatingPr)
             <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
-        @elseif(auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Document custodian', 'Office Head']) && $appGateCleared)
+        @elseif(auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head']) && $appGateCleared)
             <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
         @endif
     @endpush

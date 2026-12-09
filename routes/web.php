@@ -47,7 +47,7 @@ Route::get('procurement', function () {
 
     // Office Heads no longer use the separate office dashboard;
     // they land on the unified Procurement Portal in read-only mode.
-    // All other roles (Office Head, Document Custodian, etc.) → unified portal.
+    // All other roles (Office Head, Admin Designate, etc.) → unified portal.
     return redirect()->route('procurement.portal');
 })->middleware(['auth'])->name('procurement');
 
@@ -70,6 +70,10 @@ Volt::route('procurement/review/{folderId}', 'procurement.custodian-review')
 Route::get('procurement/pr/{folder}/pdf', [ProcurementController::class, 'viewPrPdf'])
     ->middleware(['auth'])
     ->name('procurement.pr.pdf');
+
+Route::get('procurement/rfq/{folder}/pdf', [ProcurementController::class, 'viewRfqPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.rfq.pdf');
 
 Route::get('procurement/cu-desk', CuProcessorDesk::class)
     ->middleware(['auth'])

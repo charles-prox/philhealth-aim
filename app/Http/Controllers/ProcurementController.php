@@ -84,8 +84,8 @@ class ProcurementController extends Controller
                 Pdf::view('pdf.templates.purchase-request', compact('folder'))
                     ->save($secureDisk->path($prPath));
 
-                // Sourcing attributes: pull initial author ID from folder/creator
-                $authorId = $folder->created_by_id ?: (auth()->user()->employee_id ?: 1);
+                // Sourcing attributes: pull initial author employee ID from folder/creator
+                $authorId = $folder->creator?->employee_id ?: ($folder->requested_by_id ?: (auth()->user()->employee_id ?: 1));
 
                 return $folder->attachments()->updateOrCreate(
                     ['attachment_type' => 'SYSTEM_PR'],
@@ -111,6 +111,69 @@ class ProcurementController extends Controller
         return $secureDisk->response($attachment->file_path, null, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="PR_' . $folder->tracking_number . '.pdf"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function viewRfqPdf(ProcurementFolder $folder)
+    {
+        $folder->refresh();
+        $folder->loadMissing(['office.parent', 'prItems', 'creator']);
+
+        $user = auth()->user();
+        $canViewRfq = $user->isOfficerViewer()
+            || $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer', 'Admin Designate', 'Office Head', 'Canvasser'])
+            || (int) $folder->created_by_id === (int) $user->id
+            || ($user->office_id && (int) $folder->office_id === (int) $user->office_id);
+
+        if (!$canViewRfq) {
+            abort(403, 'Unauthorized access to this Request for Quotation.');
+        }
+
+        if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true)) {
+            abort(403, 'Printing the Request for Quotation (RFQ) is only available once the Purchase Request has been submitted by the creator.');
+        }
+
+        $secureDisk = Storage::disk('secure_procurement');
+        $docName = $folder->pr_number ?: $folder->tracking_number;
+        $folderName = preg_replace('/[^A-Za-z0-9\-]/', '_', $folder->tracking_number);
+        $rfqPath = "{$folderName}/generated/RFQ_{$folder->id}.pdf";
+
+        try {
+            if (!$secureDisk->exists("{$folderName}/generated")) {
+                $secureDisk->makeDirectory("{$folderName}/generated");
+            }
+
+            Pdf::view('pdf.templates.request-for-quotation', compact('folder'))
+                ->save($secureDisk->path($rfqPath));
+
+            $authorId = $user->employee_id ?: ($folder->creator?->employee_id ?: ($folder->requested_by_id ?: 1));
+
+            $attachment = $folder->attachments()->updateOrCreate(
+                ['attachment_type' => 'SYSTEM_RFQ'],
+                [
+                    'file_path' => $rfqPath,
+                    'original_name' => "RFQ_{$docName}.pdf",
+                    'mime_type' => 'application/pdf',
+                    'file_size' => $secureDisk->exists($rfqPath) ? $secureDisk->size($rfqPath) : 0,
+                    'uploaded_by_employee_id' => $authorId,
+                ]
+            );
+        } catch (\Exception $e) {
+            Log::error('Failed to generate/fetch RFQ PDF: ' . $e->getMessage(), ['exception' => $e]);
+
+            return back()->with('error', 'Failed to generate RFQ PDF: ' . $e->getMessage());
+        }
+
+        if (!$attachment || !$secureDisk->exists($attachment->file_path)) {
+            abort(404, 'The generated RFQ document was not found on the secure storage server.');
+        }
+
+        return $secureDisk->response($attachment->file_path, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="RFQ_' . $docName . '.pdf"',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
             'Pragma' => 'no-cache',
             'Expires' => '0',

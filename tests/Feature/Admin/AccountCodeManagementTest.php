@@ -13,7 +13,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Role::firstOrCreate(['name' => 'Admin']);
-    Role::firstOrCreate(['name' => 'Document Custodian']);
+    Role::firstOrCreate(['name' => 'Admin Designate']);
 
     BudgetYear::create([
         'fiscal_year' => 2026,
@@ -24,7 +24,7 @@ beforeEach(function () {
     $this->admin->assignRole('Admin');
 
     $this->regularUser = User::factory()->create();
-    $this->regularUser->assignRole('Document Custodian');
+    $this->regularUser->assignRole('Admin Designate');
 });
 
 it('restricts Account Codes page to Admin users only', function () {

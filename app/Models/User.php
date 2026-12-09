@@ -71,7 +71,7 @@ class User extends Authenticatable
 
     /**
      * Whether this user acts as an officer/signatory (eligible to see End-User/Office columns).
-     * Users who only hold the "Document custodian" role return false.
+     * Users who only hold the "Admin Designate" role return false.
      */
     public function isOfficerViewer(): bool
     {
@@ -105,7 +105,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Whether this user is strictly a Document Custodian (non-officer end-user).
+     * Whether this user is strictly an Admin Designate (non-officer end-user).
      */
     public function isDocumentCustodianOnly(): bool
     {

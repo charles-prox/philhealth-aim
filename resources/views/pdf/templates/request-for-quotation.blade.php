@@ -542,19 +542,32 @@
                     {{-- Vendor Footer Block --}}
                     <table class="vendor-table">
                         <tr>
-                            <td style="padding-right: 18px;">
-                                <div style="margin-bottom: 6px;">
-                                    Business Address: <span class="blank-line" style="min-width: 155px;"></span>
-                                </div>
-                                <div class="vendor-line" style="margin-bottom: 8px;"></div>
-                                <div style="margin-bottom: 8px;">
-                                    Tel. nos./Fax no.: <span class="blank-line" style="min-width: 155px;"></span>
-                                </div>
-                                <div>
-                                    Email Address: <span class="blank-line" style="min-width: 165px;"></span>
-                                </div>
+                            <td style="width: 50%; padding-right: 20px; vertical-align: top;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                                    <tr>
+                                        <td style="width: 1%; white-space: nowrap; padding: 0 6px 4px 0; vertical-align: bottom;">Business Address:</td>
+                                        <td style="border-bottom: 1px solid #000; padding: 0 0 4px 0;">&nbsp;</td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="2" style="border-bottom: 1px solid #000; height: 20px; padding: 0;">&nbsp;</td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="2" style="height: 8px; padding: 0;"></td>
+                                    </tr>
+                                    <tr>
+                                        <td style="width: 1%; white-space: nowrap; padding: 0 6px 4px 0; vertical-align: bottom;">Tel. nos./Fax no.:</td>
+                                        <td style="border-bottom: 1px solid #000; padding: 0 0 4px 0;">&nbsp;</td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="2" style="height: 8px; padding: 0;"></td>
+                                    </tr>
+                                    <tr>
+                                        <td style="width: 1%; white-space: nowrap; padding: 0 6px 4px 0; vertical-align: bottom;">Email Address:</td>
+                                        <td style="border-bottom: 1px solid #000; padding: 0 0 4px 0;">&nbsp;</td>
+                                    </tr>
+                                </table>
                             </td>
-                            <td style="padding-left: 18px;">
+                            <td style="width: 50%; padding-left: 20px; vertical-align: top;">
                                 <div class="vendor-line"></div>
                                 <div class="vendor-caption">Corporate Name</div>
 

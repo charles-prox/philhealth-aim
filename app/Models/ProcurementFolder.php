@@ -192,6 +192,8 @@ class ProcurementFolder extends Model
         'procurement_method',
         'office_id',
         'created_by_id',
+        'prepared_by_id',
+        'prepared_by_designation',
         'pdf_attachment_path',
         'current_signatory_id',
         'gsu_accepted_at',
@@ -479,6 +481,11 @@ class ProcurementFolder extends Model
         return $this->hasOne(PurchaseOrder::class, 'folder_id');
     }
 
+    public function preparedBy()
+    {
+        return $this->belongsTo(Employee::class, 'prepared_by_id');
+    }
+
     public function requestedBy()
     {
         return $this->belongsTo(Employee::class, 'requested_by_id');
@@ -563,39 +570,39 @@ class ProcurementFolder extends Model
     {
         if ($this->status === 'ROUTING') {
             if (empty($this->recommended_signed_at)) {
-                $name = $this->currentSignatory?->fullname ?? 'Recommender';
+                $name = $this->currentSignatory?->fullname ?? 'Recommending Officer';
 
-                return "Pending Recommendation — {$name}";
+                return "For Recommending Review — {$name}";
             } elseif (empty($this->budget_signed_at)) {
                 $name = $this->currentSignatory?->fullname ?? 'Budget Officer';
 
-                return "Pending Budget Sign-Off — {$name}";
+                return "For Budget Officer Sign — {$name}";
             } else {
-                $name = $this->currentSignatory?->fullname ?? 'Approver';
+                $name = $this->currentSignatory?->fullname ?? 'Approving Officer';
 
-                return "Pending Approval — {$name}";
+                return "For Final Approval — {$name}";
             }
         }
 
         $statuses = [
             'DRAFT' => 'Draft',
-            'CREATOR_SIGNED' => 'Signed · Ready to Forward',
-            'RECOMMENDED_SIGNED' => 'Recommended · Ready to Forward to GSU',
-            'SUBMITTED_TO_GSU' => 'For GSU Review',
-            'READY_FOR_TRANSMITTAL' => 'Ready to Forward to CU',
-            'FOR_CU_RECEIVING' => 'Forwarded to CU Processor',
-            'CU_PROCESSING' => 'Under CU Review',
-            'CU_STAMPED' => 'Stamped · Ready for Budget Officer',
-            'BUDGET_SIGNED' => 'Budget Signed · Ready for Approver',
-            'RETURNED_FOR_EDIT' => 'Returned for Editing',
-            'RETURNED_FOR_COMPLIANCE' => 'Returned for Attachments',
-            'APPROVED' => 'Approved',
-            'RFQ' => 'RFQ Generation',
-            'RFQ_SENT' => 'RFQ Sent',
+            'CREATOR_SIGNED' => 'For Transmittal (Recommender)',
+            'RECOMMENDED_SIGNED' => 'For Transmittal (GSU)',
+            'SUBMITTED_TO_GSU' => 'For GSU Head Review',
+            'READY_FOR_TRANSMITTAL' => 'For Transmittal (CU)',
+            'FOR_CU_RECEIVING' => 'For CU Receipt',
+            'CU_PROCESSING' => 'For CU Stamping',
+            'CU_STAMPED' => 'For Transmittal (Budget)',
+            'BUDGET_SIGNED' => 'For Transmittal (Approver)',
+            'RETURNED_FOR_EDIT' => 'Returned for Edit',
+            'RETURNED_FOR_COMPLIANCE' => 'Returned for Compliance',
+            'APPROVED' => 'Approved PR',
+            'RFQ' => 'For Canvassing (RFQ)',
+            'RFQ_SENT' => 'RFQ Issued',
             'AWARDED' => 'Awarded',
             'PO_RELEASED' => 'PO Released',
             'CANCELLED' => 'Cancelled',
-            'CANCELLED_BY_USER' => 'Cancelled by User',
+            'CANCELLED_BY_USER' => 'Cancelled by Creator',
         ];
 
         return $statuses[$this->status] ?? str_replace('_', ' ', $this->status);

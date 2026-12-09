@@ -43,14 +43,20 @@
 
     <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
         @if ($canFilterOffices)
-            <div class="relative w-full sm:w-56">
-                <select wire:model.live="officeFilter"
-                        class="w-full pl-3 pr-8 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold text-[#001e40] focus:bg-white focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all">
-                    <option value="all">All Offices</option>
-                    @foreach ($offices as $office)
-                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
-                    @endforeach
-                </select>
+            @php
+                $officeFilterOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                    (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                ])->all();
+            @endphp
+            <div class="w-full sm:w-60">
+                <x-form-select
+                    size="sm"
+                    icon="apartment"
+                    searchable
+                    placeholder="All Offices"
+                    wire:model.live="officeFilter"
+                    :options="$officeFilterOptions"
+                />
             </div>
         @else
             <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-[#eeedf2] border border-[#c3c6d1] rounded-lg text-xs font-bold text-[#001e40]">

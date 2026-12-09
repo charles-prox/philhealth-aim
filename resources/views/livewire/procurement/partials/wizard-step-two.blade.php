@@ -33,21 +33,38 @@
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Requested By <span class="text-[#ba1a1a]">*</span></label>
-                    <x-form-select
-                        label=""
-                        placeholder="Select Requesting Officer..."
-                        icon="person"
-                        searchable
-                        wire:model.live="form.requestedById"
-                        :options="$this->validRequesters->toArray()"
-                        :disabledOptions="$this->disabledRequesterIds"
-                        disabledHint="Already in Recommended/Approved By"
-                        :disabled="$inputsDisabled"
-                    />
-                    <p class="text-[10px] text-[#43474f]/70 mt-1">Showing employees from your office. Officers already selected in Recommended By or Approved By cannot be chosen.</p>
-                    @error('form.requestedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Prepared By (Admin Designate) <span class="text-[#ba1a1a]">*</span></label>
+                        <x-form-select
+                            label=""
+                            placeholder="Select Preparer (Admin Designate)..."
+                            icon="badge"
+                            searchable
+                            wire:model.live="form.preparedById"
+                            :options="$this->validRequesters->toArray()"
+                            :disabled="$inputsDisabled"
+                        />
+                        <p class="text-[10px] text-[#43474f]/70 mt-1">Defaults to your office's Admin Designate.</p>
+                        @error('form.preparedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1.5">Requested By <span class="text-[#ba1a1a]">*</span></label>
+                        <x-form-select
+                            label=""
+                            placeholder="Select Requesting Officer..."
+                            icon="person"
+                            searchable
+                            wire:model.live="form.requestedById"
+                            :options="$this->validRequesters->toArray()"
+                            :disabledOptions="$this->disabledRequesterIds"
+                            disabledHint="Already in Recommended/Approved By"
+                            :disabled="$inputsDisabled"
+                        />
+                        <p class="text-[10px] text-[#43474f]/70 mt-1">Same-office staff; excludes Recommended/Approved By.</p>
+                        @error('form.requestedById') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -306,3 +306,90 @@ it('renders the official RFQ template with office address, canvasser, office hea
     $rfqAttachment = $folder->attachments()->where('attachment_type', 'SYSTEM_RFQ')->first();
     expect($rfqAttachment->original_name)->toBe('RFQ_2612PR-099.pdf');
 });
+
+it('uses accurate concise status labels including For GSU Head Review', function () {
+    $expected = [
+        'DRAFT' => 'Draft',
+        'CREATOR_SIGNED' => 'For Transmittal (Recommender)',
+        'RECOMMENDED_SIGNED' => 'For Transmittal (GSU)',
+        'SUBMITTED_TO_GSU' => 'For GSU Head Review',
+        'READY_FOR_TRANSMITTAL' => 'For Transmittal (CU)',
+        'FOR_CU_RECEIVING' => 'For CU Receipt',
+        'CU_PROCESSING' => 'For CU Stamping',
+        'CU_STAMPED' => 'For Transmittal (Budget)',
+        'BUDGET_SIGNED' => 'For Transmittal (Approver)',
+        'APPROVED' => 'Approved PR',
+    ];
+
+    foreach ($expected as $status => $label) {
+        $folder = new ProcurementFolder(['status' => $status]);
+        expect($folder->status_label)->toBe($label);
+    }
+});
+
+it('defaults Prepared By to the office Admin Designate and allows printing RFQ anytime after submission', function () {
+    Role::firstOrCreate(['name' => 'Admin Designate']);
+
+    $designateEmp = Employee::create([
+        'id' => 506,
+        'emp_number' => 'EMP-506',
+        'fullname' => 'Nora Admin Designate',
+        'designation' => 'Admin Assistant II',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-BUK',
+    ]);
+
+    $designateUser = User::factory()->create([
+        'employee_id' => $designateEmp->id,
+        'office_id' => $this->lhioBuk->id,
+    ]);
+    $designateUser->assignRole('Admin Designate');
+
+    // Even when another officer in the same office prepares a PR, default Prepared By resolves to the office's Admin Designate
+    expect(SignatoryService::getDefaultPreparedByForOffice($this->lhioBuk, $this->lhioHead))
+        ->toBe($designateEmp->id);
+
+    // RFQ print route: blocked on DRAFT, allowed immediately after creator submits (CREATOR_SIGNED)
+    $draftFolder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9950',
+        'status' => 'DRAFT',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => $this->lhioBuk->name,
+        'overall_purpose' => 'Draft RFQ check',
+        'created_by_id' => $designateUser->id,
+        'prepared_by_id' => $designateEmp->id,
+        'requested_by_id' => $this->lhioHead->id,
+    ]);
+
+    $this->actingAs($designateUser)
+        ->get(route('procurement.rfq.pdf', $draftFolder->id))
+        ->assertForbidden();
+
+    $draftFolder->update(['status' => 'CREATOR_SIGNED', 'requested_signed_at' => now()]);
+
+    $this->actingAs($designateUser)
+        ->get(route('procurement.rfq.pdf', $draftFolder->id))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+});
+
+it('uses reusable x-form-select components with zero raw native select tags in Blade views and renames Signatories & Offices page', function () {
+    $bladeFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(resource_path('views')));
+    $offenders = [];
+
+    foreach ($bladeFiles as $file) {
+        if ($file->isFile() && str_ends_with($file->getFilename(), '.blade.php')) {
+            $contents = file_get_contents($file->getPathname());
+            if (preg_match('/<select\b/i', $contents)) {
+                $offenders[] = str_replace(base_path() . '/', '', $file->getPathname());
+            }
+        }
+    }
+
+    expect($offenders)->toBeEmpty();
+
+    $this->actingAs($this->adminUser);
+    Volt::test('admin.signatory-switchboard')
+        ->assertSee('Signatories & Offices')
+        ->assertDontSee('Authorized Signatories</h1>', false);
+});

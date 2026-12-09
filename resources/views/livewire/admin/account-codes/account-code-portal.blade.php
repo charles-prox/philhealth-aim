@@ -57,29 +57,24 @@
                    placeholder="Search by account code or account name..."
                    class="w-full pl-9 pr-3 py-2 text-xs bg-surface border border-outline-variant rounded-lg focus:outline-primary" />
         </div>
+        @php
+            $yearFilterOptions = ['ALL' => 'All Years'] + collect($availableYears)->mapWithKeys(fn ($yr) => [(string) $yr => "FY {$yr}"])->all();
+            $groupFilterOptions = ['ALL' => 'All Account Groups'] + $groups;
+            $statusFilterOptions = [
+                'active' => 'Active Only',
+                'inactive' => 'Deactivated',
+                'archived' => 'Archived (Removed)',
+                'all' => 'All Statuses',
+            ];
+        @endphp
         <div class="md:col-span-2">
-            <select wire:model.live="filterYear" class="w-full text-xs p-2 bg-surface border border-outline-variant rounded-lg focus:outline-primary font-semibold">
-                <option value="ALL">All Years</option>
-                @foreach($availableYears as $yr)
-                    <option value="{{ $yr }}">FY {{ $yr }}</option>
-                @endforeach
-            </select>
+            <x-form-select size="sm" icon="calendar_today" placeholder="All Years" wire:model.live="filterYear" :options="$yearFilterOptions" />
         </div>
         <div class="md:col-span-3">
-            <select wire:model.live="filterGroup" class="w-full text-xs p-2 bg-surface border border-outline-variant rounded-lg focus:outline-primary font-semibold">
-                <option value="ALL">All Account Groups</option>
-                @foreach($groups as $key => $label)
-                    <option value="{{ $key }}">{{ $label }}</option>
-                @endforeach
-            </select>
+            <x-form-select size="sm" icon="category" searchable placeholder="All Account Groups" wire:model.live="filterGroup" :options="$groupFilterOptions" />
         </div>
         <div class="md:col-span-2">
-            <select wire:model.live="filterStatus" class="w-full text-xs p-2 bg-surface border border-outline-variant rounded-lg focus:outline-primary font-semibold">
-                <option value="active">Active Only</option>
-                <option value="inactive">Deactivated</option>
-                <option value="archived">Archived (Removed)</option>
-                <option value="all">All Statuses</option>
-            </select>
+            <x-form-select size="sm" icon="filter_list" placeholder="Status" wire:model.live="filterStatus" :options="$statusFilterOptions" />
         </div>
     </div>
 

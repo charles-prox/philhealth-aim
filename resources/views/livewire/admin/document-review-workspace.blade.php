@@ -21,6 +21,7 @@ new #[Layout('layouts.app')] class extends Component
     public ?ApprovalTask $oldestPendingTask = null;
     public ?string $completedActionMessage = null;
     public bool $needsTransmittalForward = false;
+    public string $selectedQueueTaskId = '';
 
     public function mount($taskId)
     {
@@ -30,6 +31,7 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         $this->task = ApprovalTask::findOrFail($taskId);
+        $this->selectedQueueTaskId = (string) $this->task->id;
 
         $this->oldestPendingTask = ApprovalTask::where('target_employee_id', $employeeId)
             ->where('status', 'PENDING')
@@ -79,6 +81,13 @@ new #[Layout('layouts.app')] class extends Component
                 $this->activeTab = $index;
                 break;
             }
+        }
+    }
+
+    public function updatedSelectedQueueTaskId(string $value)
+    {
+        if ($value !== '' && (int) $value !== (int) $this->task->id) {
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => (int) $value], navigate: true);
         }
     }
 
@@ -325,80 +334,86 @@ new #[Layout('layouts.app')] class extends Component
         </div>
     @endif
 
-    {{-- Breadcrumb / Header --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="{{ route('admin.unified-desk') }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
-            <x-icon name="arrow_back" class="text-sm" />
-            Back to Approval Desk
-        </a>
-        <div class="flex items-center gap-2.5">
-            @if($task->document instanceof \App\Models\ProcurementFolder)
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $task->document->request_type_badge_class }}">
-                    {{ $task->document->request_type_label }}
-                </span>
-            @endif
-            <span class="text-xs text-[#43474f] font-mono">TASK-ID: #{{ $task->id }}</span>
-        </div>
-    </div>
-
-    {{-- Pending Approvals Queue Bar (Fluid Continuity Switcher) --}}
+    {{-- Breadcrumb / Header with Compact Pending Document Switcher --}}
     @php
         $pendingTasks = $this->pendingTasks;
         $pendingCount = $pendingTasks->count();
         $currentTaskIndex = $pendingTasks->search(fn ($t) => $t->id === $task->id);
         $prevPendingTask = ($currentTaskIndex !== false && $currentTaskIndex > 0) ? $pendingTasks[$currentTaskIndex - 1] : null;
         $nextPendingTask = ($currentTaskIndex !== false && $currentTaskIndex < $pendingCount - 1) ? $pendingTasks[$currentTaskIndex + 1] : null;
+
+        $pendingTaskOptions = [];
+        foreach ($pendingTasks as $qTask) {
+            $qOffice = ($qTask->document instanceof \App\Models\ProcurementFolder)
+                ? ($qTask->document->office?->acronym ?: \Illuminate\Support\Str::limit($qTask->document->requesting_unit ?? 'PR', 14))
+                : 'DOC';
+            $receiptTag = $qTask->isReceived() ? 'Received' : 'Pending Receipt';
+            $pendingTaskOptions[(string) $qTask->id] = "{$qTask->tracking_number} — {$qOffice} · {$receiptTag}";
+        }
+        if (!isset($pendingTaskOptions[(string) $task->id])) {
+            $currOffice = ($task->document instanceof \App\Models\ProcurementFolder)
+                ? ($task->document->office?->acronym ?: \Illuminate\Support\Str::limit($task->document->requesting_unit ?? 'PR', 14))
+                : 'DOC';
+            $pendingTaskOptions[(string) $task->id] = "{$task->tracking_number} — {$currOffice}";
+        }
     @endphp
-    @if($pendingCount > 0)
-        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm px-4 py-3 flex flex-col gap-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#001e40]">
-                        <x-icon name="pending_actions" class="text-[16px] text-[#001e40]" />
-                        Pending Documents Queue
-                    </span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#001e40] text-white">{{ $pendingCount }}</span>
-                    @if($currentTaskIndex !== false)
-                        <span class="text-[11px] font-semibold text-[#43474f]">Document {{ $currentTaskIndex + 1 }} of {{ $pendingCount }}</span>
-                    @endif
-                </div>
-                <div class="flex items-center gap-1.5">
-                    @if($prevPendingTask)
-                        <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}" wire:navigate
-                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
-                            <x-icon name="chevron_left" class="text-[15px]" />
-                            Prev
-                        </a>
-                    @endif
-                    @if($nextPendingTask)
-                        <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}" wire:navigate
-                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
-                            Next
-                            <x-icon name="chevron_right" class="text-[15px]" />
-                        </a>
-                    @endif
-                </div>
-            </div>
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-                @foreach($pendingTasks as $idx => $qTask)
-                    @php
-                        $isCurrent = $qTask->id === $task->id;
-                        $isReceived = $qTask->isReceived();
-                        $qOffice = ($qTask->document instanceof \App\Models\ProcurementFolder)
-                            ? ($qTask->document->office?->acronym ?: \Illuminate\Support\Str::limit($qTask->document->requesting_unit ?? 'PR', 12))
-                            : 'DOC';
-                    @endphp
-                    <a href="{{ route('admin.document-workspace', $qTask->id) }}" wire:navigate
-                       class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-[#f9f9fe] text-[#001e40] border-[#c3c6d1] hover:bg-[#eeedf2]' }}">
-                        <span class="w-2 h-2 rounded-full {{ $isReceived ? ($isCurrent ? 'bg-emerald-300' : 'bg-emerald-500') : ($isCurrent ? 'bg-amber-300' : 'bg-amber-500') }}"
-                              title="{{ $isReceived ? 'Received' : 'Awaiting Transmittal Receipt' }}"></span>
-                        <span class="font-mono">{{ $qTask->tracking_number }}</span>
-                        <span class="text-[10px] font-semibold {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }}">{{ $qOffice }}</span>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{{ route('admin.unified-desk') }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
+            <x-icon name="arrow_back" class="text-sm" />
+            Back to Approval Desk
+        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            @if($task->document instanceof \App\Models\ProcurementFolder)
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $task->document->request_type_badge_class }}">
+                    {{ $task->document->request_type_label }}
+                </span>
+            @endif
+
+            {{-- Compact Pending Document Selector with Prev / Next --}}
+            <div class="flex items-center gap-1.5">
+                @if($prevPendingTask)
+                    <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}" wire:navigate
+                       title="Previous Pending Document ({{ $prevPendingTask->tracking_number }})"
+                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
+                        <x-icon name="chevron_left" class="text-[18px]" />
                     </a>
-                @endforeach
+                @else
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#eeedf2] bg-[#f9f9fe] text-[#c3c6d1] cursor-not-allowed">
+                        <x-icon name="chevron_left" class="text-[18px]" />
+                    </span>
+                @endif
+
+                <div class="w-60 sm:w-64">
+                    <x-form-select
+                        size="sm"
+                        icon="pending_actions"
+                        searchable
+                        placeholder="Select Pending Document..."
+                        wire:model.live="selectedQueueTaskId"
+                        :options="$pendingTaskOptions"
+                    />
+                </div>
+
+                @if($nextPendingTask)
+                    <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}" wire:navigate
+                       title="Next Pending Document ({{ $nextPendingTask->tracking_number }})"
+                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
+                        <x-icon name="chevron_right" class="text-[18px]" />
+                    </a>
+                @else
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#eeedf2] bg-[#f9f9fe] text-[#c3c6d1] cursor-not-allowed">
+                        <x-icon name="chevron_right" class="text-[18px]" />
+                    </span>
+                @endif
             </div>
+
+            @if($pendingCount > 0 && $currentTaskIndex !== false)
+                <span class="px-2 py-1 rounded-lg bg-[#eeedf2] text-[#001e40] text-[10px] font-bold">
+                    {{ $currentTaskIndex + 1 }} / {{ $pendingCount }}
+                </span>
+            @endif
         </div>
-    @endif
+    </div>
 
     {{-- Split-Screen Workspace Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter items-start">

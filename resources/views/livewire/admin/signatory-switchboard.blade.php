@@ -319,8 +319,8 @@ new #[Layout('layouts.app')] class extends Component
                     <x-icon name="stylus_note" class="text-white text-[22px]" />
                 </div>
                 <div>
-                    <h1 class="text-2xl font-bold text-[#001e40] tracking-tight">Authorized Signatories</h1>
-                    <p class="text-xs text-[#43474f]">Manage assigned signatories and Officer-in-Charge (OIC) replacements for each position</p>
+                    <h1 class="text-2xl font-bold text-[#001e40] tracking-tight">Signatories &amp; Offices</h1>
+                    <p class="text-xs text-[#43474f]">Manage authorized signatories, OIC replacements, official canvassers (RFQ), and office addresses</p>
                 </div>
             </div>
         </div>

@@ -95,6 +95,10 @@ new class extends Component
         $this->form->purpose = '';
         $this->form->recommendedById = \App\Services\SignatoryService::getRecommendedSignatory(0.0, auth()->user()->office);
         $this->form->approvedById = \App\Services\SignatoryService::getApprovedSignatory(0.0);
+        $this->form->preparedById = \App\Services\SignatoryService::getDefaultPreparedByForOffice(
+            auth()->user()->office,
+            auth()->user()->employee
+        );
         $this->form->requestedById = \App\Services\SignatoryService::getDefaultRequesterForOffice(
             auth()->user()->office,
             auth()->user()->employee,
@@ -114,6 +118,11 @@ new class extends Component
             $this->form->purpose = $folder->overall_purpose;
             $this->form->recommendedById = $folder->recommended_by_id;
             $this->form->approvedById = $folder->approved_by_id;
+            $this->form->preparedById = $folder->prepared_by_id
+                ?: \App\Services\SignatoryService::getDefaultPreparedByForOffice(
+                    auth()->user()->office,
+                    auth()->user()->employee
+                );
             $this->form->requestedById = $folder->requested_by_id
                 ?: \App\Services\SignatoryService::getDefaultRequesterForOffice(
                     auth()->user()->office,

@@ -69,23 +69,37 @@
         </div>
         <div>
             @if ($recipientMode === 'employee')
+                @php
+                    $receivingEmpOptions = $employees->mapWithKeys(fn ($emp) => [
+                        (string) $emp->id => $emp->office_division ? "{$emp->fullname} — {$emp->office_division}" : $emp->fullname,
+                    ])->all();
+                @endphp
                 <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Receiving Officer <span class="text-[#ba1a1a]">*</span></label>
-                <select wire:model="toEmployeeId" class="w-full px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none">
-                    <option value="">Select receiving officer...</option>
-                    @foreach ($employees as $emp)
-                        <option value="{{ $emp->id }}">{{ $emp->fullname }} {{ $emp->office_division ? '(' . $emp->office_division . ')' : '' }}</option>
-                    @endforeach
-                </select>
-                @error('toEmployeeId') <p class="text-[11px] font-bold text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                <x-form-select
+                    size="sm"
+                    icon="person"
+                    searchable
+                    placeholder="Select receiving officer..."
+                    wire:model="toEmployeeId"
+                    :options="$receivingEmpOptions"
+                    :error="$errors->first('toEmployeeId')"
+                />
             @else
+                @php
+                    $receivingOfficeOptions = $offices->mapWithKeys(fn ($office) => [
+                        (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                    ])->all();
+                @endphp
                 <label class="block text-[11px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Receiving Office <span class="text-[#ba1a1a]">*</span></label>
-                <select wire:model="toOfficeId" class="w-full px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none">
-                    <option value="">Select receiving office...</option>
-                    @foreach ($offices as $office)
-                        <option value="{{ $office->id }}">{{ $office->name }} {{ $office->acronym ? '(' . $office->acronym . ')' : '' }}</option>
-                    @endforeach
-                </select>
-                @error('toOfficeId') <p class="text-[11px] font-bold text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                <x-form-select
+                    size="sm"
+                    icon="apartment"
+                    searchable
+                    placeholder="Select receiving office..."
+                    wire:model="toOfficeId"
+                    :options="$receivingOfficeOptions"
+                    :error="$errors->first('toOfficeId')"
+                />
             @endif
         </div>
         <div>

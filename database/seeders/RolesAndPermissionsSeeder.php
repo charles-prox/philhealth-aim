@@ -44,7 +44,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'Admin Head' => ['view reports', 'view inventory'],
             'MSD Head' => ['view reports', 'view inventory'],
             'Auditor' => ['view reports', 'view inventory'],
-            'Document custodian' => ['manage procurement'],
+            'Admin Designate' => ['manage procurement'],
             'Office Head' => ['manage procurement', 'view office analytics', 'generate reports'],
             'Regional Vice President' => ['view reports', 'view inventory', 'view office analytics', 'generate reports'],
         ];

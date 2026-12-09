@@ -17,9 +17,9 @@ new #[Layout('layouts.app')] class extends Component
     public function mount(): void
     {
         // Office Heads: read-only view to track their office's requests
-        // Document Custodians: full create/edit/submit access
+        // Admin Designates: full create/edit/submit access
         // Admin & Procurement Officer: full access to both portals
-        if (!auth()->user()->hasAnyRole(['Document custodian', 'Office Head', 'Admin', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['Admin Designate', 'Office Head', 'Admin', 'Procurement Officer'])) {
             abort(403, 'Unauthorized access.');
         }
     }
@@ -98,11 +98,11 @@ new #[Layout('layouts.app')] class extends Component
     public function openNewPr()
     {
         if ($this->isReadOnly()) {
-            $this->errorMessage = 'You have read-only access. Contact the Document Custodian to create a PR.';
+            $this->errorMessage = 'You have read-only access. Contact the Admin Designate to create a PR.';
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Document custodian', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -127,7 +127,7 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Document custodian', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer'])) {
             abort(403, 'Unauthorized action.');
         }
 

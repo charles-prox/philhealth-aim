@@ -22,12 +22,13 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold mb-1 text-[#001e40]">Account Group <span class="text-[#ba1a1a]">*</span></label>
-                            <select wire:model="form.account_group" class="w-full text-xs p-2.5 bg-[#f9f9fe] border border-outline-variant rounded-lg focus:bg-white focus:outline-primary font-semibold">
-                                @foreach($groups as $key => $label)
-                                    <option value="{{ $key }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            @error('form.account_group') <span class="text-[#ba1a1a] text-[10px] font-bold">{{ $message }}</span> @enderror
+                            <x-form-select
+                                size="sm"
+                                placeholder="Select Account Group..."
+                                wire:model="form.account_group"
+                                :options="$groups"
+                                :error="$errors->first('form.account_group')"
+                            />
                         </div>
                     </div>
 

@@ -20,14 +20,18 @@
     <div {{ $attributes->merge(['class' => $wrapperClasses]) }}>
         <div class="flex flex-wrap items-center gap-4">
             @if ($perPageModel)
+                @php
+                    $perPageSelectOptions = collect($perPageOptions)->mapWithKeys(fn ($opt) => [(string) $opt => (string) $opt])->all();
+                @endphp
                 <div class="flex items-center gap-2">
                     <label class="text-xs font-bold text-[#43474f] uppercase tracking-wider">Rows</label>
-                    <select wire:model.live="{{ $perPageModel }}"
-                            class="h-9 pl-3 pr-8 text-xs font-bold text-[#001e40] bg-white border border-[#c3c6d1] rounded-lg focus:ring-2 focus:ring-[#001e40] focus:border-[#001e40] outline-none transition-all cursor-pointer">
-                        @foreach ($perPageOptions as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
+                    <div class="w-20">
+                        <x-form-select
+                            size="sm"
+                            wire:model.live="{{ $perPageModel }}"
+                            :options="$perPageSelectOptions"
+                        />
+                    </div>
                 </div>
                 <div class="h-4 w-px bg-[#c3c6d1] hidden sm:block"></div>
             @endif

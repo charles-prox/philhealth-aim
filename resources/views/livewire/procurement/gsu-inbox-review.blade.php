@@ -28,6 +28,7 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $completedState = null; // 'VERIFIED' or 'RETURNED'
     public ?string $completedMessage = null;
     public ?string $assignedPrNumber = null;
+    public string $selectedQueueFolderId = '';
 
     public function mount(string $folderId, \App\Services\TransmittalService $transmittalService)
     {
@@ -46,6 +47,8 @@ new #[Layout('layouts.app')] class extends Component
         if ($this->folder->status !== 'SUBMITTED_TO_GSU') {
             abort(403, 'This request is no longer pending GSU review.');
         }
+
+        $this->selectedQueueFolderId = (string) $this->folder->id;
 
         $svp = $transmittalService->resolveSvpCategory($this->folder);
         $this->svpCode = $svp['svp_code'];
@@ -76,6 +79,13 @@ new #[Layout('layouts.app')] class extends Component
 
         // Pre-fill PR number suggestion
         $this->prNumber = ProcurementFolder::generateNextPrNumber();
+    }
+
+    public function updatedSelectedQueueFolderId(string $value)
+    {
+        if ($value !== '' && $value !== (string) $this->folder->id) {
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $value], navigate: true);
+        }
     }
 
     public function getPendingQueueProperty()
@@ -277,20 +287,82 @@ new #[Layout('layouts.app')] class extends Component
         </div>
     @endif
 
-    {{-- Breadcrumb / Header --}}
+    {{-- Breadcrumb / Header with Compact Pending Document Switcher --}}
+    @php
+        $pendingQueue = $this->pendingQueue;
+        $queueCount = $pendingQueue->count();
+        $currentIndex = $pendingQueue->search(fn ($item) => $item->id === $folder->id);
+        $prevPending = ($currentIndex !== false && $currentIndex > 0) ? $pendingQueue[$currentIndex - 1] : null;
+        $nextPending = ($currentIndex !== false && $currentIndex < $queueCount - 1) ? $pendingQueue[$currentIndex + 1] : null;
+
+        $queueOptions = [];
+        foreach ($pendingQueue as $qFolder) {
+            $officeCode = $qFolder->office?->acronym ?: \Illuminate\Support\Str::limit($qFolder->requesting_unit ?? 'PR', 14);
+            $receiptTag = !is_null($qFolder->gsu_received_at) ? 'Received' : 'Pending Receipt';
+            $queueOptions[(string) $qFolder->id] = "{$qFolder->tracking_number} — {$officeCode} · {$receiptTag}";
+        }
+        if (!isset($queueOptions[(string) $folder->id])) {
+            $currentOfficeCode = $folder->office?->acronym ?: \Illuminate\Support\Str::limit($folder->requesting_unit ?? 'PR', 14);
+            $queueOptions[(string) $folder->id] = ($folder->pr_number ?: $folder->tracking_number) . " — {$currentOfficeCode}";
+        }
+    @endphp
     <div class="flex flex-wrap items-center justify-between gap-3">
         <a href="{{ route('procurement.admin', ['tab' => 'triage']) }}" wire:navigate class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />
             Back to GSU Desk
         </a>
-        <div class="flex items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
             @if($folder->pr_number)
                 <span class="text-xs text-emerald-800 font-mono font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">{{ $folder->pr_number }}</span>
             @endif
-            <span class="text-xs text-[#43474f] font-mono bg-[#eeedf2] px-2.5 py-1 rounded-lg border border-[#c3c6d1]">{{ $folder->tracking_number }}</span>
+
+            {{-- Compact Pending Tracking Number Selector with Prev / Next --}}
+            <div class="flex items-center gap-1.5">
+                @if($prevPending)
+                    <a href="{{ route('procurement.gsu.review', $prevPending->id) }}" wire:navigate
+                       title="Previous Pending Document ({{ $prevPending->tracking_number }})"
+                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
+                        <x-icon name="chevron_left" class="text-[18px]" />
+                    </a>
+                @else
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#eeedf2] bg-[#f9f9fe] text-[#c3c6d1] cursor-not-allowed">
+                        <x-icon name="chevron_left" class="text-[18px]" />
+                    </span>
+                @endif
+
+                <div class="w-60 sm:w-64">
+                    <x-form-select
+                        size="sm"
+                        icon="pending_actions"
+                        searchable
+                        placeholder="Select Pending PR..."
+                        wire:model.live="selectedQueueFolderId"
+                        :options="$queueOptions"
+                    />
+                </div>
+
+                @if($nextPending)
+                    <a href="{{ route('procurement.gsu.review', $nextPending->id) }}" wire:navigate
+                       title="Next Pending Document ({{ $nextPending->tracking_number }})"
+                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
+                        <x-icon name="chevron_right" class="text-[18px]" />
+                    </a>
+                @else
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#eeedf2] bg-[#f9f9fe] text-[#c3c6d1] cursor-not-allowed">
+                        <x-icon name="chevron_right" class="text-[18px]" />
+                    </span>
+                @endif
+            </div>
+
+            @if($queueCount > 0 && $currentIndex !== false)
+                <span class="px-2 py-1 rounded-lg bg-[#eeedf2] text-[#001e40] text-[10px] font-bold">
+                    {{ $currentIndex + 1 }} / {{ $queueCount }}
+                </span>
+            @endif
+
             @if($completedState === 'VERIFIED')
                 <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Verified &amp; Ready for Transmittal
+                    Verified · Ready for CU
                 </span>
             @elseif($completedState === 'RETURNED')
                 <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-700 border border-red-200">
@@ -298,68 +370,11 @@ new #[Layout('layouts.app')] class extends Component
                 </span>
             @else
                 <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
-                    Pending GSU Review
+                    For GSU Head Review
                 </span>
             @endif
         </div>
     </div>
-
-    {{-- Pending GSU Queue Bar (Fluid Continuity Switcher) --}}
-    @php
-        $pendingQueue = $this->pendingQueue;
-        $queueCount = $pendingQueue->count();
-        $currentIndex = $pendingQueue->search(fn ($item) => $item->id === $folder->id);
-        $prevPending = ($currentIndex !== false && $currentIndex > 0) ? $pendingQueue[$currentIndex - 1] : null;
-        $nextPending = ($currentIndex !== false && $currentIndex < $queueCount - 1) ? $pendingQueue[$currentIndex + 1] : null;
-    @endphp
-    @if($queueCount > 0)
-        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm px-4 py-3 flex flex-col gap-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#001e40]">
-                        <x-icon name="pending_actions" class="text-[16px] text-[#001e40]" />
-                        Pending GSU Queue
-                    </span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#001e40] text-white">{{ $queueCount }}</span>
-                    @if($currentIndex !== false)
-                        <span class="text-[11px] font-semibold text-[#43474f]">Document {{ $currentIndex + 1 }} of {{ $queueCount }}</span>
-                    @endif
-                </div>
-                <div class="flex items-center gap-1.5">
-                    @if($prevPending)
-                        <a href="{{ route('procurement.gsu.review', $prevPending->id) }}" wire:navigate
-                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
-                            <x-icon name="chevron_left" class="text-[15px]" />
-                            Prev
-                        </a>
-                    @endif
-                    @if($nextPending)
-                        <a href="{{ route('procurement.gsu.review', $nextPending->id) }}" wire:navigate
-                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#c3c6d1] bg-[#f9f9fe] hover:bg-[#eeedf2] text-[11px] font-bold text-[#001e40] transition-colors">
-                            Next
-                            <x-icon name="chevron_right" class="text-[15px]" />
-                        </a>
-                    @endif
-                </div>
-            </div>
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-                @foreach($pendingQueue as $idx => $qFolder)
-                    @php
-                        $isCurrent = $qFolder->id === $folder->id;
-                        $isReceived = !is_null($qFolder->gsu_received_at);
-                        $officeCode = $qFolder->office?->acronym ?: \Illuminate\Support\Str::limit($qFolder->requesting_unit ?? 'PR', 12);
-                    @endphp
-                    <a href="{{ route('procurement.gsu.review', $qFolder->id) }}" wire:navigate
-                       class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-[#f9f9fe] text-[#001e40] border-[#c3c6d1] hover:bg-[#eeedf2]' }}">
-                        <span class="w-2 h-2 rounded-full {{ $isReceived ? ($isCurrent ? 'bg-emerald-300' : 'bg-emerald-500') : ($isCurrent ? 'bg-amber-300' : 'bg-amber-500') }}"
-                              title="{{ $isReceived ? 'Received in GSU' : 'Pending Transmittal Receipt' }}"></span>
-                        <span class="font-mono">{{ $qFolder->tracking_number }}</span>
-                        <span class="text-[10px] font-semibold {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }}">{{ $officeCode }}</span>
-                    </a>
-                @endforeach
-            </div>
-        </div>
-    @endif
 
     {{-- Split-Screen Workspace Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter items-start">

@@ -15,13 +15,21 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if ($canFilterOffices ?? false)
-                <select wire:model.live="officeFilter"
-                        class="pl-3 pr-8 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold text-[#001e40] focus:ring-2 focus:ring-[#001e40] outline-none">
-                    <option value="all">All Offices</option>
-                    @foreach ($filterOffices as $office)
-                        <option value="{{ $office->id }}">{{ $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name }}</option>
-                    @endforeach
-                </select>
+                @php
+                    $trmOfficeOptions = ['all' => 'All Offices'] + $filterOffices->mapWithKeys(fn ($office) => [
+                        (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                    ])->all();
+                @endphp
+                <div class="w-56">
+                    <x-form-select
+                        size="sm"
+                        icon="apartment"
+                        searchable
+                        placeholder="All Offices"
+                        wire:model.live="officeFilter"
+                        :options="$trmOfficeOptions"
+                    />
+                </div>
             @endif
             <div class="relative">
                 <x-icon name="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#43474f] text-[18px]" />
