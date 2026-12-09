@@ -29,14 +29,6 @@ class ProcurementService
         $creatorEmployee = auth()->user()->employee;
         $actorEmployeeId = $creatorEmployee?->id;
 
-        $preparedEmployee = !empty($folderData['preparedById'])
-            ? Employee::find((int) $folderData['preparedById'])
-            : (SignatoryService::getDefaultPreparedByForOffice(auth()->user()->office, $creatorEmployee)
-                ? Employee::find(SignatoryService::getDefaultPreparedByForOffice(auth()->user()->office, $creatorEmployee))
-                : $creatorEmployee);
-        $preparedById = $preparedEmployee?->id;
-        $preparedByDesignation = $preparedEmployee?->designation ?? 'Admin Designate';
-
         $requestedEmployee = !empty($folderData['requestedById'])
             ? Employee::findOrFail((int) $folderData['requestedById'])
             : $creatorEmployee;
@@ -63,7 +55,7 @@ class ProcurementService
             ? array_values(array_unique($folderData['creatorChecklist']))
             : null;
 
-        $folder = DB::transaction(function () use ($status, $actorEmployeeId, $preparedById, $preparedByDesignation, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId, $eventStartDate, $eventEndDate, $eventDatesPayload, $creatorChecklistPayload) {
+        $folder = DB::transaction(function () use ($status, $actorEmployeeId, $requestedEmployee, $requestedById, $requestedByDesignation, $recommendedEmployee, $approvedEmployee, $folderData, $basket, $stagedFiles, $stagedFileNames, $folderId, $eventStartDate, $eventEndDate, $eventDatesPayload, $creatorChecklistPayload) {
             if ($folderId) {
                 $folder = ProcurementFolder::findOrFail($folderId);
 
@@ -85,8 +77,6 @@ class ProcurementService
                     'status' => $status,
                     'requested_signed_at' => null,
                     'requesting_unit' => $requestedEmployee?->office_division,
-                    'prepared_by_id' => $preparedById,
-                    'prepared_by_designation' => $preparedByDesignation,
                     'requested_by_id' => $requestedById,
                     'requested_by_designation' => $requestedByDesignation,
                     'recommended_by_id' => $folderData['recommendedById'],
@@ -111,8 +101,6 @@ class ProcurementService
                     'status' => $status,
                     'requested_signed_at' => null,
                     'requesting_unit' => $requestedEmployee?->office_division,
-                    'prepared_by_id' => $preparedById,
-                    'prepared_by_designation' => $preparedByDesignation,
                     'requested_by_id' => $requestedById,
                     'requested_by_designation' => $requestedByDesignation,
                     'recommended_by_id' => $folderData['recommendedById'],
@@ -221,14 +209,6 @@ class ProcurementService
         $requestedById = $requestedEmployee?->id;
         $requestedByDesignation = $requestedEmployee?->designation ?? 'Requesting Officer';
 
-        $preparedEmployee = !empty($folderData['preparedById'])
-            ? Employee::find((int) $folderData['preparedById'])
-            : (SignatoryService::getDefaultPreparedByForOffice(auth()->user()->office, $creatorEmployee)
-                ? Employee::find(SignatoryService::getDefaultPreparedByForOffice(auth()->user()->office, $creatorEmployee))
-                : $creatorEmployee);
-        $preparedById = $preparedEmployee?->id;
-        $preparedByDesignation = $preparedEmployee?->designation ?? 'Admin Designate';
-
         $recommendedEmployee = !empty($folderData['recommendedById'])
             ? Employee::find((int) $folderData['recommendedById'])
             : null;
@@ -256,8 +236,6 @@ class ProcurementService
         try {
             return DB::transaction(function () use (
                 $actorEmployeeId,
-                $preparedById,
-                $preparedByDesignation,
                 $requestedEmployee,
                 $requestedById,
                 $requestedByDesignation,
@@ -301,8 +279,6 @@ class ProcurementService
                         'status' => $preservedStatus,
                         'requested_signed_at' => null,
                         'requesting_unit' => $requestedEmployee?->office_division,
-                        'prepared_by_id' => $preparedById,
-                        'prepared_by_designation' => $preparedByDesignation,
                         'requested_by_id' => $requestedById,
                         'requested_by_designation' => $requestedByDesignation,
                         'recommended_by_id' => $recommendedEmployee?->id,
@@ -327,8 +303,6 @@ class ProcurementService
                         'status' => 'DRAFT',
                         'requested_signed_at' => null,
                         'requesting_unit' => $requestedEmployee?->office_division,
-                        'prepared_by_id' => $preparedById,
-                        'prepared_by_designation' => $preparedByDesignation,
                         'requested_by_id' => $requestedById,
                         'requested_by_designation' => $requestedByDesignation,
                         'recommended_by_id' => $recommendedEmployee?->id,

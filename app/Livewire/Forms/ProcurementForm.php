@@ -12,8 +12,6 @@ class ProcurementForm extends Form
 
     public string $purpose = '';
 
-    public ?int $preparedById = null;
-
     public ?int $requestedById = null;
 
     public ?int $recommendedById = null;
@@ -85,11 +83,9 @@ class ProcurementForm extends Form
 
         if ($validRequesterIds !== null && $validRequesterIds !== '') {
             $rules['requestedById'] = 'required|integer|in:' . $validRequesterIds . '|different:recommendedById|different:approvedById';
-            $rules['preparedById'] = 'nullable|integer|in:' . $validRequesterIds;
         }
 
         $this->validate($rules, [
-            'preparedById.in' => 'The selected Prepared By employee must belong to your office.',
             'requestedById.required' => 'Please select the requesting officer (Requested By).',
             'requestedById.in' => 'The selected Requested By employee must belong to your office.',
             'requestedById.different' => 'The Requested By employee cannot be the same as the Recommending or Approving Officer.',

@@ -11,11 +11,11 @@
     $footerLogo = file_exists(public_path('images/footer-logo.png'))
         ? base64_encode(file_get_contents(public_path('images/footer-logo.png'))) : '';
 
-    // Prepared by defaults to the selected Admin Designate (prepared_by_id), falling back to PR Creator
+    // Prepared by is always the PR Creator
     $creatorUser = $folder->creator;
-    $preparedEmployee = $folder->preparedBy ?? $creatorUser?->employee ?? $folder->requestedBy;
-    $preparedByName = $preparedEmployee?->fullname ?? $creatorUser?->name ?? 'Admin Designate';
-    $preparedByDesig = $folder->prepared_by_designation ?? $preparedEmployee?->designation ?? $folder->requested_by_designation ?? 'Admin Designate';
+    $creatorEmployee = $creatorUser?->employee ?? $folder->requestedBy;
+    $preparedByName = $creatorEmployee?->fullname ?? $creatorUser?->name ?? 'Admin Designate';
+    $preparedByDesig = $creatorEmployee?->designation ?? $folder->requested_by_designation ?? 'Requesting Officer';
     $preparedBySignedAt = $folder->requested_signed_at;
 
     // Dynamic signatories from Signatory Registry

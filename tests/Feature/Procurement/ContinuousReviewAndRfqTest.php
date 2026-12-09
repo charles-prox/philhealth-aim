@@ -327,7 +327,7 @@ it('uses accurate concise status labels including For GSU Head Review', function
     }
 });
 
-it('defaults Prepared By to the office Admin Designate and allows printing RFQ anytime after submission', function () {
+it('defaults Requested By to the office Admin Designate and allows printing RFQ anytime after submission', function () {
     Role::firstOrCreate(['name' => 'Admin Designate']);
 
     $designateEmp = Employee::create([
@@ -345,8 +345,8 @@ it('defaults Prepared By to the office Admin Designate and allows printing RFQ a
     ]);
     $designateUser->assignRole('Admin Designate');
 
-    // Even when another officer in the same office prepares a PR, default Prepared By resolves to the office's Admin Designate
-    expect(SignatoryService::getDefaultPreparedByForOffice($this->lhioBuk, $this->lhioHead))
+    // Even when another officer in the same office creates a PR, default Requested By resolves to the office's Admin Designate
+    expect(SignatoryService::getDefaultRequesterForOffice($this->lhioBuk, $this->lhioHead))
         ->toBe($designateEmp->id);
 
     // RFQ print route: blocked on DRAFT, allowed immediately after creator submits (CREATOR_SIGNED)
@@ -357,8 +357,7 @@ it('defaults Prepared By to the office Admin Designate and allows printing RFQ a
         'requesting_unit' => $this->lhioBuk->name,
         'overall_purpose' => 'Draft RFQ check',
         'created_by_id' => $designateUser->id,
-        'prepared_by_id' => $designateEmp->id,
-        'requested_by_id' => $this->lhioHead->id,
+        'requested_by_id' => $designateEmp->id,
     ]);
 
     $this->actingAs($designateUser)

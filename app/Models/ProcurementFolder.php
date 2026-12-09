@@ -192,8 +192,6 @@ class ProcurementFolder extends Model
         'procurement_method',
         'office_id',
         'created_by_id',
-        'prepared_by_id',
-        'prepared_by_designation',
         'pdf_attachment_path',
         'current_signatory_id',
         'gsu_accepted_at',
@@ -479,11 +477,6 @@ class ProcurementFolder extends Model
     public function purchaseOrder()
     {
         return $this->hasOne(PurchaseOrder::class, 'folder_id');
-    }
-
-    public function preparedBy()
-    {
-        return $this->belongsTo(Employee::class, 'prepared_by_id');
     }
 
     public function requestedBy()
