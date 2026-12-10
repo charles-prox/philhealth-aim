@@ -240,8 +240,8 @@ Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmen
     // Explicit security check: Validate permission levels before displaying sensitive data
     $user = auth()->user();
 
-    // Procurement Officers, CU Processors, Budget Officers, and Admins always have access to procurement documents
-    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Processor', 'Budget Officer']);
+    // Procurement Officers, CU Admin Officers, Budget Officers, and Admins always have access to procurement documents
+    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
 
     if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
         abort(403, 'Unauthorized access to secure financial records.');

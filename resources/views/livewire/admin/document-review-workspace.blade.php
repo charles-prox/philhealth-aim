@@ -12,10 +12,7 @@ new #[Layout('layouts.app')] class extends Component
     public int $activeTab = 0;
     
     public bool $isBudgetOfficer = false;
-    public string $budgetPpaCode = '';
-    public string $budgetCode = '';
-    public string $budgetCobYear = '';
-    public string $budgetRemarks = '';
+    public bool $budgetConfirmed = false;
 
     public bool $hasOlderPending = false;
     public ?ApprovalTask $oldestPendingTask = null;
@@ -44,13 +41,7 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         $this->isBudgetOfficer = ($employeeId === \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'));
-        if ($this->isBudgetOfficer) {
-            $folder = $this->task->document;
-            $this->budgetPpaCode = $folder->budget_ppa_code ?: ($folder->prItems->first()?->cobItem?->sub_ppa_code ?? $folder->prItems->first()?->cobItem?->ppa_code ?? '');
-            $this->budgetCode = $folder->budget_code ?: ($folder->prItems->first()?->cobItem?->account ?? $folder->prItems->first()?->cobItem?->exp_desc ?? '');
-            $this->budgetCobYear = $folder->budget_cob_year ?: (\App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year);
-            $this->budgetRemarks = $folder->budget_remarks ?? '';
-        }
+        $this->budgetConfirmed = false;
 
         // Security Guard: Check if the logged in user is the target signatory
         if ($this->task->target_employee_id !== $employeeId) {
@@ -163,22 +154,15 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         if ($this->isBudgetOfficer) {
-            $this->validate([
-                'budgetPpaCode' => 'required|string|max:100',
-                'budgetCode'    => 'required|string|max:255',
-                'budgetCobYear' => 'required|string|max:50',
-                'budgetRemarks' => 'nullable|string|max:1000',
-            ], [
-                'budgetPpaCode.required' => 'Operational Rule: You must verify and enter the Charge To / PPA Code.',
-                'budgetCode.required'    => 'Operational Rule: You must verify and select or enter the Account / Expense Code.',
-                'budgetCobYear.required' => 'Operational Rule: You must verify and enter the Fund C.O.R / COB Year.',
-            ]);
+            if (empty($this->task->document->cu_stamped_at)) {
+                $this->addError('budgetConfirmed', 'This PR must be stamped by a CU Admin Officer before the Budget Officer can confirm and sign.');
+                return;
+            }
 
-            $this->task->document->update([
-                'budget_ppa_code' => $this->budgetPpaCode,
-                'budget_code'     => $this->budgetCode,
-                'budget_cob_year' => $this->budgetCobYear,
-                'budget_remarks'  => $this->budgetRemarks,
+            $this->validate([
+                'budgetConfirmed' => 'accepted',
+            ], [
+                'budgetConfirmed.accepted' => 'Please confirm that budget availability has been verified in your budget system before signing the PR stamp and ABC.',
             ]);
         }
 
@@ -557,61 +541,63 @@ new #[Layout('layouts.app')] class extends Component
                                 <div class="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3 mb-2 text-xs">
                                     <div class="font-bold text-[#001e40] flex items-center gap-1.5">
                                         <x-icon name="account_balance_wallet" class="text-[16px]" />
-                                        Comptrollership Stamp Verification &amp; Sign-Off
+                                        Budget Verification &amp; Stamp Sign-Off
                                     </div>
                                     @if($task->document->cu_stamped_at)
                                         <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-[10px] text-teal-900 flex items-start gap-2">
-                                            <x-icon name="approval" class="text-[15px] text-teal-700 mt-0.5" />
+                                            <x-icon name="approval" class="text-[15px] text-teal-700 mt-0.5 shrink-0" />
                                             <div>
-                                                <p class="font-bold">Pre-stamped by CU Processor</p>
+                                                <p class="font-bold">Stamped by CU Admin Officer</p>
                                                 <p class="text-teal-800/90">
-                                                    {{ $task->document->cuStampedBy?->fullname ?? 'CU Processor' }} · {{ $task->document->cu_stamped_at->format('M d, Y h:i A') }}
+                                                    {{ $task->document->cuStampedBy?->fullname ?? 'CU Admin Officer' }} · {{ $task->document->cu_stamped_at->format('M d, Y h:i A') }}
                                                 </p>
                                             </div>
                                         </div>
-                                    @endif
-                                    <p class="text-[10px] text-[#43474f] leading-relaxed">
-                                        Verify the actual budget availability and CU stamp details below before affixing your Budget Officer signature onto the Comptrollership stamp.
-                                    </p>
-                                    <div class="space-y-2">
-                                        @php
-                                            $budgetYearInt = is_numeric($budgetCobYear) ? (int) $budgetCobYear : null;
-                                            $budgetAccountOptions = \App\Models\AccountCode::groupedOptionsForYear($budgetYearInt, $budgetCode);
-                                        @endphp
-                                        <div>
-                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Fund C.O.R (COB Year) <span class="text-red-600">*</span></label>
-                                            <input type="text" wire:model.live.debounce.300ms="budgetCobYear" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. 2026">
-                                            @error('budgetCobYear') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
-                                        </div>
-                                        <div>
-                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Account / Expense Code <span class="text-red-600">*</span></label>
-                                            @if(!empty($budgetAccountOptions))
-                                                <x-form-select
-                                                    label=""
-                                                    placeholder="Select Account Code for FY {{ $budgetCobYear ?: now()->year }}..."
-                                                    icon="account_balance_wallet"
-                                                    searchable
-                                                    wrap
-                                                    wire:model="budgetCode"
-                                                    :options="$budgetAccountOptions"
-                                                    :error="$errors->first('budgetCode')"
-                                                />
-                                            @else
-                                                <input type="text" wire:model="budgetCode" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. 5020301001 - Office Supplies Expenses">
-                                                @error('budgetCode') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
+
+                                        <div class="bg-white border border-blue-200/80 rounded-lg divide-y divide-[#eeedf2] text-[11px]">
+                                            <div class="px-3 py-2 flex items-center justify-between gap-2">
+                                                <span class="font-bold text-[#43474f] uppercase text-[10px]">Fund C.O.R (COB Year)</span>
+                                                <span class="font-mono font-bold text-[#001e40]">{{ $task->document->budget_cob_year ?: '—' }}</span>
+                                            </div>
+                                            <div class="px-3 py-2 space-y-0.5">
+                                                <span class="block font-bold text-[#43474f] uppercase text-[10px]">Account / Expense Code</span>
+                                                <span class="font-mono font-bold text-[#001e40] block break-words">{{ $task->document->budget_code ?: '—' }}</span>
+                                            </div>
+                                            <div class="px-3 py-2 flex items-center justify-between gap-2">
+                                                <span class="font-bold text-[#43474f] uppercase text-[10px]">Charge To (PPA Code)</span>
+                                                <span class="font-mono font-bold text-[#001e40]">{{ $task->document->budget_ppa_code ?: '—' }}</span>
+                                            </div>
+                                            @if(filled($task->document->budget_remarks))
+                                                <div class="px-3 py-2 space-y-0.5">
+                                                    <span class="block font-bold text-[#43474f] uppercase text-[10px]">CU Admin Officer Remarks</span>
+                                                    <span class="text-[#1a1c1f] italic block">{{ $task->document->budget_remarks }}</span>
+                                                </div>
                                             @endif
                                         </div>
-                                        <div>
-                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Charge To (PPA Code) <span class="text-red-600">*</span></label>
-                                            <input type="text" wire:model="budgetPpaCode" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono" placeholder="e.g. A.XII.f.X.a.01">
-                                            @error('budgetPpaCode') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
+                                    @else
+                                        <div class="p-3 bg-amber-50 border border-amber-300 rounded-lg text-[11px] text-amber-900 flex items-start gap-2">
+                                            <x-icon name="warning" class="text-[16px] text-amber-700 mt-0.5 shrink-0" />
+                                            <div>
+                                                <p class="font-bold">CU Admin Officer Stamp Required First</p>
+                                                <p class="mt-0.5">This PR has not been stamped with account codes by a CU Admin Officer yet. Return or wait for CU Admin Officer stamping before signing.</p>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Remarks</label>
-                                            <textarea wire:model="budgetRemarks" rows="2" class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40]" placeholder="Optional remarks..."></textarea>
-                                            @error('budgetRemarks') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
-                                        </div>
-                                    </div>
+                                    @endif
+
+                                    <p class="text-[10px] text-[#43474f] leading-relaxed">
+                                        Check your budget system to confirm actual fund availability for the stamped account above, then confirm below to digitally sign the Comptrollership stamp on the PR and the Approved Budget for the Contract (ABC).
+                                    </p>
+
+                                    <label class="flex items-start gap-2.5 p-2.5 bg-white border rounded-lg cursor-pointer {{ $errors->has('budgetConfirmed') ? 'border-[#ba1a1a]' : 'border-blue-200' }}">
+                                        <input type="checkbox"
+                                               wire:model.live="budgetConfirmed"
+                                               class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"
+                                               @disabled(!$task->document->cu_stamped_at) />
+                                        <span class="text-[11px] font-semibold text-[#001e40] leading-snug">
+                                            I confirm that budget availability for this PR has been verified in our budget system, and I approve signing the Comptrollership stamp on the PR and the Approved Budget for the Contract (ABC).
+                                        </span>
+                                    </label>
+                                    @error('budgetConfirmed') <span class="text-[10px] text-[#ba1a1a] font-bold block">{{ $message }}</span> @enderror
                                 </div>
                             @endif
 
@@ -624,10 +610,11 @@ new #[Layout('layouts.app')] class extends Component
                             
                             <button wire:click="executeApprovalSignature" 
                                     wire:loading.attr="disabled"
-                                    class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] disabled:bg-[#001e40]/70 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm">
+                                    @disabled($isBudgetOfficer && (!$task->document->cu_stamped_at || !$budgetConfirmed))
+                                    class="w-full flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] disabled:bg-[#001e40]/40 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-95 text-sm">
                                 <x-icon name="progress_activity" class="animate-spin" wire:loading wire:target="executeApprovalSignature" style="display:none" />
                                 <x-icon name="draw" wire:loading.remove wire:target="executeApprovalSignature" />
-                                <span>Approve & Sign Document</span>
+                                <span>{{ $isBudgetOfficer ? 'Confirm Budget & Sign Stamp + ABC' : 'Approve & Sign Document' }}</span>
                             </button>
                         </div>
 

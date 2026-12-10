@@ -41,7 +41,7 @@
                                 <x-icon name="approval" class="text-[16px]" />
                                 Comptrollership Unit Stamp
                             </p>
-                            Affixing this stamp imprints the Fund C.O.R, Expense Code, and Charge To PPA onto the PR PDF before forwarding to the Budget Officer for actual budget verification and signature.
+                            Affixing this stamp imprints the Fund C.O.R, Expense/Account Code, and Charge To PPA onto the PR PDF before forwarding to the Budget Officer to verify budget availability and sign the stamp and ABC.
                         </div>
 
                         <div>
@@ -80,7 +80,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">CU Processor Remarks</label>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">CU Admin Officer Remarks</label>
                             <textarea wire:model="budgetRemarks" rows="3"
                                       placeholder="Optional checking notes for the Budget Officer..."
                                       class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-xs focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"></textarea>

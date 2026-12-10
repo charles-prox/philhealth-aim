@@ -1,6 +1,6 @@
 <div class="p-container-padding bg-background flex flex-col gap-6"
      x-on:open-pdf.window="window.open($event.detail.url, '_blank')">
-    @section('header_title', 'CU Processor Desk')
+    @section('header_title', 'CU Admin Officer Desk')
 
     @if (session('status'))
         <x-alert type="success">{{ session('status') }}</x-alert>

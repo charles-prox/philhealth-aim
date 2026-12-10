@@ -49,8 +49,8 @@ class CuProcessorDesk extends Component
 
     public function mount(): void
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'CU Processor'])) {
-            abort(403, 'Access Denied: Only Comptrollership Unit (CU) Processors and Administrators may access this desk.');
+        if (!auth()->user()->hasAnyRole(['Admin', 'CU Admin Officer'])) {
+            abort(403, 'Access Denied: Only Comptrollership Unit (CU) Admin Officers and Administrators may access this desk.');
         }
     }
 
@@ -200,7 +200,7 @@ class CuProcessorDesk extends Component
             ], $actor->id);
 
             $this->closeStampModal();
-            session()->flash('status', "PR {$folder->pr_number} checked and stamped by Comptrollership Unit. Ready for transmittal to Budget Officer.");
+            session()->flash('status', "PR {$folder->pr_number} checked and stamped by CU Admin Officer. Ready for transmittal to Budget Officer.");
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());
         }

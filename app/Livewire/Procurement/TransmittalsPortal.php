@@ -419,7 +419,7 @@ class TransmittalsPortal extends Component
                 }
 
                 // CU stamped PRs ready for Budget Officer
-                if ($user->hasRole('CU Processor')) {
+                if ($user->hasRole('CU Admin Officer')) {
                     $q->orWhere('status', 'CU_STAMPED');
                 }
 

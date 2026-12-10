@@ -61,7 +61,7 @@
                             'Procurement Officer' => 'bg-[#d5e3ff] text-[#001b3c]',
                             'Canvasser'           => 'bg-[#e2f1e4] text-[#1c3822]',
                             'Inventory Manager'   => 'bg-[#f4e4cf] text-[#4d2d00]',
-                            'CU Processor'        => 'bg-teal-50 text-teal-800 border border-teal-200',
+                            'CU Admin Officer'    => 'bg-teal-50 text-teal-800 border border-teal-200',
                             'Budget Officer'      => 'bg-[#e8def8] text-[#21005d]',
                             'Admin Head'          => 'bg-[#ffd8e4] text-[#31111d]',
                             'MSD Head'            => 'bg-[#ffdad6] text-[#410002]',

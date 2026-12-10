@@ -59,7 +59,7 @@ class User extends Authenticatable
     public const OFFICER_ROLES = [
         'Admin',
         'Procurement Officer',
-        'CU Processor',
+        'CU Admin Officer',
         'Budget Officer',
         'Admin Head',
         'MSD Head',
@@ -90,7 +90,7 @@ class User extends Authenticatable
         if ($this->hasAnyRole([
             'Admin',
             'Procurement Officer',
-            'CU Processor',
+            'CU Admin Officer',
             'Budget Officer',
             'Admin Head',
             'MSD Head',

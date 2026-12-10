@@ -103,14 +103,14 @@ new class extends Component
             @endhasanyrole
         @endhasanyrole
 
-        @hasanyrole('Admin|CU Processor')
+        @hasanyrole('Admin|CU Admin Officer')
             @php
                 $cuPendingCount = \App\Models\Transmittal::where('stage', 'GSU_TO_CU')->whereNull('received_at')->count()
                     + \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count();
             @endphp
             <x-sidebar-link :href="route('procurement.cu-desk')" :active="request()->routeIs('procurement.cu-desk')" icon="approval">
                 <span class="flex items-center justify-between w-full">
-                    <span x-show="!sidebarCollapsed">CU Processor Desk</span>
+                    <span x-show="!sidebarCollapsed">CU Admin Officer Desk</span>
                     @if($cuPendingCount > 0)
                         <span class="ml-auto bg-teal-700 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $cuPendingCount }}</span>
                     @endif

@@ -27,7 +27,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    foreach (['Admin', 'Admin Designate', 'Procurement Officer', 'CU Processor', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
+    foreach (['Admin', 'Admin Designate', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
         Role::firstOrCreate(['name' => $role]);
     }
 
@@ -60,7 +60,7 @@ beforeEach(function () {
     [$this->creatorEmp, $this->creatorUser] = $makeActor('Jane Creator', 'Admin Officer I', 'Admin Designate');
     [$this->recEmp, $this->recUser] = $makeActor('Juan Recommending', 'Division Chief', 'Office Head');
     [$this->gsuEmp, $this->gsuUser] = $makeActor('Pedro Procurement', 'Procurement Officer', 'Procurement Officer');
-    [$this->cuEmp, $this->cuUser] = $makeActor('Maria CU Processor', 'Comptrollership Processor', 'CU Processor');
+    [$this->cuEmp, $this->cuUser] = $makeActor('Maria CU Admin', 'Comptrollership Admin Officer', 'CU Admin Officer');
     [$this->budgetEmp, $this->budgetUser] = $makeActor('Alia Budget', 'Fiscal Examiner A', 'Budget Officer');
     [$this->approverEmp, $this->approverUser] = $makeActor('Carlos Approver', 'MSD Head', 'MSD Head');
 
@@ -283,7 +283,7 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
         ->assertSet('completedState', 'VERIFIED')
         ->assertSee('Go to Transmittals to Forward to CU');
 
-    // 3C. Procurement Officer bulk-forwards both PRs to CU Processor via Transmittals page
+    // 3C. Procurement Officer bulk-forwards both PRs to CU Admin Officer via Transmittals page
     Livewire::test(TransmittalsPortal::class)
         ->set('activeTab', 'forward')
         ->set('selectedWorkflowFolders', [$folder1->id, $folder2->id])
@@ -295,7 +295,7 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf');
 
-    // 4. CU Processor receives transmittal, stamps both PRs, and bulk-forwards to Budget Officer
+    // 4. CU Admin Officer receives transmittal, stamps both PRs, and bulk-forwards to Budget Officer
     $this->actingAs($this->cuUser);
     Livewire::test(CuProcessorDesk::class)
         ->call('receiveTransmittal', $gsuToCuTrm->id)
@@ -328,14 +328,34 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
 
     $budgetTask2 = ApprovalTask::where('document_id', $folder2->id)->where('target_employee_id', $this->budgetEmp->id)->where('status', 'PENDING')->first();
 
+    // Budget Officer sees read-only CU Admin Officer stamp summary and MUST confirm budget availability before signing
     Volt::test('admin.document-review-workspace', ['taskId' => $budgetTask1->id])
-        ->assertSee('Pre-stamped by CU Processor')
+        ->assertSee('Stamped by CU Admin Officer')
+        ->assertSee('2026')
+        ->assertSee('5020301000')
+        ->assertSee('A.XII.f.X.a.01')
+        ->call('executeApprovalSignature')
+        ->assertHasErrors('budgetConfirmed');
+
+    Volt::test('admin.document-review-workspace', ['taskId' => $budgetTask1->id])
+        ->set('budgetConfirmed', true)
         ->call('executeApprovalSignature')
         ->assertRedirect(route('admin.document-workspace', ['taskId' => $budgetTask2->id]));
 
-    expect($folder1->fresh()->status)->toBe('BUDGET_SIGNED')
-        ->and($folder1->fresh()->budget_signed_at)->not->toBeNull()
+    $freshFolder1 = $folder1->fresh();
+    expect($freshFolder1->status)->toBe('BUDGET_SIGNED')
+        ->and($freshFolder1->budget_signed_at)->not->toBeNull()
+        ->and($freshFolder1->budget_signed_by_id)->toBe($this->budgetEmp->id)
+        ->and($freshFolder1->budget_cob_year)->toBe('2026')
+        ->and($freshFolder1->budget_code)->toBe('5020301000')
+        ->and($freshFolder1->budget_ppa_code)->toBe('A.XII.f.X.a.01')
         ->and(ApprovalTask::where('document_id', $folder1->id)->where('target_employee_id', $this->approverEmp->id)->count())->toBe(0);
+
+    // Verify rendered PR stamp and ABC template both reflect the Budget Officer signature after confirmation
+    $renderedPr = view('pdf.templates.purchase-request', ['folder' => $freshFolder1->load(['office', 'prItems', 'cuStampedBy', 'budgetSignedBy', 'requestedBy', 'recommendedBy', 'approvedBy'])])->render();
+    $renderedAbc = view('pdf.templates.approved-budget-contract', ['folder' => $freshFolder1])->render();
+    expect($renderedPr)->toContain($this->cuEmp->fullname)->toContain($this->budgetEmp->fullname)
+        ->and($renderedAbc)->toContain('Certified funded in COB:')->toContain($this->budgetEmp->fullname);
 
     // 5B. Budget Officer forwards PR #1 to Approving Officer via Transmittals
     Livewire::test(TransmittalsPortal::class)

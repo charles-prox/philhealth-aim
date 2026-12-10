@@ -73,7 +73,7 @@
 
                     <label class="flex items-center gap-2.5 cursor-pointer pt-1">
                         <input type="checkbox" wire:model="form.is_active" class="rounded border-outline-variant text-[#001e40] focus:ring-[#001e40]" />
-                        <span class="text-xs font-bold text-[#001e40]">Active (available for Budget Officer &amp; CU Processor selection)</span>
+                        <span class="text-xs font-bold text-[#001e40]">Active (available for Budget Officer &amp; CU Admin Officer selection)</span>
                     </label>
 
                     <div class="flex justify-end gap-2 pt-3 border-t border-outline-variant">

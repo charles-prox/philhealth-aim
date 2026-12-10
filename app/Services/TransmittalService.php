@@ -198,7 +198,7 @@ class TransmittalService
                 'procurement_folder_id' => $folder->id,
                 'action' => 'GSU_VERIFIED',
                 'actor_id' => $actorEmployeeId,
-                'remarks' => "Verified {$svp['svp_code']} document checklist ({$requiredCount}/{$requiredCount} required{$optionalNote}).{$philgepsNote} Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Processor).",
+                'remarks' => "Verified {$svp['svp_code']} document checklist ({$requiredCount}/{$requiredCount} required{$optionalNote}).{$philgepsNote} Assigned official PR Number: {$prNumber}. Ready for transmittal to Comptrollership Unit (CU Admin Officer).",
             ]);
         });
 
@@ -256,9 +256,9 @@ class TransmittalService
             })(),
             'READY_FOR_TRANSMITTAL' => [
                 'stage' => 'GSU_TO_CU',
-                'to_office' => 'Comptrollership Unit (CU Processor)',
+                'to_office' => 'Comptrollership Unit (CU Admin Officer)',
                 'to_employee_id' => null,
-                'to_role' => 'CU Processor',
+                'to_role' => 'CU Admin Officer',
                 'group_key' => 'GSU_TO_CU:CU',
             ],
             'CU_STAMPED' => (function () {
@@ -356,17 +356,17 @@ class TransmittalService
                     true,
                     'General Services Unit (GSU)',
                     Office::where('acronym', 'GSU')->value('id'),
-                    'Comptrollership Unit (CU Processor)',
+                    'Comptrollership Unit (CU Admin Officer)',
                     Office::where('acronym', 'CU')->value('id'),
                     null,
-                    'CU Processor',
+                    'CU Admin Officer',
                     'TRANSMITTED_TO_CU',
                 ],
                 'CU_TO_BUDGET' => [
                     'CU_STAMPED',
                     'ROUTING',
                     true,
-                    'Comptrollership Unit (CU Processor)',
+                    'Comptrollership Unit (CU Admin Officer)',
                     Office::where('acronym', 'CU')->value('id'),
                     $budgetOfficer ? ($budgetOfficer->fullname . ' (Budget Officer)') : 'Budget Officer',
                     null,
@@ -845,7 +845,7 @@ class TransmittalService
     }
 
     /**
-     * CU Processor checks and stamps a received PR with Comptrollership details prior to Budget Officer sign-off.
+     * CU Admin Officer checks and stamps a received PR with Comptrollership details prior to Budget Officer verification and sign-off.
      */
     public function stampPrByCuProcessor(
         ProcurementFolder $folder,
@@ -853,7 +853,7 @@ class TransmittalService
         int $actorEmployeeId
     ): ProcurementFolder {
         if (!in_array($folder->status, ['CU_PROCESSING', 'CU_STAMPED'], true)) {
-            throw new \RuntimeException('This PR must be received by the CU Processor before stamping.');
+            throw new \RuntimeException('This PR must be received by the CU Admin Officer before stamping.');
         }
 
         DB::transaction(function () use ($folder, $stampData, $actorEmployeeId) {
@@ -871,7 +871,7 @@ class TransmittalService
                 'procurement_folder_id' => $folder->id,
                 'action' => 'CU_STAMPED',
                 'actor_id' => $actorEmployeeId,
-                'remarks' => "Checked and stamped by Comptrollership Unit (CU Processor) [COB: {$stampData['budget_cob_year']}, Code: {$stampData['budget_code']}, Charge To: {$stampData['budget_ppa_code']}]. Ready for transmittal to Budget Officer.",
+                'remarks' => "Checked and stamped by Comptrollership Unit (CU Admin Officer) [COB: {$stampData['budget_cob_year']}, Code: {$stampData['budget_code']}, Charge To: {$stampData['budget_ppa_code']}]. Ready for transmittal to Budget Officer.",
             ]);
         });
 
@@ -974,7 +974,7 @@ class TransmittalService
 
             case 'CU_STAMPED':
                 $recipients = $recipients->merge(
-                    User::role('CU Processor')->where('is_active', true)->get()
+                    User::role('CU Admin Officer')->where('is_active', true)->get()
                 );
                 break;
 
@@ -1103,7 +1103,7 @@ class TransmittalService
                     $q->orWhere('status', 'READY_FOR_TRANSMITTAL');
                 }
 
-                if ($user->hasRole('CU Processor')) {
+                if ($user->hasRole('CU Admin Officer')) {
                     $q->orWhere('status', 'CU_STAMPED');
                 }
 

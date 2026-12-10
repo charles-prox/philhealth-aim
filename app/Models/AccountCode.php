@@ -100,7 +100,7 @@ class AccountCode extends Model
     }
 
     /**
-     * Build grouped dropdown options for Budget Officer & CU Processor selection.
+     * Build grouped dropdown options for Budget Officer & CU Admin Officer selection.
      *
      * @return array<string, array<string, string>>
      */

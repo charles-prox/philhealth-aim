@@ -527,7 +527,7 @@
 
                                               @if($folder->cu_stamped_at)
                                                   <div style="font-size: 6.8px; color: #0f766e; text-align: left; margin-top: 3px; font-weight: bold;">
-                                                      Checked &amp; Stamped by CU Processor: {{ $folder->cuStampedBy?->fullname ?? 'CU Processor' }} ({{ $folder->cu_stamped_at->format('Y-m-d H:i') }})
+                                                      Checked &amp; Stamped by CU Admin Officer: {{ $folder->cuStampedBy?->fullname ?? 'CU Admin Officer' }} ({{ $folder->cu_stamped_at->format('Y-m-d H:i') }})
                                                   </div>
                                               @endif
 
@@ -550,7 +550,7 @@
                                                               $activeBudgetOfficer = $activeBudgetOfficerId ? \App\Models\Employee::find($activeBudgetOfficerId) : null;
                                                           @endphp
                                                           <div class="comptrollership-digital-sign" style="color: #6b7280; border-color: #9ca3af;">
-                                                              STAMPED BY CU PROCESSOR<br>
+                                                              STAMPED BY CU ADMIN OFFICER<br>
                                                               PENDING BUDGET OFFICER SIGNATURE
                                                           </div>
                                                           <div class="comptrollership-name">{{ $activeBudgetOfficer?->fullname ?? 'Budget Officer' }}</div>

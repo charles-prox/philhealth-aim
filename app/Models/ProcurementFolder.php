@@ -583,8 +583,8 @@ class ProcurementFolder extends Model
             'RECOMMENDED_SIGNED' => 'For Transmittal (GSU)',
             'SUBMITTED_TO_GSU' => 'For GSU Head Review',
             'READY_FOR_TRANSMITTAL' => 'For Transmittal (CU)',
-            'FOR_CU_RECEIVING' => 'For CU Receipt',
-            'CU_PROCESSING' => 'For CU Stamping',
+            'FOR_CU_RECEIVING' => 'For CU Admin Receipt',
+            'CU_PROCESSING' => 'For CU Admin Stamping',
             'CU_STAMPED' => 'For Transmittal (Budget)',
             'BUDGET_SIGNED' => 'For Transmittal (Approver)',
             'RETURNED_FOR_EDIT' => 'Returned for Edit',
@@ -659,6 +659,10 @@ class ProcurementFolder extends Model
             GenerateProcurementDocumentsJob::dispatchSync($this);
             app(TransmittalService::class)->notifyReadyToForward($this->fresh());
         } elseif (empty($this->budget_signed_at)) {
+            if (empty($this->cu_stamped_at)) {
+                throw new \RuntimeException('This Purchase Request must be stamped with account codes by a CU Admin Officer before the Budget Officer can confirm and sign.');
+            }
+
             $this->update([
                 'budget_signed_at' => now(),
                 'budget_signed_by_id' => $employeeId,

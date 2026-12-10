@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\PrItem;
@@ -314,8 +315,8 @@ it('uses accurate concise status labels including For GSU Head Review', function
         'RECOMMENDED_SIGNED' => 'For Transmittal (GSU)',
         'SUBMITTED_TO_GSU' => 'For GSU Head Review',
         'READY_FOR_TRANSMITTAL' => 'For Transmittal (CU)',
-        'FOR_CU_RECEIVING' => 'For CU Receipt',
-        'CU_PROCESSING' => 'For CU Stamping',
+        'FOR_CU_RECEIVING' => 'For CU Admin Receipt',
+        'CU_PROCESSING' => 'For CU Admin Stamping',
         'CU_STAMPED' => 'For Transmittal (Budget)',
         'BUDGET_SIGNED' => 'For Transmittal (Approver)',
         'APPROVED' => 'Approved PR',
@@ -391,4 +392,63 @@ it('uses reusable x-form-select components with zero raw native select tags in B
     Volt::test('admin.signatory-switchboard')
         ->assertSee('Signatories & Offices')
         ->assertDontSee('Authorized Signatories</h1>', false);
+});
+
+it('blocks Budget Officer from signing an unstamped PR that has not been stamped by a CU Admin Officer', function () {
+    Role::firstOrCreate(['name' => 'Budget Officer']);
+    Role::firstOrCreate(['name' => 'CU Admin Officer']);
+
+    $budgetEmp = Employee::create([
+        'id' => 507,
+        'emp_number' => 'EMP-507',
+        'fullname' => 'Elena Budget Officer',
+        'designation' => 'Fiscal Examiner A',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'ORVP',
+    ]);
+
+    $budgetUser = User::factory()->create([
+        'employee_id' => $budgetEmp->id,
+        'office_id' => $this->orvp->id,
+    ]);
+    $budgetUser->assignRole('Budget Officer');
+
+    SignatoryRegistry::create([
+        'position_code' => 'BUDGET_OFFICER',
+        'position_title' => 'Budget Officer',
+        'primary_employee_id' => $budgetEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $unstampedFolder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9960',
+        'pr_number' => '2612PR-960',
+        'status' => 'ROUTING',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => $this->gsu->name,
+        'overall_purpose' => 'Unstamped budget guard check',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->adminEmp->id,
+        'recommended_by_id' => $this->gsuHead->id,
+        'recommended_signed_at' => now(),
+        'cu_stamped_at' => null,
+    ]);
+
+    expect(fn () => $unstampedFolder->applySignature($budgetEmp->id))
+        ->toThrow(RuntimeException::class, 'must be stamped with account codes by a CU Admin Officer');
+
+    $task = ApprovalTask::where('document_id', $unstampedFolder->id)
+        ->where('target_employee_id', $budgetEmp->id)
+        ->firstOrFail();
+
+    $task->update(['received_at' => now(), 'received_by_id' => $budgetEmp->id, 'viewed_at' => now()]);
+
+    $this->actingAs($budgetUser);
+    Volt::test('admin.document-review-workspace', ['taskId' => $task->id])
+        ->assertSee('CU Admin Officer Stamp Required First')
+        ->set('budgetConfirmed', true)
+        ->call('executeApprovalSignature')
+        ->assertHasErrors('budgetConfirmed');
+
+    expect($unstampedFolder->fresh()->budget_signed_at)->toBeNull();
 });
