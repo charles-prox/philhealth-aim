@@ -151,10 +151,12 @@
                                                                 <x-icon name="visibility" class="text-[18px]" />
                                                                 <span>View PDF Form</span>
                                                             </button>
-                                                            <a href="{{ route('procurement.rfq.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                                <x-icon name="print" class="text-[18px]" />
-                                                                <span>Print RFQ</span>
-                                                            </a>
+                                                            @if($folder->canUserPrintRfq(auth()->user()))
+                                                                <a href="{{ route('procurement.rfq.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="print" class="text-[18px]" />
+                                                                    <span>Print RFQ</span>
+                                                                </a>
+                                                            @endif
                                                         @endif
 
                                                         {{-- Audit Log History --}}

@@ -23,7 +23,7 @@
                     <span class="font-mono text-xs text-[#43474f]/70 bg-[#eeedf2]/50 px-2 py-0.5 rounded border border-[#c3c6d1] font-bold">{{ $vf->tracking_number }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    @if(!in_array($vf->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
+                    @if(!in_array($vf->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']) && $vf->canUserPrintRfq(auth()->user()))
                         <a href="{{ route('procurement.rfq.pdf', $vf->id) }}" target="_blank"
                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold transition-all shadow-xs">
                             <x-icon name="print" class="text-[16px]" />

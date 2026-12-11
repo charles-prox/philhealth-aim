@@ -24,6 +24,7 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $completedActionMessage = null;
     public bool $needsTransmittalForward = false;
     public string $selectedQueueTaskId = '';
+    public int $pdfRefreshKey = 0;
 
     public function mount($taskId)
     {
@@ -164,6 +165,9 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
+        $this->task->refresh();
+        $this->task->load('document.attachments');
+        $this->pdfRefreshKey++;
         unset($this->pendingTasks, $this->reviewAttachments);
         $this->dispatch('sidebar-badges-updated');
         $this->dispatch('toast', type: 'success', message: "Document {$this->task->tracking_number} received and logged. Review workspace unlocked.");
@@ -244,6 +248,8 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         $this->task->refresh();
+        $this->task->load('document.attachments');
+        $this->pdfRefreshKey++;
         unset($this->pendingTasks, $this->reviewAttachments);
         $this->hasOlderPending = false;
         $this->oldestPendingTask = null;
@@ -354,6 +360,8 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         $this->task->refresh();
+        $this->task->load('document.attachments');
+        $this->pdfRefreshKey++;
         unset($this->pendingTasks, $this->reviewAttachments);
         $this->hasOlderPending = false;
         $this->oldestPendingTask = null;
@@ -415,7 +423,7 @@ new #[Layout('layouts.app')] class extends Component
                     {{ $task->document->request_type_label }}
                 </span>
 
-                @if(!in_array($task->document->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true))
+                @if(!in_array($task->document->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true) && $task->document->canUserPrintRfq(auth()->user()))
                     <a href="{{ route('procurement.rfq.pdf', $task->document->id) }}"
                        target="_blank"
                        title="Print Request for Quotation (RFQ)"
@@ -532,17 +540,18 @@ new #[Layout('layouts.app')] class extends Component
                         @php
                             $activeAttach = $allAttachments[$resolvedTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
+                            $streamUrl = route('admin.file-stream', $activeAttach->id) . '?v=' . $pdfRefreshKey . '-' . ($activeAttach->updated_at?->timestamp ?? 0);
                         @endphp
                         @if($isImage)
                             <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0"
-                                 wire:key="doc-img-{{ $task->id }}-{{ $activeAttach->id }}">
-                                <img src="{{ route('admin.file-stream', $activeAttach->id) }}"
+                                 wire:key="doc-img-{{ $task->id }}-{{ $activeAttach->id }}-{{ $pdfRefreshKey }}">
+                                <img src="{{ $streamUrl }}"
                                      class="max-w-full max-h-full object-contain shadow-md rounded-xl border border-[#c3c6d1]"
                                      alt="{{ $activeAttach->original_name }}"/>
                             </div>
                         @else
-                            <iframe wire:key="doc-iframe-{{ $task->id }}-{{ $activeAttach->id }}"
-                                    src="{{ route('admin.file-stream', $activeAttach->id) }}" 
+                            <iframe wire:key="doc-iframe-{{ $task->id }}-{{ $activeAttach->id }}-{{ $pdfRefreshKey }}"
+                                    src="{{ $streamUrl }}" 
                                     class="w-full h-full border-0 absolute inset-0" 
                                     loading="lazy"></iframe>
                         @endif

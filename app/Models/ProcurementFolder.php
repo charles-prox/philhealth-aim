@@ -559,6 +559,29 @@ class ProcurementFolder extends Model
         return $this->requesting_unit ?: '—';
     }
 
+    public function canUserPrintRfq(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ((int) $this->created_by_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($user->hasAnyRole(['Procurement Officer', 'Canvasser'])) {
+            return true;
+        }
+
+        if ($user->employee_id) {
+            return SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')
+                ->get()
+                ->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $user->employee_id);
+        }
+
+        return false;
+    }
+
     public function getStatusLabelAttribute(): string
     {
         if ($this->status === 'ROUTING') {

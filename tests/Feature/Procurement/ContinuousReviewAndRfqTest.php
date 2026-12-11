@@ -499,8 +499,7 @@ it('embeds base64 Gelasio font consistently across all generated PDF templates',
     ] as $html) {
         expect($html)
             ->toContain("font-family: 'Gelasio'")
-            ->toContain('data:font/ttf;base64,')
-            ->not->toContain("font-family: 'Courier New'");
+            ->toContain('data:font/ttf;base64,');
     }
 });
 
@@ -736,10 +735,16 @@ it('renders cleaned comptrollership stamp and 12-hour DIGITALLY SIGNED format wi
 
     foreach ([$signedPrHtml, $abcHtml, $coverHtml] as $docHtml) {
         expect($docHtml)
+            ->toContain("font-family: 'Courier New', monospace;")
             ->toContain('DIGITALLY SIGNED')
             ->toContain('Dec 11, 2026 02:35 PM')
             ->not->toContain('2026-12-11 14:35:42');
     }
+
+    // Budget Officer stamp keeps DIGITALLY SIGNED stacked on its own block line above the name
+    expect($signedPrHtml)
+        ->toMatch('/\.comptrollership-name\s*\{[^}]*display:\s*block;/s')
+        ->toMatch('/<div style="margin-bottom:\s*4px;\s*text-align:\s*center;">\s*<div class="comptrollership-digital-sign">/s');
 });
 
 it('hides RFQ in officer reviews and Cover Letter after GSU acceptance while keeping files and Print RFQ button', function () {
@@ -853,9 +858,43 @@ it('hides RFQ in officer reviews and Cover Letter after GSU acceptance while kee
         ->test('admin.document-review-workspace', ['taskId' => $task->id])
         ->assertSee('Purchase Request')
         ->assertSee('ABC')
-        ->assertSee('Print RFQ')
+        ->assertDontSee('Print RFQ')
         ->assertDontSee('<span>Cover Letter</span>', false)
         ->assertDontSee('<span>RFQ</span>', false);
+
+    // Print RFQ endpoint is strictly restricted to Creator, Canvasser, and Procurement Officer
+    Role::firstOrCreate(['name' => 'Canvasser']);
+    $canvasserEmp = Employee::create([
+        'id' => 518,
+        'emp_number' => 'EMP-518',
+        'fullname' => 'Carl Canvasser',
+        'designation' => 'Administrative Aide VI',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $canvasserUser = User::factory()->create([
+        'name' => 'Carl Canvasser',
+        'employee_id' => $canvasserEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $canvasserUser->assignRole('Canvasser');
+
+    // Budget Officer is forbidden from printing RFQ
+    $this->actingAs($budgetUser)
+        ->get(route('procurement.rfq.pdf', $budgetFolder->id))
+        ->assertForbidden();
+
+    // Creator, Canvasser, and Procurement Officer are allowed
+    expect($budgetFolder->canUserPrintRfq($this->adminUser))->toBeTrue()
+        ->and($budgetFolder->canUserPrintRfq($canvasserUser))->toBeTrue()
+        ->and($budgetFolder->canUserPrintRfq($gsuUser))->toBeTrue()
+        ->and($budgetFolder->canUserPrintRfq($budgetUser))->toBeFalse();
+
+    $this->actingAs($gsuUser)
+        ->get(route('procurement.rfq.pdf', $budgetFolder->id))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
 
     expect($budgetFolder->attachments()->where('attachment_type', 'SYSTEM_RFQ')->exists())->toBeTrue()
         ->and($budgetFolder->attachments()->where('attachment_type', 'SYSTEM_COVER_LETTER')->exists())->toBeTrue();
@@ -979,4 +1018,22 @@ it('dispatches sidebar-badges-updated event when receiving transmittals and supp
         ->set('budgetConfirmed', true)
         ->call('executeApprovalSignature')
         ->assertRedirect(route('admin.document-workspace', ['taskId' => $task2->id]));
+
+    // Signing the final Task 2 stays on workspace and bumps pdfRefreshKey + iframe cache-buster immediately
+    $folder2->attachments()->create([
+        'attachment_type' => 'SYSTEM_PR',
+        'file_path' => 'test/pr2.pdf',
+        'original_name' => 'PR_2612PR-9922.pdf',
+        'mime_type' => 'application/pdf',
+        'file_size' => 100,
+        'uploaded_by_employee_id' => $budgetEmp->id,
+    ]);
+
+    Volt::actingAs($budgetUser)
+        ->test('admin.document-review-workspace', ['taskId' => $task2->id])
+        ->assertSet('pdfRefreshKey', 0)
+        ->set('budgetConfirmed', true)
+        ->call('executeApprovalSignature')
+        ->assertSet('pdfRefreshKey', 1)
+        ->assertSee('?v=1-');
 });

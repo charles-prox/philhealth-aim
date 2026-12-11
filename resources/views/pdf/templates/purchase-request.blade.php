@@ -291,9 +291,8 @@
 
         .comptrollership-digital-sign {
             font-size: 7.5px;
-            font-family: 'Gelasio', serif;
+            font-family: 'Courier New', monospace;
             text-align: center;
-            margin-bottom: 3px;
             color: #1e3a8a;
             line-height: 1.2;
             border: 1px dashed #1e3a8a;
@@ -307,7 +306,7 @@
             text-decoration: underline;
             text-transform: uppercase;
             margin-bottom: 1px;
-            display: inline-block;
+            display: block;
             color: #1e3a8a;
         }
 
@@ -510,9 +509,11 @@
                                               <div class="comptrollership-footer">
                                                   <div class="comptrollership-signature-block">
                                                       @if($folder->budget_signed_at)
-                                                          <div class="comptrollership-digital-sign">
-                                                              <strong>DIGITALLY SIGNED</strong><br>
-                                                              {{ $folder->budget_signed_at->format('M d, Y h:i A') }}
+                                                          <div style="margin-bottom: 4px; text-align: center;">
+                                                              <div class="comptrollership-digital-sign">
+                                                                  <strong>DIGITALLY SIGNED</strong><br>
+                                                                  {{ $folder->budget_signed_at->format('M d, Y h:i A') }}
+                                                              </div>
                                                           </div>
                                                           <div class="comptrollership-name">{{ $folder->budgetSignedBy->fullname ?? 'Budget Officer' }}</div>
                                                           <div class="comptrollership-title">{{ $folder->budgetSignedBy->designation ?? 'Fiscal Examiner A' }}</div>
@@ -522,8 +523,10 @@
                                                               $activeBudgetOfficerId = \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
                                                               $activeBudgetOfficer = $activeBudgetOfficerId ? \App\Models\Employee::find($activeBudgetOfficerId) : null;
                                                           @endphp
-                                                          <div class="comptrollership-digital-sign" style="color: #6b7280; border-color: #9ca3af; font-weight: bold;">
-                                                              PENDING BUDGET OFFICER SIGNATURE
+                                                          <div style="margin-bottom: 4px; text-align: center;">
+                                                              <div class="comptrollership-digital-sign" style="color: #6b7280; border-color: #9ca3af; font-weight: bold;">
+                                                                  PENDING BUDGET OFFICER SIGNATURE
+                                                              </div>
                                                           </div>
                                                           <div class="comptrollership-name">{{ $activeBudgetOfficer?->fullname ?? 'Budget Officer' }}</div>
                                                           <div class="comptrollership-title">{{ $activeBudgetOfficer?->designation ?? 'Fiscal Examiner A' }}</div>
@@ -578,7 +581,7 @@
                                     <td style="vertical-align: middle; text-align: center; padding: 4px;">
                                         @if($folder->requested_signed_at)
                                             <div
-                                                style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
+                                                style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
                                                 <strong>DIGITALLY SIGNED</strong><br>
                                                 {{ $folder->requested_signed_at->format('M d, Y h:i A') }}
                                             </div>
@@ -589,7 +592,7 @@
                                     <td style="vertical-align: middle; text-align: center; padding: 4px;">
                                         @if($folder->recommended_signed_at)
                                             <div
-                                                style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
+                                                style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
                                                 <strong>DIGITALLY SIGNED</strong><br>
                                                 {{ $folder->recommended_signed_at->format('M d, Y h:i A') }}
                                             </div>
@@ -600,7 +603,7 @@
                                     <td style="vertical-align: middle; text-align: center; padding: 4px;">
                                         @if($folder->approved_signed_at)
                                             <div
-                                                style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
+                                                style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block;">
                                                 <strong>DIGITALLY SIGNED</strong><br>
                                                 {{ $folder->approved_signed_at->format('M d, Y h:i A') }}
                                             </div>

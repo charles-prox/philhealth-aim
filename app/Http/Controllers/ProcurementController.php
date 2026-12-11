@@ -123,13 +123,9 @@ class ProcurementController extends Controller
         $folder->loadMissing(['office.parent', 'prItems', 'creator']);
 
         $user = auth()->user();
-        $canViewRfq = $user->isOfficerViewer()
-            || $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer', 'Admin Designate', 'Office Head', 'Canvasser'])
-            || (int) $folder->created_by_id === (int) $user->id
-            || ($user->office_id && (int) $folder->office_id === (int) $user->office_id);
 
-        if (!$canViewRfq) {
-            abort(403, 'Unauthorized access to this Request for Quotation.');
+        if (!$folder->canUserPrintRfq($user)) {
+            abort(403, 'Only the PR Creator, designated Canvasser, or Procurement Officer may print this Request for Quotation.');
         }
 
         if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true)) {

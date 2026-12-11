@@ -30,6 +30,7 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $completedMessage = null;
     public ?string $assignedPrNumber = null;
     public string $selectedQueueFolderId = '';
+    public int $pdfRefreshKey = 0;
 
     public function mount(string $folderId, \App\Services\TransmittalService $transmittalService)
     {
@@ -169,6 +170,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->folder = $transmittalService->receiveFolderInGsu($this->folder, $actor->id, auth()->id());
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'office', 'gsuReceivedBy']);
+        $this->pdfRefreshKey++;
         unset($this->pendingQueue, $this->reviewAttachments);
         $this->dispatch('sidebar-badges-updated');
         $this->dispatch('toast', type: 'success', message: "PR {$this->folder->tracking_number} received in GSU and logged. Attachment checklist unlocked.");
@@ -231,6 +233,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->folder->refresh();
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        $this->pdfRefreshKey++;
         unset($this->pendingQueue, $this->reviewAttachments);
         $this->completedState = 'VERIFIED';
         $this->assignedPrNumber = $assignedNo;
@@ -282,6 +285,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->folder->refresh();
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        $this->pdfRefreshKey++;
         unset($this->pendingQueue, $this->reviewAttachments);
         $this->completedState = 'RETURNED';
         $this->completedMessage = "Purchase Request {$returnedRef} returned to the requesting office for compliance. No more pending GSU requests remain.";
@@ -335,7 +339,7 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="text-xs text-emerald-800 font-mono font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">{{ $folder->pr_number }}</span>
             @endif
 
-            @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true))
+            @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true) && $folder->canUserPrintRfq(auth()->user()))
                 <a href="{{ route('procurement.rfq.pdf', $folder->id) }}"
                    target="_blank"
                    title="Print Request for Quotation (RFQ)"
@@ -460,17 +464,18 @@ new #[Layout('layouts.app')] class extends Component
                         @php
                             $activeAttach = $allAttachments[$resolvedTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
+                            $streamUrl = route('admin.file-stream', $activeAttach->id) . '?v=' . $pdfRefreshKey . '-' . ($activeAttach->updated_at?->timestamp ?? 0);
                         @endphp
                         @if($isImage)
                             <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0"
-                                 wire:key="gsu-doc-img-{{ $folder->id }}-{{ $activeAttach->id }}">
-                                <img src="{{ route('admin.file-stream', $activeAttach->id) }}"
+                                 wire:key="gsu-doc-img-{{ $folder->id }}-{{ $activeAttach->id }}-{{ $pdfRefreshKey }}">
+                                <img src="{{ $streamUrl }}"
                                      class="max-w-full max-h-full object-contain shadow-md rounded-xl border border-[#c3c6d1]"
                                      alt="{{ $activeAttach->original_name }}"/>
                             </div>
                         @else
-                            <iframe wire:key="gsu-doc-iframe-{{ $folder->id }}-{{ $activeAttach->id }}"
-                                    src="{{ route('admin.file-stream', $activeAttach->id) }}"
+                            <iframe wire:key="gsu-doc-iframe-{{ $folder->id }}-{{ $activeAttach->id }}-{{ $pdfRefreshKey }}"
+                                    src="{{ $streamUrl }}"
                                     class="w-full h-full border-0 absolute inset-0"
                                     loading="lazy"></iframe>
                         @endif

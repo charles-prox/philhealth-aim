@@ -340,7 +340,7 @@
                             <div class="signature-title">Very truly yours,</div>
                             
                             @if($preparedBySignedAt)
-                                <div style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-bottom: 8px; text-align: center; width: 100%;">
+                                <div style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-bottom: 8px; text-align: center; width: 100%;">
                                     <strong>DIGITALLY SIGNED</strong><br>
                                     {{ $preparedBySignedAt->format('M d, Y h:i A') }}
                                 </div>

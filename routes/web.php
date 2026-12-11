@@ -256,6 +256,7 @@ Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmen
     return Storage::disk('secure_procurement')->response($attachment->file_path, null, [
         'Content-Type' => $attachment->mime_type,
         'Content-Disposition' => 'inline; filename="' . $attachment->original_name . '"',
+        'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
     ]);
 })->name('admin.file-stream')->middleware(['auth']);
 
