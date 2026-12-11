@@ -4,11 +4,15 @@ use App\Http\Controllers\ProcurementController;
 use App\Livewire\Admin\AccountCodePortal;
 use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Events\EventsPortal;
+use App\Livewire\Procurement\CanvassAndAocDesk;
+use App\Livewire\Procurement\CanvassAndAocWorkspace;
 use App\Livewire\Procurement\CuProcessorDesk;
+use App\Livewire\Procurement\SupplierManagement;
 use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\Employee;
 use App\Models\ProcurementAttachment;
 use App\Models\ProcurementFolder;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\DashboardService;
 use Illuminate\Http\Request;
@@ -75,6 +79,18 @@ Route::get('procurement/rfq/{folder}/pdf', [ProcurementController::class, 'viewR
     ->middleware(['auth'])
     ->name('procurement.rfq.pdf');
 
+Route::get('procurement/canvassing', CanvassAndAocDesk::class)
+    ->middleware(['auth'])
+    ->name('procurement.canvassing');
+
+Route::get('procurement/canvass/{folderId}', CanvassAndAocWorkspace::class)
+    ->middleware(['auth'])
+    ->name('procurement.canvass');
+
+Route::get('procurement/aoc/{folder}/pdf', [ProcurementController::class, 'viewAocPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.aoc.pdf');
+
 Route::get('procurement/cu-desk', CuProcessorDesk::class)
     ->middleware(['auth'])
     ->name('procurement.cu-desk');
@@ -86,6 +102,32 @@ Route::get('procurement/transmittal/{transmittal}/pdf', [ProcurementController::
 Route::get('transmittals', TransmittalsPortal::class)
     ->middleware(['auth'])
     ->name('transmittals.index');
+
+Route::get('suppliers', SupplierManagement::class)
+    ->middleware(['auth'])
+    ->name('suppliers.index');
+
+Route::get('suppliers/{supplier}/document/{field}', function (Supplier $supplier, string $field) {
+    $user = auth()->user();
+    if (!$user?->canManageSuppliers()) {
+        abort(403, 'Unauthorized access to supplier documents.');
+    }
+
+    if (!array_key_exists($field, Supplier::DOCUMENT_FIELDS)) {
+        abort(404);
+    }
+
+    $path = $supplier->{$field};
+    if (!$path || !Storage::disk('secure_procurement')->exists($path)) {
+        abort(404, 'Supplier document not found.');
+    }
+
+    return Storage::disk('secure_procurement')->response($path, null, [
+        'Content-Type' => 'application/pdf',
+        'Content-Disposition' => 'inline; filename="' . $field . '.pdf"',
+        'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+    ]);
+})->middleware(['auth'])->name('suppliers.document');
 
 Route::view('inventory', 'inventory')
     ->middleware(['auth'])
@@ -243,7 +285,8 @@ Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmen
     $user = auth()->user();
 
     // Procurement Officers, CU Admin Officers, Budget Officers, and Admins always have access to procurement documents
-    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
+    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer'])
+        || ($attachment->folder && $attachment->folder->canUserManageCanvass($user));
 
     if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
         abort(403, 'Unauthorized access to secure financial records.');

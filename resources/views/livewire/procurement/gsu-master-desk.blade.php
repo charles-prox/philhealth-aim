@@ -20,7 +20,7 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, 'Unauthorized access.');
         }
 
-        if (!in_array($this->activeTab, ['registry', 'triage'], true)) {
+        if (!in_array($this->activeTab, ['registry', 'triage', 'canvassing'], true)) {
             $this->activeTab = 'registry';
         }
     }
@@ -28,6 +28,8 @@ new #[Layout('layouts.app')] class extends Component
     #[Url]
     public $search = '';
     public string $officeFilter = 'all';
+    public string $requestTypeFilter = 'all';
+    public string $originGroupFilter = 'all';
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
@@ -316,6 +318,65 @@ new #[Layout('layouts.app')] class extends Component
         $this->viewingFolderId = null;
     }
 
+    public function markAwaitingRfqs(string $folderId): void
+    {
+        $this->errorMessage = null;
+        $folder = ProcurementFolder::with(['office.parent', 'quotations'])->findOrFail($folderId);
+
+        if (!$folder->isFromLhio()) {
+            $this->errorMessage = 'Only LHIO Purchase Requests can be set to Awaiting RFQs. Regional Office PRs should be forwarded directly to the Regional Canvasser.';
+            return;
+        }
+
+        if ($folder->quotations->count() >= 3) {
+            $this->errorMessage = 'This LHIO PR already has at least 3 RFQs recorded and can be forwarded to the Regional Canvasser for AOC creation.';
+            return;
+        }
+
+        $actor = auth()->user()->employee;
+        DB::transaction(function () use ($folder, $actor): void {
+            $folder->update([
+                'status' => 'AWAITING_RFQS',
+                'rfq_status' => 'AWAITING_RFQS',
+            ]);
+
+            \App\Models\ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'AWAITING_RFQS',
+                'actor_id' => $actor?->id,
+                'remarks' => 'Procurement Officer checked approved LHIO PR: awaiting physical supplier-signed RFQs (at least 3 quotes required).',
+            ]);
+        });
+
+        $this->successMessage = "PR " . ($folder->pr_number ?: $folder->tracking_number) . " set to Awaiting RFQs.";
+        $this->dispatch('sidebar-badges-updated');
+    }
+
+    public function forwardToRegionalCanvasser(string $folderId, \App\Services\TransmittalService $service): void
+    {
+        $this->errorMessage = null;
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->errorMessage = 'Your account must be linked to an HRIS Employee record to forward PRs.';
+            return;
+        }
+
+        try {
+            $transmittal = $service->createBulkTransmittal(
+                [$folderId],
+                'GSU_TO_REGIONAL_CANVASSER',
+                $actor->id,
+                'Forwarded approved Purchase Request from GSU Procurement Desk to Regional Office Canvasser.'
+            );
+
+            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created and forwarded to Regional Office Canvasser.";
+            $this->dispatch('sidebar-badges-updated');
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
     #[\Livewire\Attributes\Computed]
     public function viewingFolder()
     {
@@ -431,6 +492,43 @@ new #[Layout('layouts.app')] class extends Component
         $triageCount = $triageQuery->count();
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
 
+        // Post-Approval PRs grouped by Request Type & Origin (LHIO vs Regional Office)
+        $approvedAll = ProcurementFolder::with(['office.parent', 'prItems', 'requestedBy', 'creator.employee', 'quotations.supplier', 'aocSignedBy'])
+            ->whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC', 'AWARDED'])
+            ->orderByDesc('updated_at')
+            ->get();
+
+        $originGroupOptions = ['all' => 'All Origins'] + $approvedAll
+            ->pluck('origin_group_label')
+            ->unique()
+            ->sort()
+            ->mapWithKeys(fn (string $label) => [$label => $label])
+            ->all();
+
+        $approvedFiltered = $approvedAll->filter(function (ProcurementFolder $folder): bool {
+            if ($this->requestTypeFilter !== 'all' && $this->requestTypeFilter !== '' && ($folder->request_type ?: 'STANDARD_PROCUREMENT') !== $this->requestTypeFilter) {
+                return false;
+            }
+            if ($this->originGroupFilter !== 'all' && $this->originGroupFilter !== '' && $folder->origin_group_label !== $this->originGroupFilter) {
+                return false;
+            }
+            if (trim((string) $this->search) !== '') {
+                $term = mb_strtolower(trim((string) $this->search));
+                $haystack = mb_strtolower(($folder->pr_number ?? '') . ' ' . ($folder->tracking_number ?? '') . ' ' . ($folder->overall_purpose ?? '') . ' ' . $folder->origin_group_label);
+                if (!str_contains($haystack, $term)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $groupedApprovedFolders = $approvedFiltered
+            ->groupBy(fn (ProcurementFolder $f) => $f->request_type_label)
+            ->map(fn ($group) => $group->groupBy(fn (ProcurementFolder $f) => $f->origin_group_label));
+
+        $approvedCanvassCount = $approvedAll->whereIn('status', ['APPROVED', 'AWAITING_RFQS'])->count();
+
         // Check if APP gate is cleared for the current year
         $currentYear = \App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
         $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
@@ -438,22 +536,25 @@ new #[Layout('layouts.app')] class extends Component
             ->exists();
 
         return [
-            'folders'              => $folders,
-            'totalActive'          => $totalActive,
-            'totalPending'         => $totalPending,
-            'totalValue'           => \App\Models\PurchaseOrder::sum('total_amount') ?? 0,
-            'avgTurnaround'        => 0,
-            'isApprover'           => false,
-            'isAdmin'              => $isAdmin,
-            'isProcurementOfficer' => $isProcurementOfficer,
-            'isDocumentCustodian'  => false,
-            'isOfficeHead'         => false,
-            'approverPendingValue' => 0,
-            'triageFolders'        => $triageFolders,
-            'triageCount'          => $triageCount,
-            'appGateCleared'       => $appGateCleared,
-            'currentYear'          => $currentYear,
-            'offices'              => \App\Models\Office::orderBy('name')->get(['id', 'name', 'acronym']),
+            'folders'                 => $folders,
+            'totalActive'             => $totalActive,
+            'totalPending'            => $totalPending,
+            'totalValue'              => \App\Models\PurchaseOrder::sum('total_amount') ?? 0,
+            'avgTurnaround'           => 0,
+            'isApprover'              => false,
+            'isAdmin'                 => $isAdmin,
+            'isProcurementOfficer'    => $isProcurementOfficer,
+            'isDocumentCustodian'     => false,
+            'isOfficeHead'            => false,
+            'approverPendingValue'    => 0,
+            'triageFolders'           => $triageFolders,
+            'triageCount'             => $triageCount,
+            'approvedCanvassCount'    => $approvedCanvassCount,
+            'groupedApprovedFolders'  => $groupedApprovedFolders,
+            'originGroupOptions'      => $originGroupOptions,
+            'appGateCleared'          => $appGateCleared,
+            'currentYear'             => $currentYear,
+            'offices'                 => \App\Models\Office::orderBy('name')->get(['id', 'name', 'acronym']),
         ];
     }
 }; ?>

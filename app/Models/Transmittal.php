@@ -94,6 +94,8 @@ class Transmittal extends Model
             'GSU_TO_CU' => 'GSU Procurement → Comptrollership Unit (CU Admin Officer)',
             'CU_TO_BUDGET' => 'Comptrollership Unit (CU Admin Officer) → Budget Officer',
             'BUDGET_TO_APPROVING' => 'Budget Officer → Approving Officer',
+            'APPROVING_TO_GSU' => 'Approving Officer → GSU Procurement Officer',
+            'GSU_TO_REGIONAL_CANVASSER' => 'GSU Procurement → Regional Office Canvasser',
             'GENERAL_FORWARD' => 'General Document Transmittal',
             default => str_replace('_', ' ', (string) $this->stage),
         };

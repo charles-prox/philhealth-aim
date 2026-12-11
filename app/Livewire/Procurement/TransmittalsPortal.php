@@ -385,13 +385,18 @@ class TransmittalsPortal extends Component
         $empId = $user->employee_id;
 
         $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee', 'recommendedBy', 'approvedBy'])
-            ->whereIn('status', [
-                'CREATOR_SIGNED',
-                'RECOMMENDED_SIGNED',
-                'READY_FOR_TRANSMITTAL',
-                'CU_STAMPED',
-                'BUDGET_SIGNED',
-            ]);
+            ->where(function ($root): void {
+                $root->whereIn('status', [
+                    'CREATOR_SIGNED',
+                    'RECOMMENDED_SIGNED',
+                    'READY_FOR_TRANSMITTAL',
+                    'CU_STAMPED',
+                    'BUDGET_SIGNED',
+                ])->orWhere(function ($approved): void {
+                    $approved->where('status', 'APPROVED')
+                        ->whereNull('returned_to_procurement_at');
+                });
+            });
 
         if (!$isAdmin) {
             $query->where(function ($q) use ($user, $empId) {
@@ -414,6 +419,13 @@ class TransmittalsPortal extends Component
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'RECOMMENDED_SIGNED')
                             ->where('recommended_by_id', $empId);
+                    });
+
+                    // Approved PRs returning back to GSU Procurement Officer
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'APPROVED')
+                            ->whereNull('returned_to_procurement_at')
+                            ->where('approved_by_id', $empId);
                     });
                 }
 

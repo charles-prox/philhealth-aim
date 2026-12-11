@@ -113,6 +113,49 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether this user can add/edit suppliers and upload supplier compliance documents.
+     */
+    public function canManageSuppliers(): bool
+    {
+        if ($this->hasAnyRole([
+            'Admin',
+            'Procurement Officer',
+            'Admin Designate',
+            'Office Head',
+            'Canvasser',
+            'Inventory Manager',
+        ])) {
+            return true;
+        }
+
+        if ($this->employee_id) {
+            return SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')
+                ->get()
+                ->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $this->employee_id);
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether this user serves as the active Regional Office Canvasser (eligible to finalize/sign AOCs).
+     */
+    public function isRegionalCanvasser(): bool
+    {
+        if ($this->hasRole('Canvasser')) {
+            return true;
+        }
+
+        if ($this->employee_id) {
+            $regionalCanvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+
+            return $regionalCanvasserId !== null && (int) $this->employee_id === (int) $regionalCanvasserId;
+        }
+
+        return false;
+    }
+
+    /**
      * Generate and save a new 2FA code.
      */
     public function generateTwoFactorCode(): void

@@ -216,6 +216,17 @@ class ProcurementFolder extends Model
         'event_start_date',
         'event_end_date',
         'event_dates',
+        'aoc_number',
+        'aoc_canvass_date',
+        'aoc_delivery_period',
+        'aoc_warranty',
+        'aoc_price_validity',
+        'aoc_terms_of_payment',
+        'aoc_override_justification',
+        'aoc_signed_at',
+        'aoc_signed_by_id',
+        'rfq_status',
+        'returned_to_procurement_at',
     ];
 
     protected $casts = [
@@ -235,6 +246,9 @@ class ProcurementFolder extends Model
         'event_start_date' => 'date',
         'event_end_date' => 'date',
         'event_dates' => 'array',
+        'aoc_canvass_date' => 'date',
+        'aoc_signed_at' => 'datetime',
+        'returned_to_procurement_at' => 'datetime',
     ];
 
     public const PHILGEPS_THRESHOLD = 50000.00;
@@ -542,6 +556,70 @@ class ProcurementFolder extends Model
         return $this->belongsTo(User::class, 'created_by_id');
     }
 
+    public function aocSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'aoc_signed_by_id');
+    }
+
+    public function isFromLhio(): bool
+    {
+        return $this->office?->governing_lhio !== null;
+    }
+
+    public function getOriginGroupLabelAttribute(): string
+    {
+        $lhio = $this->office?->governing_lhio;
+
+        return $lhio ? $lhio->name : 'Regional Office';
+    }
+
+    public function canUserManageCanvass(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ((int) $this->created_by_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($user->hasAnyRole(['Admin', 'Procurement Officer', 'Canvasser'])) {
+            return true;
+        }
+
+        if ($user->employee_id) {
+            return SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')
+                ->get()
+                ->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $user->employee_id);
+        }
+
+        return false;
+    }
+
+    public function canUserFinalizeAoc(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return $user->hasRole('Admin') || $user->isRegionalCanvasser();
+    }
+
+    public static function generateNextAocNumber(): string
+    {
+        $datePrefix = 'AOC-' . now()->format('m-d-Y');
+        if (!self::where('aoc_number', $datePrefix)->exists()) {
+            return $datePrefix;
+        }
+
+        $seq = 2;
+        while (self::where('aoc_number', "{$datePrefix}-{$seq}")->exists()) {
+            $seq++;
+        }
+
+        return "{$datePrefix}-{$seq}";
+    }
+
     public function getEndUserNameAttribute(): string
     {
         return $this->requestedBy?->fullname
@@ -607,6 +685,9 @@ class ProcurementFolder extends Model
             'RETURNED_FOR_EDIT' => 'Returned for Edit',
             'RETURNED_FOR_COMPLIANCE' => 'Returned for Compliance',
             'APPROVED' => 'Approved PR',
+            'AWAITING_RFQS' => 'Awaiting RFQs',
+            'FOR_CANVASSING' => 'For Regional Canvass',
+            'FOR_AOC' => 'For AOC Creation',
             'RFQ' => 'For Canvassing (RFQ)',
             'RFQ_SENT' => 'RFQ Issued',
             'AWARDED' => 'Awarded',
@@ -730,6 +811,7 @@ class ProcurementFolder extends Model
 
             // Re-compile core documents to stamp approval signature
             GenerateProcurementDocumentsJob::dispatchSync($this);
+            app(TransmittalService::class)->notifyReadyToForward($this->fresh());
         }
     }
 

@@ -365,27 +365,6 @@
                 <td>
                     <div id="content" style="position: relative;">
 
-                        @if(($folder->status ?? '') === 'APPROVED')
-                            <div style="
-                                    position: absolute;
-                                    top: 0;
-                                    right: 0;
-                                    font-size: 8px;
-                                    color: #4b5563;
-                                    font-family: monospace;
-                                    border: 1.5px solid #000;
-                                    padding: 4px 8px;
-                                    background-color: #f9fafb;
-                                    text-align: center;
-                                    line-height: 1.2;
-                                    z-index: 100;
-                                ">
-                                <strong>SYSTEM SECURITY CODE</strong><br>
-                                <span
-                                    style="font-size: 10px; font-weight: bold;">TRK-{{ strtoupper(substr(md5($folder->id), 0, 12)) }}</span>
-                            </div>
-                        @endif
-
                         <div class="header-title">PURCHASE REQUEST</div>
                         <div class="entity-info">
                             Philippine Health Insurance Corporation - X
@@ -646,10 +625,27 @@
         </tfoot>
     </table>
 
+    @php
+        $securityCode = \App\Services\BarcodeService::securityCodeFor($folder);
+        $securityBarcodeSvg = \App\Services\BarcodeService::renderCode128Svg($securityCode, 1, 22);
+    @endphp
     <div class="footer-fixed">
-        @if($footerLogo)
-            <img src="data:image/png;base64,{{ $footerLogo }}" class="logo-footer" alt="Accreditation Logo">
-        @endif
+        <table style="width: 100%; border-collapse: collapse; border: none !important;">
+            <tr>
+                <td style="border: none !important; padding: 0 !important; text-align: left; vertical-align: bottom;">
+                    @if($footerLogo)
+                        <img src="data:image/png;base64,{{ $footerLogo }}" class="logo-footer" alt="Accreditation Logo">
+                    @endif
+                </td>
+                <td style="border: none !important; padding: 0 !important; text-align: right; vertical-align: bottom;">
+                    <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 3px 6px; background: #fff;">
+                        <div style="font-size: 6.5px; font-weight: bold; letter-spacing: 0.4px; color: #111827; margin-bottom: 2px;">SYSTEM SECURITY CODE</div>
+                        <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
+                        <div style="font-family: 'Courier New', monospace; font-size: 7.5px; font-weight: bold; color: #111827; margin-top: 1px;">{{ $securityCode }}</div>
+                    </div>
+                </td>
+            </tr>
+        </table>
     </div>
 
 </body>

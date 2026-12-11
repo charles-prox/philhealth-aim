@@ -282,6 +282,34 @@ class TransmittalService
                 'to_role' => null,
                 'group_key' => 'BUDGET_TO_APPROVING:' . ($folder->approved_by_id ?? '0'),
             ],
+            'APPROVED' => is_null($folder->returned_to_procurement_at)
+                ? (function () {
+                    $procOfficer = $this->resolveActiveProcurementOfficer();
+
+                    return [
+                        'stage' => 'APPROVING_TO_GSU',
+                        'to_office' => $procOfficer
+                            ? ($procOfficer->fullname . ' (' . ($procOfficer->designation ?: 'Procurement Officer') . ')')
+                            : 'Procurement Officer (GSU)',
+                        'to_employee_id' => $procOfficer?->id,
+                        'to_role' => 'Procurement Officer',
+                        'group_key' => 'APPROVING_TO_GSU:' . ($procOfficer?->id ?? 'GSU'),
+                    ];
+                })()
+                : (function () {
+                    $regionalCanvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+                    $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
+
+                    return [
+                        'stage' => 'GSU_TO_REGIONAL_CANVASSER',
+                        'to_office' => $regionalCanvasser
+                            ? ($regionalCanvasser->fullname . ' (Regional Office Canvasser)')
+                            : 'Regional Office Canvasser',
+                        'to_employee_id' => $regionalCanvasserId,
+                        'to_role' => 'Canvasser',
+                        'group_key' => 'GSU_TO_REGIONAL_CANVASSER:' . ($regionalCanvasserId ?? 'CANVASS'),
+                    ];
+                })(),
             default => null,
         };
     }
@@ -305,7 +333,7 @@ class TransmittalService
         $actorUserId = auth()->id();
 
         $transmittal = DB::transaction(function () use ($folderIds, $stage, $actor, $actorEmployeeId, $actorUserId, $remarks) {
-            $folders = ProcurementFolder::with(['office', 'recommendedBy', 'approvedBy'])
+            $folders = ProcurementFolder::with(['office.parent', 'recommendedBy', 'approvedBy', 'quotations'])
                 ->whereIn('id', $folderIds)
                 ->lockForUpdate()
                 ->get()
@@ -319,7 +347,13 @@ class TransmittalService
             $first = $folders->first();
             $budgetOfficerId = SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
             $budgetOfficer = $budgetOfficerId ? Employee::find($budgetOfficerId) : null;
-            $procOfficer = $stage === 'RECOMMENDING_TO_GSU' ? $this->resolveActiveProcurementOfficer() : null;
+            $procOfficer = in_array($stage, ['RECOMMENDING_TO_GSU', 'APPROVING_TO_GSU'], true)
+                ? $this->resolveActiveProcurementOfficer()
+                : null;
+            $regionalCanvasserId = $stage === 'GSU_TO_REGIONAL_CANVASSER'
+                ? SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null)
+                : null;
+            $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
 
             [$expectedStatus, $nextStatus, $requiresPrNumber, $fromOffice, $fromOfficeId, $toOffice, $toOfficeId, $toEmployeeId, $toRole, $logAction] = match ($stage) {
                 'CREATOR_TO_RECOMMENDING' => [
@@ -388,12 +422,42 @@ class TransmittalService
                     null,
                     'FORWARDED_TO_APPROVING',
                 ],
+                'APPROVING_TO_GSU' => [
+                    'APPROVED',
+                    'APPROVED',
+                    true,
+                    $actor ? ($actor->fullname . ' (' . ($actor->designation ?: 'Approving Officer') . ')') : 'Approving Officer',
+                    null,
+                    $procOfficer
+                        ? ($procOfficer->fullname . ' (' . ($procOfficer->designation ?: 'Procurement Officer') . ')')
+                        : 'Procurement Officer',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $procOfficer?->id,
+                    'Procurement Officer',
+                    'FORWARDED_TO_GSU',
+                ],
+                'GSU_TO_REGIONAL_CANVASSER' => [
+                    ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC'],
+                    'FOR_CANVASSING',
+                    true,
+                    'General Services Unit (GSU)',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $regionalCanvasser
+                        ? ($regionalCanvasser->fullname . ' (Regional Office Canvasser)')
+                        : 'Regional Office Canvasser',
+                    null,
+                    $regionalCanvasserId,
+                    'Canvasser',
+                    'FORWARDED_TO_CANVASSER',
+                ],
                 default => throw new \InvalidArgumentException("Unsupported transmittal stage: {$stage}"),
             };
 
+            $allowedStatuses = is_array($expectedStatus) ? $expectedStatus : [$expectedStatus];
+
             foreach ($folders as $folder) {
-                if ($folder->status !== $expectedStatus) {
-                    $ref = $folder->pr_number ?: $folder->tracking_number;
+                $ref = $folder->pr_number ?: $folder->tracking_number;
+                if (!in_array($folder->status, $allowedStatuses, true)) {
                     throw new \RuntimeException("PR {$ref} is not ready for this forwarding step (current status: {$folder->status_label}).");
                 }
                 if ($requiresPrNumber && empty($folder->pr_number)) {
@@ -404,6 +468,10 @@ class TransmittalService
                 }
                 if ($stage === 'BUDGET_TO_APPROVING' && $folder->approved_by_id !== $toEmployeeId) {
                     throw new \RuntimeException('Selected Purchase Requests have different Approving Officers. Please select PRs with the same next recipient.');
+                }
+                if ($stage === 'GSU_TO_REGIONAL_CANVASSER' && $folder->isFromLhio() && $folder->quotations->count() < 3) {
+                    $rfqCount = $folder->quotations->count();
+                    throw new \RuntimeException("PR {$ref} is from an LHIO and requires at least 3 recorded RFQs before forwarding to the Regional Canvasser (currently {$rfqCount}/3).");
                 }
             }
 
@@ -429,10 +497,19 @@ class TransmittalService
                     'procurement_folder_id' => $folder->id,
                 ]);
 
-                $updateFields = ['status' => $nextStatus];
+                $folderNextStatus = $nextStatus;
+                if ($stage === 'GSU_TO_REGIONAL_CANVASSER') {
+                    $folderNextStatus = $folder->quotations->count() >= 3 ? 'FOR_AOC' : 'FOR_CANVASSING';
+                }
+
+                $updateFields = ['status' => $folderNextStatus];
                 if ($stage === 'RECOMMENDING_TO_GSU') {
                     $updateFields['gsu_received_at'] = null;
                     $updateFields['gsu_received_by_id'] = null;
+                } elseif ($stage === 'APPROVING_TO_GSU') {
+                    $updateFields['returned_to_procurement_at'] = $now;
+                } elseif ($stage === 'GSU_TO_REGIONAL_CANVASSER') {
+                    $updateFields['rfq_status'] = $folderNextStatus === 'FOR_AOC' ? 'READY_FOR_AOC' : 'FOR_REGIONAL_CANVASS';
                 }
                 $folder->update($updateFields);
 
@@ -670,6 +747,10 @@ class TransmittalService
                     $folder->update([
                         'gsu_received_at' => $now,
                         'gsu_received_by_id' => $actorEmployeeId,
+                    ]);
+                } elseif ($transmittal->stage === 'APPROVING_TO_GSU' && is_null($folder->returned_to_procurement_at)) {
+                    $folder->update([
+                        'returned_to_procurement_at' => $now,
                     ]);
                 }
 
@@ -989,6 +1070,18 @@ class TransmittalService
                     User::role('Budget Officer')->where('is_active', true)->get()
                 );
                 break;
+
+            case 'APPROVED':
+                if (is_null($folder->returned_to_procurement_at) && $folder->approved_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->approved_by_id)->where('is_active', true)->get()
+                    );
+                } elseif (!is_null($folder->returned_to_procurement_at)) {
+                    $recipients = $recipients->merge(
+                        User::role('Procurement Officer')->where('is_active', true)->get()
+                    );
+                }
+                break;
         }
 
         foreach ($recipients->unique('id') as $user) {
@@ -1069,13 +1162,18 @@ class TransmittalService
         $isAdmin = $user->hasRole('Admin');
         $empId = $user->employee_id;
 
-        $query = ProcurementFolder::whereIn('status', [
-            'CREATOR_SIGNED',
-            'RECOMMENDED_SIGNED',
-            'READY_FOR_TRANSMITTAL',
-            'CU_STAMPED',
-            'BUDGET_SIGNED',
-        ]);
+        $query = ProcurementFolder::where(function ($root): void {
+            $root->whereIn('status', [
+                'CREATOR_SIGNED',
+                'RECOMMENDED_SIGNED',
+                'READY_FOR_TRANSMITTAL',
+                'CU_STAMPED',
+                'BUDGET_SIGNED',
+            ])->orWhere(function ($approved): void {
+                $approved->where('status', 'APPROVED')
+                    ->whereNull('returned_to_procurement_at');
+            });
+        });
 
         if (!$isAdmin) {
             $query->where(function ($q) use ($user, $empId) {
@@ -1096,6 +1194,12 @@ class TransmittalService
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'RECOMMENDED_SIGNED')
                             ->where('recommended_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'APPROVED')
+                            ->whereNull('returned_to_procurement_at')
+                            ->where('approved_by_id', $empId);
                     });
                 }
 

@@ -124,6 +124,35 @@ new class extends Component
             </x-sidebar-link>
         @endrole
 
+        @auth
+            @php
+                $navUser = auth()->user();
+                $canSeeCanvassingDesk = $navUser->hasAnyRole(['Admin', 'Procurement Officer', 'Canvasser'])
+                    || ($navUser->employee_id && \App\Models\SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')->get()->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $navUser->employee_id));
+            @endphp
+            @if($canSeeCanvassingDesk)
+                @php
+                    $canvassingPendingCount = \App\Models\ProcurementFolder::whereIn('status', ['FOR_CANVASSING', 'FOR_AOC'])->count();
+                @endphp
+                <x-sidebar-link :href="route('procurement.canvassing')" :active="request()->routeIs('procurement.canvass*')" icon="gavel">
+                    <span class="flex items-center justify-between w-full">
+                        <span x-show="!sidebarCollapsed">Canvassing &amp; AOC</span>
+                        @if($canvassingPendingCount > 0)
+                            <span class="ml-auto bg-[#001e40] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $canvassingPendingCount }}</span>
+                        @endif
+                    </span>
+                </x-sidebar-link>
+            @endif
+        @endauth
+
+        @auth
+            @if(auth()->user()->canManageSuppliers())
+                <x-sidebar-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')" icon="business">
+                    Suppliers
+                </x-sidebar-link>
+            @endif
+        @endauth
+
         @hasanyrole('Admin|Procurement Officer|Inventory Manager')
             <x-sidebar-link :href="route('inventory')" :active="request()->routeIs('inventory')" icon="inventory_2">
                 Inventory

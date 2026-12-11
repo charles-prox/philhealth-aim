@@ -230,4 +230,49 @@ class ProcurementController extends Controller
             'Expires' => '0',
         ]);
     }
+
+    public function viewAocPdf(ProcurementFolder $folder)
+    {
+        $user = auth()->user();
+
+        if (!$folder->canUserManageCanvass($user) && !$user->isOfficerViewer()) {
+            abort(403, 'Unauthorized access to this Abstract of Canvass.');
+        }
+
+        if (is_null($folder->aoc_signed_at)) {
+            abort(403, 'The Abstract of Canvass PDF is available only after it has been finalized and signed by the Regional Canvasser.');
+        }
+
+        $folder->load([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'aocSignedBy',
+        ]);
+
+        $secureDisk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        $aocPath = "{$folderDir}/generated/AOC_{$folder->id}.pdf";
+
+        if (!$secureDisk->exists($aocPath)) {
+            if (!$secureDisk->exists("{$folderDir}/generated")) {
+                $secureDisk->makeDirectory("{$folderDir}/generated");
+            }
+
+            Pdf::view('pdf.templates.abstract-of-canvass', ['folder' => $folder])
+                ->landscape()
+                ->save($secureDisk->path($aocPath));
+        }
+
+        $filename = 'AOC_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) ($folder->aoc_number ?: $folder->pr_number ?: $folder->tracking_number)) . '.pdf';
+
+        return $secureDisk->response($aocPath, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
 }

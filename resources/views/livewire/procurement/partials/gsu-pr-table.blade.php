@@ -139,6 +139,12 @@
                                                                     <span>Print RFQ</span>
                                                                 </a>
                                                             @endif
+                                                            @if($folder->canUserManageCanvass(auth()->user()))
+                                                                <a href="{{ route('procurement.canvass', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="gavel" class="text-[18px]" />
+                                                                    <span>Record RFQ / Canvass</span>
+                                                                </a>
+                                                            @endif
                                                         @endif
 
                                                         {{-- Audit Log History (Always Available) --}}
@@ -352,6 +358,8 @@
                     </table>
                 </div>
             </div>
+        @elseif($activeTab === 'canvassing')
+            @include('livewire.procurement.partials.gsu-canvassing-groups')
         @endif
 
         {{-- Operational Insights (Empty States until PO & Warehouse metrics are tracked) --}}

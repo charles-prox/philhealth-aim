@@ -1,0 +1,441 @@
+<?php
+
+use App\Livewire\Procurement\CanvassAndAocDesk;
+use App\Livewire\Procurement\CanvassAndAocWorkspace;
+use App\Livewire\Procurement\SupplierManagement;
+use App\Models\Employee;
+use App\Models\Office;
+use App\Models\PrItem;
+use App\Models\ProcurementFolder;
+use App\Models\SignatoryRegistry;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Services\BarcodeService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Livewire\Volt\Volt;
+use Spatie\Permission\Models\Role;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Storage::fake('secure_procurement');
+
+    foreach (['Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Inventory Manager', 'Budget Officer'] as $role) {
+        Role::firstOrCreate(['name' => $role]);
+    }
+
+    $this->orvp = Office::create([
+        'name' => 'Office of the Regional Vice President',
+        'acronym' => 'ORVP',
+        'type' => 'DIVISION',
+        'address' => '8F Gateway Tower 2, Limketkai Center',
+        'city_address' => 'Cagayan de Oro City',
+        'province' => 'Misamis Oriental',
+    ]);
+
+    $this->msd = Office::create([
+        'name' => 'Management Support Division',
+        'acronym' => 'MSD',
+        'type' => 'DIVISION',
+        'parent_id' => $this->orvp->id,
+    ]);
+
+    $this->ass = Office::create([
+        'name' => 'Administrative Services Section',
+        'acronym' => 'ASS',
+        'type' => 'SECTION',
+        'parent_id' => $this->msd->id,
+    ]);
+
+    $this->gsu = Office::create([
+        'name' => 'General Services Unit',
+        'acronym' => 'GSU',
+        'type' => 'UNIT',
+        'parent_id' => $this->ass->id,
+    ]);
+
+    $this->fod = Office::create([
+        'name' => 'Field Operations Division',
+        'acronym' => 'FOD',
+        'type' => 'DIVISION',
+        'parent_id' => $this->orvp->id,
+    ]);
+
+    $this->lhioGin = Office::create([
+        'name' => 'Gingoog Local Health Insurance Office',
+        'acronym' => 'LHIO-GIN',
+        'type' => 'SECTION',
+        'parent_id' => $this->fod->id,
+    ]);
+
+    $this->gsuHeadEmp = Employee::create([
+        'id' => 601,
+        'emp_number' => 'EMP-601',
+        'fullname' => 'GRACE GSU HEAD',
+        'designation' => 'Head, General Services Unit',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->assHeadEmp = Employee::create([
+        'id' => 602,
+        'emp_number' => 'EMP-602',
+        'fullname' => 'ARTHUR ASS HEAD',
+        'designation' => 'Head, Administrative Services Section',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'ASS',
+    ]);
+
+    $this->roCanvasserEmp = Employee::create([
+        'id' => 603,
+        'emp_number' => 'EMP-603',
+        'fullname' => 'CARLO REGIONAL CANVASSER',
+        'designation' => 'Official Canvasser',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->procOfficerEmp = Employee::create([
+        'id' => 604,
+        'emp_number' => 'EMP-604',
+        'fullname' => 'PAULA PROCUREMENT',
+        'designation' => 'Procurement Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->lhioCreatorEmp = Employee::create([
+        'id' => 605,
+        'emp_number' => 'EMP-605',
+        'fullname' => 'LINA LHIO CREATOR',
+        'designation' => 'Admin Designate',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-GIN',
+    ]);
+
+    $this->supplyOfficerEmp = Employee::create([
+        'id' => 606,
+        'emp_number' => 'EMP-606',
+        'fullname' => 'SAM SUPPLY',
+        'designation' => 'Supply Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    $this->budgetEmp = Employee::create([
+        'id' => 607,
+        'emp_number' => 'EMP-607',
+        'fullname' => 'BETH BUDGET',
+        'designation' => 'Budget Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'FMS',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'UNIT_HEAD',
+        'position_title' => 'Head — General Services Unit',
+        'office_id' => $this->gsu->id,
+        'primary_employee_id' => $this->gsuHeadEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'SECTION_HEAD',
+        'position_title' => 'Head — Administrative Services Section',
+        'office_id' => $this->ass->id,
+        'primary_employee_id' => $this->assHeadEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'OFFICIAL_CANVASSER',
+        'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
+        'office_id' => null,
+        'primary_employee_id' => $this->roCanvasserEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $this->procUser = User::factory()->create([
+        'name' => $this->procOfficerEmp->fullname,
+        'employee_id' => $this->procOfficerEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $this->procUser->assignRole('Procurement Officer');
+
+    $this->canvasserUser = User::factory()->create([
+        'name' => $this->roCanvasserEmp->fullname,
+        'employee_id' => $this->roCanvasserEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $this->canvasserUser->assignRole('Canvasser');
+
+    $this->creatorUser = User::factory()->create([
+        'name' => $this->lhioCreatorEmp->fullname,
+        'employee_id' => $this->lhioCreatorEmp->id,
+        'office_id' => $this->lhioGin->id,
+        'is_active' => true,
+    ]);
+    $this->creatorUser->assignRole('Admin Designate');
+
+    $this->supplyUser = User::factory()->create([
+        'name' => $this->supplyOfficerEmp->fullname,
+        'employee_id' => $this->supplyOfficerEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $this->supplyUser->assignRole('Inventory Manager');
+
+    $this->budgetUser = User::factory()->create([
+        'name' => $this->budgetEmp->fullname,
+        'employee_id' => $this->budgetEmp->id,
+        'office_id' => $this->msd->id,
+        'is_active' => true,
+    ]);
+    $this->budgetUser->assignRole('Budget Officer');
+});
+
+it('renders Code 128B barcode and SYSTEM SECURITY CODE inside the PR PDF footer', function () {
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-7701',
+        'pr_number' => '2612PR-7701',
+        'office_id' => $this->lhioGin->id,
+        'requesting_unit' => 'LHIO-GIN',
+        'created_by_id' => $this->creatorUser->id,
+        'status' => 'APPROVED',
+        'overall_purpose' => 'Barcode footer verification',
+    ]);
+    $folder->load(['office.parent', 'prItems', 'requestedBy', 'recommendedBy', 'approvedBy']);
+
+    $code = BarcodeService::securityCodeFor($folder);
+    $svg = BarcodeService::renderCode128Svg($code, 1, 22);
+    expect($code)->toStartWith('TRK-')
+        ->and($svg)->toContain('<svg')
+        ->toContain('<rect');
+
+    $html = view('pdf.templates.purchase-request', ['folder' => $folder])->render();
+    $footerPos = strpos($html, '<div class="footer-fixed">');
+    $secCodePos = strpos($html, 'SYSTEM SECURITY CODE');
+
+    expect($footerPos)->not->toBeFalse()
+        ->and($secCodePos)->toBeGreaterThan($footerPos)
+        ->and($html)->toContain($code)
+        ->toContain('<svg');
+});
+
+it('allows authorized roles to manage Suppliers, upload PDF compliance documents, toggle active state, and records audit logs', function () {
+    // Unauthorized role (Budget Officer) is blocked from Suppliers Registry
+    $this->actingAs($this->budgetUser)
+        ->get(route('suppliers.index'))
+        ->assertForbidden();
+
+    // Creators, Procurement Officers, Canvassers, and Supply Officers (Inventory Managers) are allowed
+    foreach ([$this->creatorUser, $this->procUser, $this->canvasserUser, $this->supplyUser] as $allowedUser) {
+        $this->actingAs($allowedUser)
+            ->get(route('suppliers.index'))
+            ->assertOk();
+    }
+
+    // Supply Officer creates supplier with Business Permit & PhilGEPS PDFs
+    Livewire::actingAs($this->supplyUser)
+        ->test(SupplierManagement::class)
+        ->call('openCreateModal')
+        ->set('name', "New People's Hardware")
+        ->set('address', 'Brgy 22, Gingoog City')
+        ->set('contactPerson', 'Maria Reyes')
+        ->set('contactNumber', '09171234567')
+        ->set('email', 'sales@newpeoples.ph')
+        ->set('philgepsNumber', 'PG-2026-0091')
+        ->set('philhealthEmployerNumber', 'PH-ER-88120')
+        ->set('businessPermitPdf', UploadedFile::fake()->create('permit.pdf', 50, 'application/pdf'))
+        ->set('philgepsCertificatePdf', UploadedFile::fake()->create('philgeps.pdf', 50, 'application/pdf'))
+        ->call('saveSupplier')
+        ->assertHasNoErrors();
+
+    $supplier = Supplier::where('name', "New People's Hardware")->firstOrFail();
+    expect($supplier->is_active)->toBeTrue()
+        ->and($supplier->business_permit_path)->not->toBeNull()
+        ->and($supplier->philgeps_certificate_path)->not->toBeNull()
+        ->and(Storage::disk('secure_procurement')->exists($supplier->business_permit_path))->toBeTrue()
+        ->and($supplier->logs()->where('action', 'CREATED')->exists())->toBeTrue();
+
+    // Canvasser edits contact details & deactivates then reactivates supplier -> audit logs created
+    Livewire::actingAs($this->canvasserUser)
+        ->test(SupplierManagement::class)
+        ->call('openEditModal', $supplier->id)
+        ->set('contactNumber', '09189998888')
+        ->call('saveSupplier')
+        ->call('toggleActive', $supplier->id);
+
+    $supplier->refresh();
+    expect($supplier->contact_number)->toBe('09189998888')
+        ->and($supplier->is_active)->toBeFalse()
+        ->and($supplier->logs()->where('action', 'UPDATED')->exists())->toBeTrue()
+        ->and($supplier->logs()->where('action', 'DEACTIVATED')->exists())->toBeTrue();
+
+    // Streaming uploaded PDF works for allowed roles
+    $this->actingAs($this->procUser)
+        ->get(route('suppliers.document', ['supplier' => $supplier->id, 'field' => 'business_permit_path']))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+});
+
+it('supports early LHIO RFQ recording, GSU grouping by request type & origin, Awaiting RFQs, Regional routing, and interactive AOC signing', function () {
+    // Seed 3 active suppliers
+    $s1 = Supplier::create(['name' => "New People's Hardware", 'address' => 'Brgy 22, Gingoog City', 'contact_person' => 'A', 'contact_number' => '1', 'is_active' => true]);
+    $s2 = Supplier::create(['name' => 'Robinson Handyman Inc', 'address' => 'Brgy 20, Gingoog City', 'contact_person' => 'B', 'contact_number' => '2', 'is_active' => true]);
+    $s3 = Supplier::create(['name' => 'Citihardware', 'address' => 'Gingoog City', 'contact_person' => 'C', 'contact_number' => '3', 'is_active' => true]);
+
+    // 1. LHIO PR while still enroute (ROUTING) -> LHIO creator attaches 1 RFQ early
+    $lhioPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8001',
+        'pr_number' => '2612PR-8001',
+        'office_id' => $this->lhioGin->id,
+        'requesting_unit' => 'LHIO-GIN',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'created_by_id' => $this->creatorUser->id,
+        'requested_by_id' => $this->lhioCreatorEmp->id,
+        'status' => 'ROUTING',
+        'overall_purpose' => 'LHIO Gingoog Hardware Supplies',
+    ]);
+
+    $lhioItem1 = PrItem::create([
+        'folder_id' => $lhioPr->id,
+        'item_desc' => 'Electrical Tape',
+        'unit' => 'roll',
+        'total_qty' => 5,
+        'unit_cost' => 100,
+    ]);
+    $lhioItem2 = PrItem::create([
+        'folder_id' => $lhioPr->id,
+        'item_desc' => 'LED Bulb, 18W',
+        'unit' => 'pc',
+        'total_qty' => 20,
+        'unit_cost' => 300,
+    ]);
+
+    // Creator can record RFQ #1 with scanned PDF saved inside PR's secure folder while still ROUTING
+    Livewire::actingAs($this->creatorUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $lhioPr->id])
+        ->set('selectedSupplierId', $s1->id)
+        ->set("bidUnitPrices.{$lhioItem1->id}", '85.00')
+        ->set("bidUnitPrices.{$lhioItem2->id}", '260.00')
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq1.pdf', 40, 'application/pdf'))
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
+
+    expect($lhioPr->quotations()->count())->toBe(1)
+        ->and($lhioPr->attachments()->where('attachment_type', 'RFQ_BID_SCAN')->where('file_path', 'like', 'TRK-2026-8001/rfqs/%')->exists())->toBeTrue();
+
+    // 2. Once LHIO PR is APPROVED, Procurement Officer sees it grouped under Standard Procurement > Gingoog LHIO and sets Awaiting RFQs (< 3 RFQs)
+    $lhioPr->update(['status' => 'APPROVED', 'approved_signed_at' => now()]);
+
+    $regionalPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8002',
+        'pr_number' => '2612PR-8002',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'created_by_id' => $this->procUser->id,
+        'requested_by_id' => $this->procOfficerEmp->id,
+        'status' => 'APPROVED',
+        'approved_signed_at' => now(),
+        'overall_purpose' => 'Regional Office Equipment',
+    ]);
+    $roItem = PrItem::create([
+        'folder_id' => $regionalPr->id,
+        'item_desc' => 'Office Printer',
+        'unit' => 'unit',
+        'total_qty' => 2,
+        'unit_cost' => 15000,
+    ]);
+
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk', ['activeTab' => 'canvassing'])
+        ->assertSee('Standard Procurement')
+        ->assertSee('Gingoog Local Health Insurance Office')
+        ->assertSee('Regional Office')
+        ->assertSee('1 / 3 RFQs')
+        ->call('markAwaitingRfqs', $lhioPr->id)
+        ->call('forwardToRegionalCanvasser', $regionalPr->id)
+        ->assertDispatched('open-pdf');
+
+    expect($lhioPr->fresh()->status)->toBe('AWAITING_RFQS')
+        ->and($regionalPr->fresh()->status)->toBe('FOR_CANVASSING');
+
+    // 3. Creator adds remaining 2 RFQs (total 3) on LHIO PR, then Procurement Officer forwards to Regional Canvasser (FOR_AOC)
+    Livewire::actingAs($this->creatorUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $lhioPr->id])
+        ->set('selectedSupplierId', $s2->id)
+        ->set("bidUnitPrices.{$lhioItem1->id}", '159.00')
+        ->set("bidUnitPrices.{$lhioItem2->id}", '200.00')
+        ->call('saveQuotation')
+        ->set('selectedSupplierId', $s3->id)
+        ->set("bidUnitPrices.{$lhioItem1->id}", '158.00')
+        ->set("bidUnitPrices.{$lhioItem2->id}", '270.00')
+        ->call('saveQuotation');
+
+    expect($lhioPr->quotations()->count())->toBe(3);
+
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk', ['activeTab' => 'canvassing'])
+        ->call('forwardToRegionalCanvasser', $lhioPr->id);
+
+    expect($lhioPr->fresh()->status)->toBe('FOR_AOC');
+
+    // 4. Regional Canvasser sees both PRs on Canvassing & AOC Desk and builds interactive AOC with lowest-bid default + override justification
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocDesk::class)
+        ->assertSee('2612PR-8001')
+        ->assertSee('2612PR-8002');
+
+    $q1 = $lhioPr->quotations()->where('supplier_id', $s1->id)->firstOrFail();
+    $q2 = $lhioPr->quotations()->where('supplier_id', $s2->id)->firstOrFail();
+
+    // Lowest for item1 = q1 (85 * 5 = 425), lowest for item2 = q2 (200 * 20 = 4000).
+    // Override item2 to q1 WITHOUT explanation -> blocked with validation error!
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $lhioPr->id, 'activeTab' => 'aoc'])
+        ->assertSet("selectedWinners.{$lhioItem1->id}", (string) $q1->id)
+        ->assertSet("selectedWinners.{$lhioItem2->id}", (string) $q2->id)
+        ->set("selectedWinners.{$lhioItem2->id}", (string) $q1->id)
+        ->call('finalizeAndSignAoc')
+        ->assertHasErrors("overrideReasons.{$lhioItem2->id}");
+
+    // Provide override explanation -> Regional Canvasser signs & finalizes AOC cleanly and generates PDF!
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $lhioPr->id, 'activeTab' => 'aoc'])
+        ->set('aocNumber', 'AOC-05-02-2026')
+        ->set('aocDeliveryPeriod', '7 calendar days')
+        ->set('aocWarranty', '1 year')
+        ->set('aocPriceValidity', '30 days')
+        ->set('aocTermsOfPayment', 'Charge')
+        ->set("selectedWinners.{$lhioItem2->id}", (string) $q1->id)
+        ->set("overrideReasons.{$lhioItem2->id}", 'Robinson Handyman stock unavailable for immediate delivery.')
+        ->call('finalizeAndSignAoc')
+        ->assertHasNoErrors()
+        ->assertDispatched('open-pdf');
+
+    $finalLhio = $lhioPr->fresh(['office.parent', 'prItems', 'quotations.supplier', 'quotations.items', 'aocSignedBy']);
+    expect($finalLhio->status)->toBe('AWARDED')
+        ->and($finalLhio->aoc_number)->toBe('AOC-05-02-2026')
+        ->and($finalLhio->aoc_signed_at)->not->toBeNull()
+        ->and($finalLhio->aoc_signed_by_id)->toBe($this->roCanvasserEmp->id)
+        ->and($finalLhio->attachments()->where('attachment_type', 'SYSTEM_AOC')->exists())->toBeTrue();
+
+    // Rendered AOC PDF matches official template structure with GSU Head, ASS Head, override note, and security barcode footer
+    $aocHtml = view('pdf.templates.abstract-of-canvass', ['folder' => $finalLhio])->render();
+    expect($aocHtml)
+        ->toContain('ABSTRACT OF CANVASS')
+        ->toContain('AOC-05-02-2026')
+        ->toContain('GRACE GSU HEAD')
+        ->toContain('ARTHUR ASS HEAD')
+        ->toContain('CARLO REGIONAL CANVASSER')
+        ->toContain('Robinson Handyman stock unavailable')
+        ->toContain('SYSTEM SECURITY CODE')
+        ->toContain(BarcodeService::securityCodeFor($finalLhio));
+});
