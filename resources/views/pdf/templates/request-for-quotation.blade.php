@@ -45,30 +45,7 @@
     <meta charset="UTF-8">
     <title>Request for Quotation - {{ $controlNo }}</title>
     <style>
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Regular.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Bold.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Italic.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: italic;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-BoldItalic.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: italic;
-        }
+        @include('pdf.partials.gelasio-font')
 
         @page {
             size: A4;
@@ -78,7 +55,7 @@
         * { box-sizing: border-box; }
 
         body {
-            font-family: 'Gelasio', Arial, sans-serif;
+            font-family: 'Gelasio', serif;
             font-size: 10.5px;
             line-height: 1.35;
             color: #000;

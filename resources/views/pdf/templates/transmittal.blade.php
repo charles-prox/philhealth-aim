@@ -17,19 +17,7 @@
     <meta charset="UTF-8">
     <title>Document Transmittal - {{ $transmittal->transmittal_number }}</title>
     <style>
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Regular.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
-
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Bold.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: normal;
-        }
+        @include('pdf.partials.gelasio-font')
 
         @page {
             size: A4 portrait;
@@ -41,7 +29,7 @@
         }
 
         body {
-            font-family: 'Gelasio', Arial, sans-serif;
+            font-family: 'Gelasio', serif;
             font-size: 10px;
             color: #111827;
             margin: 0;
@@ -167,7 +155,7 @@
         .text-center { text-align: center; }
         .text-right { text-align: right; }
         .font-bold { font-weight: bold; }
-        .font-mono { font-family: monospace; }
+        .font-mono { font-family: 'Gelasio', serif; }
         .muted { color: #4b5563; font-size: 8px; }
 
         .total-row td {

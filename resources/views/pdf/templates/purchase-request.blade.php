@@ -18,33 +18,7 @@
     <meta charset="UTF-8">
     <title>Purchase Request - {{ $folder->pr_number ?: $folder->tracking_number }}</title>
     <style>
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Regular.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
-
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Bold.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: normal;
-        }
-
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Italic.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: italic;
-        }
-
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-BoldItalic.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: italic;
-        }
+        @include('pdf.partials.gelasio-font')
 
         @page {
             size: A4;
@@ -56,7 +30,7 @@
         }
 
         body {
-            font-family: 'Gelasio', Arial, sans-serif;
+            font-family: 'Gelasio', serif;
             font-size: 12px;
             color: #000;
             margin: 0;
@@ -241,7 +215,7 @@
             padding: 6px 10px;
             box-sizing: border-box;
             background-color: #f0f4f8;
-            font-family: 'Courier New', Courier, monospace;
+            font-family: 'Gelasio', serif;
             font-weight: bold;
             font-size: 8px;
             color: #1e3a8a;
@@ -277,7 +251,7 @@
             padding: 1px 0 !important;
             vertical-align: bottom !important;
             font-size: 8px;
-            font-family: 'Courier New', Courier, monospace;
+            font-family: 'Gelasio', serif;
             font-weight: bold;
             color: #1e3a8a;
         }
@@ -317,7 +291,7 @@
 
         .comptrollership-digital-sign {
             font-size: 7px;
-            font-family: 'Courier New', Courier, monospace;
+            font-family: 'Gelasio', serif;
             font-weight: bold;
             text-align: center;
             margin-bottom: 3px;

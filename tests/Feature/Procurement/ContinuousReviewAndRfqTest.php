@@ -6,6 +6,7 @@ use App\Models\Office;
 use App\Models\PrItem;
 use App\Models\ProcurementFolder;
 use App\Models\SignatoryRegistry;
+use App\Models\Transmittal;
 use App\Models\User;
 use App\Services\ProcurementPdfService;
 use App\Services\SignatoryService;
@@ -451,4 +452,166 @@ it('blocks Budget Officer from signing an unstamped PR that has not been stamped
         ->assertHasErrors('budgetConfirmed');
 
     expect($unstampedFolder->fresh()->budget_signed_at)->toBeNull();
+});
+
+it('embeds base64 Gelasio font consistently across all generated PDF templates', function () {
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9970',
+        'pr_number' => '2612PR-970',
+        'status' => 'SUBMITTED_TO_GSU',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => $this->gsu->name,
+        'overall_purpose' => 'Font consistency verification',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $this->adminEmp->id,
+    ]);
+
+    PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'Bond Paper A4',
+        'unit' => 'ream',
+        'total_qty' => 5,
+        'estimated_unit_cost' => 250,
+    ]);
+
+    $folder->load(['office.parent', 'prItems', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'cuStampedBy', 'budgetSignedBy']);
+
+    $transmittal = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-9970',
+        'stage' => 'GSU_TO_CU',
+        'from_office' => 'General Services Unit (GSU)',
+        'to_office' => 'Comptrollership Unit (CU Admin Officer)',
+        'forwarded_by_id' => $this->adminEmp->id,
+        'forwarded_at' => now(),
+        'status' => 'IN_TRANSIT',
+    ]);
+    $transmittal->load(['forwardedBy', 'receivedBy', 'toEmployee', 'folders']);
+
+    foreach ([
+        view('pdf.templates.purchase-request', compact('folder'))->render(),
+        view('pdf.templates.cover-letter', compact('folder'))->render(),
+        view('pdf.templates.approved-budget-contract', compact('folder'))->render(),
+        view('pdf.templates.request-for-quotation', compact('folder'))->render(),
+        view('pdf.templates.transmittal', compact('transmittal'))->render(),
+    ] as $html) {
+        expect($html)
+            ->toContain("font-family: 'Gelasio'")
+            ->toContain('data:font/ttf;base64,')
+            ->not->toContain("font-family: 'Courier New'");
+    }
+});
+
+it('renders Received Transmittals Log and Transmittals Forwarded to Budget Officer as right-side lists with print actions', function () {
+    $receivedTrm = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-8801',
+        'stage' => 'GSU_TO_CU',
+        'from_office' => 'General Services Unit (GSU)',
+        'to_office' => 'Comptrollership Unit (CU Admin Officer)',
+        'forwarded_by_id' => $this->gsuHead->id,
+        'forwarded_at' => now()->subHour(),
+        'received_by_id' => $this->adminEmp->id,
+        'received_at' => now(),
+        'status' => 'RECEIVED',
+    ]);
+    $receivedTrm->load(['forwardedBy', 'receivedBy', 'folders']);
+
+    $forwardedTrm = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-8802',
+        'stage' => 'CU_TO_BUDGET',
+        'from_office' => 'Comptrollership Unit (CU Admin Officer)',
+        'to_office' => 'Budget Officer',
+        'forwarded_by_id' => $this->adminEmp->id,
+        'forwarded_at' => now(),
+        'status' => 'IN_TRANSIT',
+    ]);
+    $forwardedTrm->load(['forwardedBy', 'folders']);
+
+    $incomingHtml = view('livewire.procurement.partials.cu-incoming-transmittals', [
+        'incomingTransmittals' => collect(),
+        'receivedTransmittals' => collect([$receivedTrm]),
+    ])->render();
+
+    $forwardHtml = view('livewire.procurement.partials.cu-forward-budget', [
+        'offices' => collect(),
+        'stampedFolders' => collect(),
+        'selectedForBudget' => [],
+        'budgetTransmittals' => collect([$forwardedTrm]),
+    ])->render();
+
+    expect($incomingHtml)
+        ->toContain('xl:grid-cols-12')
+        ->toContain('xl:col-span-4')
+        ->toContain('Received Transmittals Log')
+        ->toContain('TRM-2026-8801')
+        ->toContain(route('procurement.transmittal.pdf', $receivedTrm->id))
+        ->and($forwardHtml)
+        ->toContain('xl:grid-cols-12')
+        ->toContain('xl:col-span-4')
+        ->toContain('Transmittals Forwarded to Budget Officer')
+        ->toContain('TRM-2026-8802')
+        ->toContain(route('procurement.transmittal.pdf', $forwardedTrm->id));
+});
+
+it('renders personal and office-focused dashboards distinct from the Admin dashboard for Officers and Admin Designates', function () {
+    Role::firstOrCreate(['name' => 'Procurement Officer']);
+    Role::firstOrCreate(['name' => 'Admin Designate']);
+
+    $officerEmp = Employee::create([
+        'id' => 508,
+        'emp_number' => 'EMP-508',
+        'fullname' => 'Marco GSU Officer',
+        'designation' => 'Procurement Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $officerUser = User::factory()->create([
+        'name' => 'Marco GSU Officer',
+        'employee_id' => $officerEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $officerUser->assignRole('Procurement Officer');
+
+    $designateEmp = Employee::create([
+        'id' => 509,
+        'emp_number' => 'EMP-509',
+        'fullname' => 'Liza LHIO Designate',
+        'designation' => 'Admin Designate',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-BUK',
+    ]);
+    $designateUser = User::factory()->create([
+        'name' => 'Liza LHIO Designate',
+        'employee_id' => $designateEmp->id,
+        'office_id' => $this->lhioBuk->id,
+        'is_active' => true,
+    ]);
+    $designateUser->assignRole('Admin Designate');
+
+    // Admin sees Region X executive dashboard
+    $this->actingAs($this->adminUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Region X Administration')
+        ->assertSee('COB Balance')
+        ->assertDontSee('My Pending Action Queue');
+
+    // Officer sees personal review queue and per-office requests
+    $this->actingAs($officerUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('My Pending Action Queue')
+        ->assertSee('My Office Requests')
+        ->assertSee('My Officer Desk')
+        ->assertDontSee('COB Balance');
+
+    // Admin Designate sees personal drafts, office requests, and Admin Designate workspace
+    $this->actingAs($designateUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Admin Designate Workspace')
+        ->assertSee('My Draft PRs')
+        ->assertSee('Office Purchase Requests')
+        ->assertSee('My Office Workspace')
+        ->assertDontSee('COB Balance');
 });

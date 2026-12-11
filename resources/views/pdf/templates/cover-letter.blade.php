@@ -57,30 +57,7 @@
     <meta charset="UTF-8">
     <title>Purchase Request Endorsement Memorandum - {{ $folder->pr_number ?: $folder->tracking_number }}</title>
     <style>
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Regular.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Bold.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Italic.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: italic;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-BoldItalic.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: italic;
-        }
+        @include('pdf.partials.gelasio-font')
 
         @page {
             size: A4;
@@ -90,7 +67,7 @@
         * { box-sizing: border-box; }
 
         body {
-            font-family: 'Gelasio', Arial, sans-serif;
+            font-family: 'Gelasio', serif;
             font-size: 12px;
             color: #000;
             margin: 0;
@@ -363,7 +340,7 @@
                             <div class="signature-title">Very truly yours,</div>
                             
                             @if($preparedBySignedAt)
-                                <div style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-bottom: 8px; text-align: center; width: 100%;">
+                                <div style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-bottom: 8px; text-align: center; width: 100%;">
                                     <strong>DIGITALLY SIGNED</strong><br>
                                     {{ $preparedBySignedAt->format('Y-m-d H:i:s') }}
                                 </div>

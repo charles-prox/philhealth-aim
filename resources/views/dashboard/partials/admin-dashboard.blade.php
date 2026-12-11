@@ -1,0 +1,186 @@
+        {{-- KPI Bento Grid (Live DB Data Only) --}}
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter">
+            {{-- Active PRs --}}
+            <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Active PRs</span>
+                    <div class="w-9 h-9 bg-[#001e40]/8 rounded-xl flex items-center justify-center">
+                        <x-icon name="description" class="text-[#001e40] text-[20px]" />
+                    </div>
+                </div>
+                @if($activePrCount > 0)
+                    <p class="text-3xl font-bold text-[#001e40]">{{ number_format($activePrCount) }}</p>
+                    <p class="text-[11px] text-[#43474f] mt-2 uppercase tracking-wider font-bold">
+                        {{ $todayPrCount > 0 ? "+{$todayPrCount} created today" : 'In-Procurement Queue' }}
+                    </p>
+                @else
+                    <p class="text-3xl font-bold text-[#c3c6d1]">—</p>
+                    <p class="text-[11px] text-[#c3c6d1] mt-2 uppercase tracking-wider font-bold">No active PRs</p>
+                @endif
+            </div>
+
+            {{-- Purchase Orders / Deliveries --}}
+            <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Purchase Orders</span>
+                    <div class="w-9 h-9 bg-[#ffdbca]/40 rounded-xl flex items-center justify-center">
+                        <x-icon name="local_shipping" class="text-[#723610] text-[20px]" />
+                    </div>
+                </div>
+                @if($poCount > 0)
+                    <p class="text-3xl font-bold text-[#001e40]">{{ number_format($poCount) }}</p>
+                    <p class="text-[11px] text-[#43474f] mt-2 uppercase tracking-wider font-bold">Recorded POs</p>
+                @else
+                    <p class="text-3xl font-bold text-[#c3c6d1]">—</p>
+                    <p class="text-[11px] text-[#c3c6d1] mt-2 uppercase tracking-wider font-bold">No POs yet</p>
+                @endif
+            </div>
+
+            {{-- Tracked Assets --}}
+            <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Tracked Assets</span>
+                    <div class="w-9 h-9 bg-[#d8e1ea]/60 rounded-xl flex items-center justify-center">
+                        <x-icon name="qr_code_2" class="text-[#3a5f94] text-[20px]" />
+                    </div>
+                </div>
+                @if($trackedAssetsCount > 0)
+                    <p class="text-3xl font-bold text-[#001e40]">{{ number_format($trackedAssetsCount) }}</p>
+                    <p class="text-[11px] text-[#43474f] mt-2 uppercase tracking-wider font-bold">Serialized Units</p>
+                @else
+                    <p class="text-3xl font-bold text-[#c3c6d1]">—</p>
+                    <p class="text-[11px] text-[#c3c6d1] mt-2 uppercase tracking-wider font-bold">No assets yet</p>
+                @endif
+            </div>
+
+            {{-- Active COB Balance --}}
+            <div class="bg-[#001e40] border border-[#003366] p-gutter rounded-xl shadow-lg flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="text-[12px] font-bold text-[#a7c8ff] uppercase tracking-wider">COB Balance</span>
+                    <x-icon name="account_balance_wallet" class="text-[#a7c8ff] text-[20px]" />
+                </div>
+                @if($cobTotal > 0)
+                    <p class="text-3xl font-bold text-[#a7c8ff]">{{ $formatCompactPeso($cobBalance) }}</p>
+                    <div class="mt-3 w-full bg-[#003366] h-2 rounded-full overflow-hidden">
+                        <div class="bg-[#a7c8ff] h-full rounded-full" style="width: {{ min(100, max(0, $cobRemainingPct)) }}%"></div>
+                    </div>
+                    <p class="text-[10px] text-[#a7c8ff]/70 mt-2 uppercase tracking-wider font-bold">
+                        {{ $cobRemainingPct }}% Remaining · {{ $activeCobName ?? 'Active COB' }}
+                    </p>
+                @else
+                    <p class="text-3xl font-bold text-white/30">—</p>
+                    <p class="text-[11px] text-white/50 mt-2 uppercase tracking-wider font-bold">No active COB loaded</p>
+                @endif
+            </div>
+        </div>
+
+        {{-- Bottom Row: Recent Procurement Activity + Quick Navigate --}}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter">
+
+            {{-- Recent Procurement Activity (Real DB Rows) --}}
+            <div class="lg:col-span-2 bg-white border border-[#c3c6d1] rounded-xl shadow-sm overflow-hidden">
+                <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap justify-between items-center gap-3">
+                    <h3 class="font-bold text-[#001e40] text-lg">Recent Procurement Activity</h3>
+                    <div class="flex items-center gap-3">
+                        @if($canFilterOffices ?? false)
+                            @php
+                                $dashOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
+                                    (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
+                                ])->all();
+                            @endphp
+                            <form method="GET" action="{{ route('dashboard') }}" class="w-56">
+                                <x-form-select
+                                    size="sm"
+                                    icon="apartment"
+                                    searchable
+                                    name="office"
+                                    :value="(string) ($officeFilter ?? 'all')"
+                                    :autoSubmit="true"
+                                    placeholder="All Offices"
+                                    :options="$dashOfficeOptions"
+                                />
+                            </form>
+                        @endif
+                        <a href="{{ route('procurement') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
+                            View All <x-icon name="arrow_forward" class="text-[16px]" />
+                        </a>
+                    </div>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Ref No.</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
+                                @if($showEndUserColumn ?? false)
+                                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
+                                @endif
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Amount</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
+                            @forelse($recentFolders as $folder)
+                                <tr class="hover:bg-[#f4f3f8] transition-colors">
+                                    <td class="p-table-cell-padding font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                        {{ $folder->pr_number ?: $folder->tracking_number }}
+                                    </td>
+                                    <td class="p-table-cell-padding text-[#1a1c1f] max-w-xs truncate">
+                                        {{ $folder->overall_purpose ?: ($folder->project_title ?: '—') }}
+                                    </td>
+                                    @if($showEndUserColumn ?? false)
+                                        <td class="p-table-cell-padding whitespace-nowrap">
+                                            <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
+                                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
+                                        </td>
+                                    @endif
+                                    <td class="p-table-cell-padding text-right font-bold text-[#1a1c1f] whitespace-nowrap">
+                                        ₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}
+                                    </td>
+                                    <td class="p-table-cell-padding text-center whitespace-nowrap">
+                                        <span class="px-2.5 py-0.5 bg-[#eeedf2] text-[#001e40] text-[10px] font-bold rounded-full uppercase">
+                                            {{ $folder->status_label }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ ($showEndUserColumn ?? false) ? 5 : 4 }}" class="px-6 py-16 text-center">
+                                        <div class="flex flex-col items-center gap-2 text-[#43474f]/70">
+                                            <x-icon name="receipt_long" class="text-[44px] text-[#c3c6d1]" />
+                                            <p class="font-bold text-[#001e40]">No Procurement Activity Yet</p>
+                                            <p class="text-xs max-w-xs">Recent Purchase Requests from the database will appear here once created.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- Module Quick Links --}}
+            <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-gutter flex flex-col gap-3">
+                <h3 class="font-bold text-[#001e40] text-lg mb-1">Quick Navigate</h3>
+                @foreach([
+                    ['icon' => 'shopping_cart',  'label' => 'Procurement',    'sub' => $activePrCount > 0 ? number_format($activePrCount) . ' Active Requests' : 'No active requests yet',    'route' => 'procurement',    'color' => 'bg-[#d5e3ff] text-[#001b3c]'],
+                    ['icon' => 'calendar_month', 'label' => 'Events',         'sub' => $eventPrCount > 0 ? number_format($eventPrCount) . ' Upcoming PR Events' : 'No upcoming PR events',     'route' => 'events',         'color' => 'bg-amber-50 text-amber-800'],
+                    ['icon' => 'inventory_2',    'label' => 'Inventory',      'sub' => $trackedAssetsCount > 0 ? number_format($trackedAssetsCount) . ' Tracked Units' : 'Warehouse ledger',   'route' => 'inventory',      'color' => 'bg-[#d8e1ea] text-[#5b646b]'],
+                    ['icon' => 'assignment_ind', 'label' => 'Accountability', 'sub' => $accountabilityCount > 0 ? number_format($accountabilityCount) . ' Records' : 'ICS & PAR records',      'route' => 'accountability', 'color' => 'bg-[#eeedf2] text-[#43474f]'],
+                    ['icon' => 'build',          'label' => 'Repairs',        'sub' => 'Maintenance job orders',                                                                               'route' => 'repairs',        'color' => 'bg-[#ffdad6] text-[#93000a]'],
+                    ['icon' => 'assessment',     'label' => 'Reports',        'sub' => 'Analytics & document exports',                                                                         'route' => 'reports',        'color' => 'bg-[#ffdbca] text-[#723610]'],
+                ] as $module)
+                <a href="{{ route($module['route']) }}" wire:navigate
+                   class="flex items-center gap-4 p-3 rounded-xl border border-transparent hover:border-[#c3c6d1] hover:bg-[#f9f9fe] transition-all group">
+                    <div class="w-10 h-10 {{ $module['color'] }} rounded-xl flex items-center justify-center flex-shrink-0">
+                        <x-icon :name="$module['icon']" class="text-[20px]" />
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-bold text-[#001e40]">{{ $module['label'] }}</p>
+                        <p class="text-[11px] text-[#43474f] font-medium">{{ $module['sub'] }}</p>
+                    </div>
+                    <x-icon name="arrow_forward_ios" class="text-[18px] text-[#c3c6d1] group-hover:text-[#001e40] transition-colors" />
+                </a>
+                @endforeach
+            </div>
+        </div>

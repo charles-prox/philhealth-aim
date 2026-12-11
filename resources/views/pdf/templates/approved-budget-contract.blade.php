@@ -31,30 +31,7 @@
     <meta charset="UTF-8">
     <title>Approved Budget for the Contract - {{ $folder->pr_number ?: $folder->tracking_number }}</title>
     <style>
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Regular.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Bold.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: normal;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-Italic.ttf') }}") format('truetype');
-            font-weight: normal;
-            font-style: italic;
-        }
-        @font-face {
-            font-family: 'Gelasio';
-            src: url("{{ public_path('fonts/Gelasio/static/Gelasio-BoldItalic.ttf') }}") format('truetype');
-            font-weight: bold;
-            font-style: italic;
-        }
+        @include('pdf.partials.gelasio-font')
 
         @page {
             size: A4 landscape;
@@ -64,7 +41,7 @@
         * { box-sizing: border-box; }
 
         body {
-            font-family: 'Gelasio', Arial, sans-serif;
+            font-family: 'Gelasio', serif;
             font-size: 11px;
             color: #000;
             margin: 0;
@@ -353,7 +330,7 @@
                                 <div class="sig-section">
                                     <p><strong>Prepared by:</strong></p>
                                     @if($preparedBySignedAt)
-                                        <div style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
+                                        <div style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
                                             <strong>DIGITALLY SIGNED</strong><br>
                                             {{ $preparedBySignedAt->format('Y-m-d H:i:s') }}
                                         </div>
@@ -372,7 +349,7 @@
                                 <div class="sig-section">
                                     <p><strong>Certified funded in COB:</strong></p>
                                     @if($folder->budget_signed_at)
-                                        <div style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
+                                        <div style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
                                             <strong>DIGITALLY SIGNED</strong><br>
                                             {{ $folder->budget_signed_at->format('Y-m-d H:i:s') }}
                                         </div>
@@ -391,7 +368,7 @@
                                 <div class="sig-section">
                                     <p><strong>Approved By:</strong></p>
                                     @if($folder->approved_signed_at && $folder->approved_by_id === $rvpSignerId)
-                                        <div style="font-family: 'Courier New', monospace; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
+                                        <div style="font-family: 'Gelasio', serif; font-size: 8px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 4px; display: inline-block; margin-top: 10px; text-align: center; width: 100%;">
                                             <strong>DIGITALLY SIGNED</strong><br>
                                             {{ $folder->approved_signed_at->format('Y-m-d H:i:s') }}
                                         </div>

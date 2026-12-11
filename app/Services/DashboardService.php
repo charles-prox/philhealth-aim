@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ApprovalTask;
 use App\Models\CobVersion;
 use App\Models\InventoryUnit;
 use App\Models\Office;
@@ -14,8 +15,10 @@ class DashboardService
 {
     public function getSnapshot(User $user, ?string $officeFilter = null): array
     {
+        $dashboardMode = $this->resolveDashboardMode($user);
         $canFilterOffices = $user->canFilterByAllOffices();
         $showEndUserColumn = $user->isOfficerViewer();
+        $user->loadMissing('office');
 
         $applyPrScope = function ($query) use ($user, $canFilterOffices, $officeFilter) {
             if ($canFilterOffices) {
@@ -84,7 +87,101 @@ class DashboardService
             ->limit(5)
             ->get();
 
+        $actionCounts = app(TransmittalService::class)->getUserActionCounts($user);
+        $actionableTransmittals = [
+            'incoming' => $actionCounts['incoming'],
+            'forward' => $actionCounts['forward'],
+            'total' => $actionCounts['incoming'] + $actionCounts['forward'],
+        ];
+        $userOfficeName = $user->office?->name
+            ?: ($user->employee?->office_division ?: 'Unassigned Office');
+        $userRoleLabel = $user->getRoleNames()->first() ?? 'User';
+
+        // Personal & per-office Officer metrics
+        $myPendingTasks = collect();
+        $myPendingTasksCount = 0;
+        $mySignedCount = 0;
+        if ($user->employee_id) {
+            $pendingBase = ApprovalTask::where('target_employee_id', $user->employee_id)
+                ->where('status', 'PENDING');
+            $myPendingTasksCount = (clone $pendingBase)->count();
+            $myPendingTasks = (clone $pendingBase)
+                ->with(['document.office', 'document.requestedBy'])
+                ->orderBy('created_at', 'asc')
+                ->orderBy('id', 'asc')
+                ->limit(5)
+                ->get();
+
+            $mySignedCount = ApprovalTask::where('target_employee_id', $user->employee_id)
+                ->where('status', 'SIGNED')
+                ->count();
+        }
+
+        $gsuPendingCount = $user->hasRole('Procurement Officer')
+            ? ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->count()
+            : 0;
+        $cuPendingCount = $user->hasRole('CU Admin Officer')
+            ? ProcurementFolder::where('status', 'CU_PROCESSING')->count()
+            : 0;
+
+        $officeScopedBase = ProcurementFolder::query()
+            ->when(
+                $user->office_id,
+                fn ($q) => $q->where('office_id', $user->office_id),
+                fn ($q) => $q->where('created_by_id', $user->id)
+            );
+
+        $myOfficeActivePrCount = (clone $officeScopedBase)
+            ->whereNotIn('status', ['PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER'])
+            ->count();
+
+        $myOfficeRecentFolders = (clone $officeScopedBase)
+            ->with(['office', 'requestedBy', 'creator.employee', 'prItems'])
+            ->orderByDesc('created_at')
+            ->limit(6)
+            ->get();
+
+        // Personal & per-office Admin Designate metrics
+        $designatePersonalQuery = ProcurementFolder::query()->where(function ($q) use ($user) {
+            $q->where('created_by_id', $user->id);
+            if ($user->employee_id) {
+                $q->orWhere('requested_by_id', $user->employee_id);
+            }
+        });
+
+        $myDraftCount = (clone $designatePersonalQuery)->where('status', 'DRAFT')->count();
+        $myReturnedCount = (clone $designatePersonalQuery)
+            ->whereIn('status', ['RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'])
+            ->count();
+        $myApprovedCount = (clone $designatePersonalQuery)
+            ->whereIn('status', ['APPROVED', 'PO_RELEASED'])
+            ->count();
+        $myInProgressCount = (clone $designatePersonalQuery)
+            ->whereNotIn('status', ['DRAFT', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE', 'APPROVED', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER'])
+            ->count();
+
+        $officeRecentFolders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems'])
+            ->where(function ($q) use ($user) {
+                $q->where('created_by_id', $user->id);
+                if ($user->employee_id) {
+                    $q->orWhere('requested_by_id', $user->employee_id);
+                }
+                if ($user->office_id) {
+                    $q->orWhere(function ($sub) use ($user) {
+                        $sub->where('office_id', $user->office_id)
+                            ->where('status', '!=', 'DRAFT');
+                    });
+                }
+            })
+            ->orderByDesc('created_at')
+            ->limit(8)
+            ->get();
+
         return [
+            'dashboardMode' => $dashboardMode,
+            'userOfficeName' => $userOfficeName,
+            'userRoleLabel' => $userRoleLabel,
+            'actionableTransmittals' => $actionableTransmittals,
             'activePrCount' => $activePrCount,
             'todayPrCount' => $todayPrCount,
             'poCount' => $poCount,
@@ -100,6 +197,33 @@ class DashboardService
             'canFilterOffices' => $canFilterOffices,
             'officeFilter' => $officeFilter ?: 'all',
             'offices' => $canFilterOffices ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
+            // Officer personal & office-scoped view data
+            'myPendingTasks' => $myPendingTasks,
+            'myPendingTasksCount' => $myPendingTasksCount,
+            'gsuPendingCount' => $gsuPendingCount,
+            'cuPendingCount' => $cuPendingCount,
+            'mySignedCount' => $mySignedCount,
+            'myOfficeActivePrCount' => $myOfficeActivePrCount,
+            'myOfficeRecentFolders' => $myOfficeRecentFolders,
+            // Admin Designate personal & office-scoped view data
+            'myDraftCount' => $myDraftCount,
+            'myReturnedCount' => $myReturnedCount,
+            'myApprovedCount' => $myApprovedCount,
+            'myInProgressCount' => $myInProgressCount,
+            'officeRecentFolders' => $officeRecentFolders,
         ];
+    }
+
+    public function resolveDashboardMode(User $user): string
+    {
+        if ($user->hasRole('Admin')) {
+            return 'admin';
+        }
+
+        if ($user->isOfficerViewer()) {
+            return 'officer';
+        }
+
+        return 'designate';
     }
 }
