@@ -1,10 +1,17 @@
 <?php
 
 use App\Livewire\Actions\Logout;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new class extends Component
 {
+    #[On('sidebar-badges-updated')]
+    public function refreshBadges(): void
+    {
+        // Re-renders navigation to refresh all sidebar badge indicators immediately
+    }
+
     /**
      * Log the current user out of the application.
      */

@@ -399,9 +399,14 @@
                                         <div class="flex-1 min-w-0">
                                             <div class="flex items-center gap-2">
                                                 <span class="text-sm font-bold text-[#1a1c1f] group-hover:text-[#001e40] font-mono" x-text="folder.label"></span>
-                                                <span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
-                                                      :class="folder.status === 'APPROVED' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-amber-50 text-amber-700 border border-amber-200'"
-                                                      x-text="folder.status_label"></span>
+                                                <div>
+                                                    <span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
+                                                          :class="folder.status === 'APPROVED' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-amber-50 text-amber-700 border border-amber-200'"
+                                                          x-text="folder.status_label"></span>
+                                                    <template x-if="folder.status_subtext">
+                                                        <div class="text-[10px] text-[#43474f] mt-0.5 leading-tight" x-text="folder.status_subtext"></div>
+                                                    </template>
+                                                </div>
                                             </div>
                                             <p class="text-xs text-[#43474f] truncate mt-0.5" x-text="folder.purpose"></p>
                                         </div>

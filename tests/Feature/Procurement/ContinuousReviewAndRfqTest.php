@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\Office;
@@ -10,8 +11,10 @@ use App\Models\Transmittal;
 use App\Models\User;
 use App\Services\ProcurementPdfService;
 use App\Services\SignatoryService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use Livewire\Volt\Volt;
 use Spatie\LaravelPdf\Facades\Pdf;
 use Spatie\Permission\Models\Role;
@@ -614,4 +617,366 @@ it('renders personal and office-focused dashboards distinct from the Admin dashb
         ->assertSee('Office Purchase Requests')
         ->assertSee('My Office Workspace')
         ->assertDontSee('COB Balance');
+});
+
+it('keeps ROUTING status_label concise and exposes current signatory in status_subtext', function () {
+    $officer = Employee::create([
+        'id' => 510,
+        'emp_number' => 'EMP-510',
+        'fullname' => 'ALIAH B. ASUM',
+        'designation' => 'Fiscal Examiner A',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
+    ]);
+
+    $recommending = new ProcurementFolder([
+        'status' => 'ROUTING',
+        'current_signatory_id' => $officer->id,
+    ]);
+    $recommending->setRelation('currentSignatory', $officer);
+
+    expect($recommending->status_label)->toBe('For Recommending Review')
+        ->and($recommending->status_subtext)->toBe('ALIAH B. ASUM');
+
+    $budget = new ProcurementFolder([
+        'status' => 'ROUTING',
+        'recommended_signed_at' => now(),
+        'current_signatory_id' => $officer->id,
+    ]);
+    $budget->setRelation('currentSignatory', $officer);
+
+    expect($budget->status_label)->toBe('For Budget Officer Sign')
+        ->and($budget->status_subtext)->toBe('ALIAH B. ASUM');
+
+    $final = new ProcurementFolder([
+        'status' => 'ROUTING',
+        'recommended_signed_at' => now(),
+        'budget_signed_at' => now(),
+        'current_signatory_id' => $officer->id,
+    ]);
+    $final->setRelation('currentSignatory', $officer);
+
+    expect($final->status_label)->toBe('For Final Approval')
+        ->and($final->status_subtext)->toBe('ALIAH B. ASUM');
+});
+
+it('renders cleaned comptrollership stamp and 12-hour DIGITALLY SIGNED format without seconds across PR, ABC, and Cover Letter templates', function () {
+    $cuEmp = Employee::create([
+        'id' => 511,
+        'emp_number' => 'EMP-511',
+        'fullname' => 'MARLON JAN B. BALABA',
+        'designation' => 'Administrative Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
+    ]);
+    $budgetEmp = Employee::create([
+        'id' => 512,
+        'emp_number' => 'EMP-512',
+        'fullname' => 'ALIAH B. ASUM',
+        'designation' => 'Fiscal Examiner A',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
+    ]);
+    $reqEmp = Employee::create([
+        'id' => 513,
+        'emp_number' => 'EMP-513',
+        'fullname' => 'JUAN DELA CRUZ',
+        'designation' => 'LHIO Chief',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-BUK',
+    ]);
+
+    $signedAt = Carbon::create(2026, 12, 11, 14, 35, 42, 'Asia/Manila');
+
+    $folder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9901',
+        'pr_number' => '2612PR-9901',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'requested_by_id' => $reqEmp->id,
+        'requested_by_designation' => 'LHIO Chief',
+        'requested_signed_at' => $signedAt,
+        'recommended_by_id' => $reqEmp->id,
+        'recommended_by_designation' => 'OIC, MSD',
+        'recommended_signed_at' => $signedAt,
+        'approved_by_id' => $reqEmp->id,
+        'approved_by_designation' => 'Regional Vice President',
+        'approved_signed_at' => $signedAt,
+        'cu_stamped_at' => $signedAt->copy()->subHour(),
+        'cu_stamped_by_id' => $cuEmp->id,
+        'budget_signed_at' => $signedAt,
+        'budget_signed_by_id' => $budgetEmp->id,
+        'budget_cob_year' => '2026',
+        'budget_code' => '5020301001 - Office Supplies Expenses',
+        'budget_ppa_code' => 'PPA-101',
+        'budget_remarks' => 'Verified funded',
+        'status' => 'BUDGET_SIGNED',
+        'overall_purpose' => 'Office supplies replenishment',
+    ]);
+    $folder->load(['office.parent', 'prItems.cobItem', 'requestedBy', 'recommendedBy', 'approvedBy', 'cuStampedBy', 'budgetSignedBy']);
+
+    // Stamped but unsigned PR (pending budget officer)
+    $unsignedPr = clone $folder;
+    $unsignedPr->budget_signed_at = null;
+    $unsignedPr->budget_signed_by_id = null;
+
+    $unsignedHtml = view('pdf.templates.purchase-request', ['folder' => $unsignedPr])->render();
+    expect($unsignedHtml)
+        ->toContain('5020301001')
+        ->not->toContain('Office Supplies Expenses')
+        ->not->toContain('Checked &amp; Stamped by CU Admin Officer')
+        ->not->toContain('STAMPED BY CU ADMIN OFFICER')
+        ->toContain('PENDING BUDGET OFFICER SIGNATURE');
+
+    // Signed PR, ABC, and Cover Letter all use 12-hour time without seconds (Dec 11, 2026 02:35 PM)
+    $signedPrHtml = view('pdf.templates.purchase-request', ['folder' => $folder])->render();
+    $abcHtml = view('pdf.templates.approved-budget-contract', ['folder' => $folder])->render();
+    $coverHtml = view('pdf.templates.cover-letter', ['folder' => $folder])->render();
+
+    foreach ([$signedPrHtml, $abcHtml, $coverHtml] as $docHtml) {
+        expect($docHtml)
+            ->toContain('DIGITALLY SIGNED')
+            ->toContain('Dec 11, 2026 02:35 PM')
+            ->not->toContain('2026-12-11 14:35:42');
+    }
+});
+
+it('hides RFQ in officer reviews and Cover Letter after GSU acceptance while keeping files and Print RFQ button', function () {
+    $budgetEmp = Employee::create([
+        'id' => 514,
+        'emp_number' => 'EMP-514',
+        'fullname' => 'ALIAH B. ASUM',
+        'designation' => 'Fiscal Examiner A',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
+    ]);
+    $budgetUser = User::factory()->create([
+        'name' => 'ALIAH B. ASUM',
+        'employee_id' => $budgetEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    Role::firstOrCreate(['name' => 'Budget Officer']);
+    $budgetUser->assignRole('Budget Officer');
+
+    SignatoryRegistry::create([
+        'position_code' => 'BUDGET_OFFICER',
+        'position_title' => 'Budget Officer',
+        'primary_employee_id' => $budgetEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $gsuEmp = Employee::create([
+        'id' => 515,
+        'emp_number' => 'EMP-515',
+        'fullname' => 'GSU Verifier',
+        'designation' => 'Procurement Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $gsuUser = User::factory()->create([
+        'name' => 'GSU Verifier',
+        'employee_id' => $gsuEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $gsuUser->assignRole('Procurement Officer');
+
+    // GSU review folder still shows Cover Letter, but hides RFQ and offers Print RFQ
+    $gsuFolder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9910',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'status' => 'SUBMITTED_TO_GSU',
+        'gsu_received_at' => now(),
+        'overall_purpose' => 'Test GSU visibility',
+    ]);
+    foreach (['SYSTEM_PR' => 'PR.pdf', 'SYSTEM_COVER_LETTER' => 'Cover.pdf', 'SYSTEM_ABC' => 'ABC.pdf', 'SYSTEM_RFQ' => 'RFQ.pdf'] as $type => $name) {
+        $gsuFolder->attachments()->create([
+            'attachment_type' => $type,
+            'file_path' => "test/{$name}",
+            'original_name' => $name,
+            'mime_type' => 'application/pdf',
+            'file_size' => 100,
+            'uploaded_by_employee_id' => $gsuEmp->id,
+        ]);
+    }
+
+    Volt::actingAs($gsuUser)
+        ->test('procurement.gsu-inbox-review', ['folderId' => $gsuFolder->id])
+        ->assertSee('Purchase Request')
+        ->assertSee('Cover Letter')
+        ->assertSee('Print RFQ')
+        ->assertDontSee('<span>RFQ</span>', false);
+
+    // Budget Officer workspace (post-GSU acceptance) hides both RFQ and Cover Letter, keeps them in DB, and renders Print RFQ
+    $budgetFolder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9911',
+        'pr_number' => '2612PR-9911',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'status' => 'ROUTING',
+        'recommended_signed_at' => now()->subHour(),
+        'gsu_accepted_at' => now()->subMinutes(45),
+        'cu_stamped_at' => now()->subMinutes(30),
+        'budget_cob_year' => '2026',
+        'budget_code' => '5020301001 - Office Supplies',
+        'budget_ppa_code' => 'PPA-01',
+        'current_signatory_id' => $budgetEmp->id,
+        'overall_purpose' => 'Test Budget visibility',
+    ]);
+    foreach (['SYSTEM_PR' => 'PR.pdf', 'SYSTEM_COVER_LETTER' => 'Cover.pdf', 'SYSTEM_ABC' => 'ABC.pdf', 'SYSTEM_RFQ' => 'RFQ.pdf'] as $type => $name) {
+        $budgetFolder->attachments()->create([
+            'attachment_type' => $type,
+            'file_path' => "test/budget_{$name}",
+            'original_name' => $name,
+            'mime_type' => 'application/pdf',
+            'file_size' => 100,
+            'uploaded_by_employee_id' => $budgetEmp->id,
+        ]);
+    }
+    $task = ApprovalTask::create([
+        'target_employee_id' => $budgetEmp->id,
+        'document_type' => ProcurementFolder::class,
+        'document_id' => $budgetFolder->id,
+        'tracking_number' => '2612PR-9911',
+        'document_label' => 'Purchase Request',
+        'originating_office' => 'GSU',
+        'status' => 'PENDING',
+        'received_at' => now(),
+    ]);
+
+    Volt::actingAs($budgetUser)
+        ->test('admin.document-review-workspace', ['taskId' => $task->id])
+        ->assertSee('Purchase Request')
+        ->assertSee('ABC')
+        ->assertSee('Print RFQ')
+        ->assertDontSee('<span>Cover Letter</span>', false)
+        ->assertDontSee('<span>RFQ</span>', false);
+
+    expect($budgetFolder->attachments()->where('attachment_type', 'SYSTEM_RFQ')->exists())->toBeTrue()
+        ->and($budgetFolder->attachments()->where('attachment_type', 'SYSTEM_COVER_LETTER')->exists())->toBeTrue();
+});
+
+it('dispatches sidebar-badges-updated event when receiving transmittals and supports Prev/Next & auto-advance for multiple Budget Officer tasks', function () {
+    $budgetEmp = Employee::create([
+        'id' => 516,
+        'emp_number' => 'EMP-516',
+        'fullname' => 'ALIAH B. ASUM',
+        'designation' => 'Fiscal Examiner A',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
+    ]);
+    $budgetUser = User::factory()->create([
+        'name' => 'ALIAH B. ASUM',
+        'employee_id' => $budgetEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    Role::firstOrCreate(['name' => 'Budget Officer']);
+    $budgetUser->assignRole('Budget Officer');
+
+    SignatoryRegistry::create([
+        'position_code' => 'BUDGET_OFFICER',
+        'position_title' => 'Budget Officer',
+        'primary_employee_id' => $budgetEmp->id,
+        'active_holder' => 'PRIMARY',
+    ]);
+
+    $approverEmp = Employee::create([
+        'id' => 517,
+        'emp_number' => 'EMP-517',
+        'fullname' => 'DELIO A. ASERON II',
+        'designation' => 'Regional Vice President',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'ORVP',
+    ]);
+
+    $folder1 = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9921',
+        'pr_number' => '2612PR-9921',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'approved_by_id' => $approverEmp->id,
+        'status' => 'ROUTING',
+        'recommended_signed_at' => now()->subHours(2),
+        'cu_stamped_at' => now()->subHour(),
+        'budget_cob_year' => '2026',
+        'budget_code' => '5020301001 - Office Supplies',
+        'budget_ppa_code' => 'PPA-01',
+        'current_signatory_id' => $budgetEmp->id,
+        'overall_purpose' => 'Budget PR 1',
+    ]);
+
+    $folder2 = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9922',
+        'pr_number' => '2612PR-9922',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'approved_by_id' => $approverEmp->id,
+        'status' => 'ROUTING',
+        'recommended_signed_at' => now()->subHours(2),
+        'cu_stamped_at' => now()->subHour(),
+        'budget_cob_year' => '2026',
+        'budget_code' => '5020301001 - Office Supplies',
+        'budget_ppa_code' => 'PPA-02',
+        'current_signatory_id' => $budgetEmp->id,
+        'overall_purpose' => 'Budget PR 2',
+    ]);
+
+    $transmittal = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-9920',
+        'stage' => 'CU_TO_BUDGET',
+        'from_office' => 'Comptrollership Unit',
+        'to_office' => 'Budget Officer',
+        'to_employee_id' => $budgetEmp->id,
+        'forwarded_by_id' => $budgetEmp->id,
+        'forwarded_at' => now()->subMinutes(15),
+    ]);
+    $transmittal->items()->create(['procurement_folder_id' => $folder1->id, 'tracking_number' => $folder1->pr_number]);
+    $transmittal->items()->create(['procurement_folder_id' => $folder2->id, 'tracking_number' => $folder2->pr_number]);
+
+    $task1 = ApprovalTask::where('document_id', $folder1->id)
+        ->where('target_employee_id', $budgetEmp->id)
+        ->firstOrFail();
+    $task1->update(['transmittal_id' => $transmittal->id]);
+
+    $task2 = ApprovalTask::where('document_id', $folder2->id)
+        ->where('target_employee_id', $budgetEmp->id)
+        ->firstOrFail();
+    $task2->update(['transmittal_id' => $transmittal->id]);
+
+    // Receiving transmittal dispatches sidebar-badges-updated in real time
+    Livewire::actingAs($budgetUser)
+        ->test(TransmittalsPortal::class)
+        ->call('openReceiveModal', $transmittal->id)
+        ->set('checkedReceiveFolders', [$folder1->id, $folder2->id])
+        ->call('confirmReceiveSelected')
+        ->assertDispatched('sidebar-badges-updated');
+
+    // Task 1 has Next enabled (to Task 2) and shows 1 / 2
+    Volt::actingAs($budgetUser)
+        ->test('admin.document-review-workspace', ['taskId' => $task1->id])
+        ->assertSee('1 / 2')
+        ->assertSee("Next Pending Document ({$task2->tracking_number})")
+        ->assertDontSee('Previous Pending Document');
+
+    // Task 2 has Previous enabled (to Task 1) and shows 2 / 2
+    Volt::actingAs($budgetUser)
+        ->test('admin.document-review-workspace', ['taskId' => $task2->id])
+        ->assertSee('2 / 2')
+        ->assertSee("Previous Pending Document ({$task1->tracking_number})")
+        ->assertDontSee('Next Pending Document');
+
+    // Signing Task 1 auto-advances via redirect to Task 2
+    Volt::actingAs($budgetUser)
+        ->test('admin.document-review-workspace', ['taskId' => $task1->id])
+        ->set('budgetConfirmed', true)
+        ->call('executeApprovalSignature')
+        ->assertRedirect(route('admin.document-workspace', ['taskId' => $task2->id]));
 });

@@ -2,6 +2,7 @@
 
 use Livewire\Volt\Component;
 use App\Models\ApprovalTask;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 
 new #[Layout('layouts.app')] class extends Component
@@ -68,15 +69,7 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         // Auto-select SYSTEM_PR tab by default for verification/approval of PR
-        $sortedAttachments = $this->task->document->attachments->sortBy(function($attach) {
-            return match($attach->attachment_type) {
-                'SYSTEM_PR' => 1,
-                'SYSTEM_COVER_LETTER' => 2,
-                'SYSTEM_ABC' => 3,
-                'SYSTEM_RFQ' => 4,
-                default => 5
-            };
-        })->values();
+        $sortedAttachments = $this->reviewAttachments;
 
         foreach ($sortedAttachments as $index => $attach) {
             if ($attach->attachment_type === 'SYSTEM_PR') {
@@ -89,11 +82,42 @@ new #[Layout('layouts.app')] class extends Component
     public function updatedSelectedQueueTaskId(string $value)
     {
         if ($value !== '' && (int) $value !== (int) $this->task->id) {
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => (int) $value], navigate: true);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => (int) $value]);
         }
     }
 
-    public function getPendingTasksProperty()
+    #[Computed]
+    public function reviewAttachments()
+    {
+        $document = $this->task->document;
+        $hideCoverLetter = $document instanceof \App\Models\ProcurementFolder
+            && !empty($document->gsu_accepted_at);
+
+        return $document->attachments
+            ->reject(function ($attach) use ($hideCoverLetter) {
+                if ($attach->attachment_type === 'SYSTEM_RFQ') {
+                    return true;
+                }
+
+                if ($hideCoverLetter && $attach->attachment_type === 'SYSTEM_COVER_LETTER') {
+                    return true;
+                }
+
+                return false;
+            })
+            ->sortBy(function ($attach) {
+                return match ($attach->attachment_type) {
+                    'SYSTEM_PR' => 1,
+                    'SYSTEM_COVER_LETTER' => 2,
+                    'SYSTEM_ABC' => 3,
+                    default => 5,
+                };
+            })
+            ->values();
+    }
+
+    #[Computed]
+    public function pendingTasks()
     {
         $employeeId = auth()->user()->employee_id;
         if (!$employeeId) {
@@ -105,7 +129,8 @@ new #[Layout('layouts.app')] class extends Component
             ->with(['document.office'])
             ->orderBy('created_at', 'asc')
             ->orderBy('id', 'asc')
-            ->get();
+            ->get()
+            ->values();
     }
 
     protected function findNextPendingTask(?int $excludeTaskId = null): ?ApprovalTask
@@ -139,6 +164,8 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
+        unset($this->pendingTasks, $this->reviewAttachments);
+        $this->dispatch('sidebar-badges-updated');
         $this->dispatch('toast', type: 'success', message: "Document {$this->task->tracking_number} received and logged. Review workspace unlocked.");
     }
 
@@ -208,13 +235,16 @@ new #[Layout('layouts.app')] class extends Component
         $needsForward = in_array($freshStatus, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true);
         $nextTask = $this->findNextPendingTask($this->task->id);
 
+        $this->dispatch('sidebar-badges-updated');
+
         if ($nextTask) {
             $forwardHint = $needsForward ? ' Forward signed documents via Transmittals when finished.' : '';
             session()->flash('success', "Document {$signedRef} approved & signed! Moved to next pending document ({$nextTask->tracking_number}).{$forwardHint}");
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id]);
         }
 
         $this->task->refresh();
+        unset($this->pendingTasks, $this->reviewAttachments);
         $this->hasOlderPending = false;
         $this->oldestPendingTask = null;
         $this->needsTransmittalForward = $needsForward;
@@ -316,12 +346,15 @@ new #[Layout('layouts.app')] class extends Component
         $rejectedRef = $this->task->tracking_number;
         $nextTask = $this->findNextPendingTask($this->task->id);
 
+        $this->dispatch('sidebar-badges-updated');
+
         if ($nextTask) {
             session()->flash('success', "Document {$rejectedRef} returned/rejected. Moved to next pending document ({$nextTask->tracking_number}).");
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id]);
         }
 
         $this->task->refresh();
+        unset($this->pendingTasks, $this->reviewAttachments);
         $this->hasOlderPending = false;
         $this->oldestPendingTask = null;
         $this->completedActionMessage = "Document {$rejectedRef} returned/rejected and pushed back to the originator. No more pending documents remain in your queue.";
@@ -329,7 +362,7 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="p-container-padding bg-background flex flex-col gap-6">
+<div class="p-container-padding bg-background flex flex-col gap-6" wire:key="workspace-task-{{ $task->id }}">
     @section('header_title', 'Document Review')
 
     {{-- Flash Messages --}}
@@ -350,9 +383,11 @@ new #[Layout('layouts.app')] class extends Component
     @php
         $pendingTasks = $this->pendingTasks;
         $pendingCount = $pendingTasks->count();
-        $currentTaskIndex = $pendingTasks->search(fn ($t) => $t->id === $task->id);
-        $prevPendingTask = ($currentTaskIndex !== false && $currentTaskIndex > 0) ? $pendingTasks[$currentTaskIndex - 1] : null;
-        $nextPendingTask = ($currentTaskIndex !== false && $currentTaskIndex < $pendingCount - 1) ? $pendingTasks[$currentTaskIndex + 1] : null;
+        $currentTaskIndex = $pendingTasks->search(fn ($t) => (int) $t->id === (int) $task->id);
+        $prevPendingTask = ($currentTaskIndex !== false && $currentTaskIndex > 0) ? $pendingTasks->get($currentTaskIndex - 1) : null;
+        $nextPendingTask = ($currentTaskIndex !== false && $currentTaskIndex < $pendingCount - 1)
+            ? $pendingTasks->get($currentTaskIndex + 1)
+            : (($currentTaskIndex === false && $pendingCount > 0) ? $pendingTasks->first() : null);
 
         $pendingTaskOptions = [];
         foreach ($pendingTasks as $qTask) {
@@ -379,12 +414,22 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $task->document->request_type_badge_class }}">
                     {{ $task->document->request_type_label }}
                 </span>
+
+                @if(!in_array($task->document->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true))
+                    <a href="{{ route('procurement.rfq.pdf', $task->document->id) }}"
+                       target="_blank"
+                       title="Print Request for Quotation (RFQ)"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] text-xs font-bold transition-colors shadow-xs">
+                        <x-icon name="print" class="text-[16px]" />
+                        <span>Print RFQ</span>
+                    </a>
+                @endif
             @endif
 
             {{-- Compact Pending Document Selector with Prev / Next --}}
             <div class="flex items-center gap-1.5">
                 @if($prevPendingTask)
-                    <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}" wire:navigate
+                    <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}"
                        title="Previous Pending Document ({{ $prevPendingTask->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_left" class="text-[18px]" />
@@ -395,7 +440,7 @@ new #[Layout('layouts.app')] class extends Component
                     </span>
                 @endif
 
-                <div class="w-60 sm:w-64">
+                <div class="w-60 sm:w-64" wire:key="queue-select-{{ $task->id }}">
                     <x-form-select
                         size="sm"
                         icon="pending_actions"
@@ -407,7 +452,7 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
 
                 @if($nextPendingTask)
-                    <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}" wire:navigate
+                    <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}"
                        title="Next Pending Document ({{ $nextPendingTask->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_right" class="text-[18px]" />
@@ -437,15 +482,8 @@ new #[Layout('layouts.app')] class extends Component
             <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 mb-6">
                 <!-- Navigation Tabs Strip -->
                 @php
-                    $allAttachments = $task->document->attachments->sortBy(function($attach) {
-                        return match($attach->attachment_type) {
-                            'SYSTEM_PR' => 1,
-                            'SYSTEM_COVER_LETTER' => 2,
-                            'SYSTEM_ABC' => 3,
-                            'SYSTEM_RFQ' => 4,
-                            default => 5
-                        };
-                    })->values();
+                    $allAttachments = $this->reviewAttachments;
+                    $resolvedTab = $allAttachments->has($activeTab) ? $activeTab : 0;
                 @endphp
                 <div class="flex border-b border-[#eeedf2] bg-[#f9f9fe] p-2 gap-2 overflow-x-auto custom-scrollbar">
                     @foreach($allAttachments as $index => $attach)
@@ -454,12 +492,11 @@ new #[Layout('layouts.app')] class extends Component
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
-                                'SYSTEM_RFQ' => 'RFQ',
                                 default => pathinfo($attach->original_name, PATHINFO_FILENAME)
                             };
                         @endphp
                         <button wire:click="$set('activeTab', {{ $index }})" 
-                                class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $activeTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
+                                class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $resolvedTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
                             <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[16px]" />
                             <span>{{ $displayName }}</span>
                         </button>
@@ -491,19 +528,21 @@ new #[Layout('layouts.app')] class extends Component
                                 <span>Go to Transmittals Page to Receive</span>
                             </a>
                         </div>
-                    @elseif(isset($allAttachments[$activeTab]))
+                    @elseif(isset($allAttachments[$resolvedTab]))
                         @php
-                            $activeAttach = $allAttachments[$activeTab];
+                            $activeAttach = $allAttachments[$resolvedTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
                         @endphp
                         @if($isImage)
-                            <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0">
+                            <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0"
+                                 wire:key="doc-img-{{ $task->id }}-{{ $activeAttach->id }}">
                                 <img src="{{ route('admin.file-stream', $activeAttach->id) }}"
                                      class="max-w-full max-h-full object-contain shadow-md rounded-xl border border-[#c3c6d1]"
                                      alt="{{ $activeAttach->original_name }}"/>
                             </div>
                         @else
-                            <iframe src="{{ route('admin.file-stream', $activeAttach->id) }}" 
+                            <iframe wire:key="doc-iframe-{{ $task->id }}-{{ $activeAttach->id }}"
+                                    src="{{ route('admin.file-stream', $activeAttach->id) }}" 
                                     class="w-full h-full border-0 absolute inset-0" 
                                     loading="lazy"></iframe>
                         @endif

@@ -127,6 +127,7 @@ class CuProcessorDesk extends Component
                     : "Transmittal {$updated->transmittal_number} fully received. All included PRs are now in your Check & Stamp queue."
             );
             $this->activeTab = 'stamping';
+            $this->dispatch('sidebar-badges-updated');
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());
         }
@@ -146,6 +147,7 @@ class CuProcessorDesk extends Component
             $service->receiveTransmittal($transmittal, $actor->id);
             session()->flash('status', "Transmittal {$transmittal->transmittal_number} received. All included PRs are now in your Check & Stamp queue.");
             $this->activeTab = 'stamping';
+            $this->dispatch('sidebar-badges-updated');
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());
         }
@@ -200,6 +202,7 @@ class CuProcessorDesk extends Component
             ], $actor->id);
 
             $this->closeStampModal();
+            $this->dispatch('sidebar-badges-updated');
             session()->flash('status', "PR {$folder->pr_number} checked and stamped by CU Admin Officer. Ready for transmittal to Budget Officer.");
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());
@@ -241,6 +244,7 @@ class CuProcessorDesk extends Component
             $this->selectedForBudget = [];
             $this->forwardRemarks = '';
             session()->flash('status', "Transmittal {$transmittal->transmittal_number} created and {$count} stamped PR(s) forwarded to the Budget Officer for budget checking & signature.");
+            $this->dispatch('sidebar-badges-updated');
             $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
         } catch (\Exception $e) {
             session()->flash('error', $e->getMessage());

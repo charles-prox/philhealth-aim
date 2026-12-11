@@ -39,6 +39,9 @@
                     <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $doc->overall_purpose ?: '—' }}</td>
                     <td class="p-table-cell-padding">
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#eeedf2] text-[#001e40]">{{ $doc->status_label }}</span>
+                        @if ($doc->status_subtext)
+                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $doc->status_subtext }}</div>
+                        @endif
                     </td>
                     <td class="p-table-cell-padding text-right font-bold text-[#001e40]">₱{{ number_format($doc->prItems->sum('estimated_total_cost'), 2) }}</td>
                 </tr>

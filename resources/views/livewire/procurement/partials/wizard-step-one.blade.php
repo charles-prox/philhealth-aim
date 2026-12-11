@@ -169,9 +169,14 @@
                                             ];
                                             $color = $statusColors[$first->status] ?? 'bg-blue-50 text-blue-700 border border-blue-200';
                                         @endphp
-                                        <span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider {{ $color }}">
-                                            {{ $first->status_label }}
-                                        </span>
+                                        <div class="text-right">
+                                            <span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider {{ $color }}">
+                                                {{ $first->status_label }}
+                                            </span>
+                                            @if($first->status_subtext)
+                                                <div class="text-[10px] text-[#43474f] mt-0.5 leading-tight">{{ $first->status_subtext }}</div>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
 

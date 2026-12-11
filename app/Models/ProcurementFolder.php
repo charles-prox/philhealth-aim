@@ -563,17 +563,11 @@ class ProcurementFolder extends Model
     {
         if ($this->status === 'ROUTING') {
             if (empty($this->recommended_signed_at)) {
-                $name = $this->currentSignatory?->fullname ?? 'Recommending Officer';
-
-                return "For Recommending Review — {$name}";
+                return 'For Recommending Review';
             } elseif (empty($this->budget_signed_at)) {
-                $name = $this->currentSignatory?->fullname ?? 'Budget Officer';
-
-                return "For Budget Officer Sign — {$name}";
+                return 'For Budget Officer Sign';
             } else {
-                $name = $this->currentSignatory?->fullname ?? 'Approving Officer';
-
-                return "For Final Approval — {$name}";
+                return 'For Final Approval';
             }
         }
 
@@ -599,6 +593,15 @@ class ProcurementFolder extends Model
         ];
 
         return $statuses[$this->status] ?? str_replace('_', ' ', $this->status);
+    }
+
+    public function getStatusSubtextAttribute(): ?string
+    {
+        if ($this->status === 'ROUTING') {
+            return $this->currentSignatory?->fullname ?: null;
+        }
+
+        return null;
     }
 
     public function getRequestTypeMetaAttribute(): array

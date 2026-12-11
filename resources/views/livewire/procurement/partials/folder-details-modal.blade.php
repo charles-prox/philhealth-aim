@@ -9,12 +9,17 @@
             <div class="bg-white px-6 py-4 flex justify-between items-center border-b border-[#eeedf2] rounded-t-xl flex-shrink-0">
                 <div class="flex items-center gap-3">
                     <h3 class="text-sm font-bold text-[#001e40] uppercase tracking-wider">Purchase Request Details</h3>
-                    <span class="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider
-                        {{ $vf->status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 
-                           (in_array($vf->status, ['CANCELLED', 'CANCELLED_BY_USER']) ? 'bg-rose-50 text-rose-700 border border-rose-200' : 
-                           ($vf->status === 'DRAFT' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200')) }}">
-                        {{ $vf->status_label }}
-                    </span>
+                    <div>
+                        <span class="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider
+                            {{ $vf->status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 
+                               (in_array($vf->status, ['CANCELLED', 'CANCELLED_BY_USER']) ? 'bg-rose-50 text-rose-700 border border-rose-200' : 
+                               ($vf->status === 'DRAFT' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200')) }}">
+                            {{ $vf->status_label }}
+                        </span>
+                        @if($vf->status_subtext)
+                            <div class="text-[10px] text-[#43474f] mt-0.5 leading-tight">{{ $vf->status_subtext }}</div>
+                        @endif
+                    </div>
                     <span class="font-mono text-xs text-[#43474f]/70 bg-[#eeedf2]/50 px-2 py-0.5 rounded border border-[#c3c6d1] font-bold">{{ $vf->tracking_number }}</span>
                 </div>
                 <div class="flex items-center gap-2">

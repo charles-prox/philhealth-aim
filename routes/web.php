@@ -188,8 +188,9 @@ Route::get('/api/search', function () {
                 $q->orWhere('id', $matchingId);
             }
         })
+        ->with('currentSignatory:id,fullname')
         ->limit(5)
-        ->get(['id', 'pr_number', 'tracking_number', 'overall_purpose', 'requesting_unit', 'status']);
+        ->get(['id', 'pr_number', 'tracking_number', 'overall_purpose', 'requesting_unit', 'status', 'current_signatory_id', 'recommended_signed_at', 'budget_signed_at']);
 
     $folders = $foldersQuery->map(fn ($f) => [
         'id' => $f->id,
@@ -198,6 +199,7 @@ Route::get('/api/search', function () {
         'unit' => $f->requesting_unit,
         'status' => $f->status,
         'status_label' => $f->status_label ?? $f->status,
+        'status_subtext' => $f->status_subtext,
         'security_code' => 'TRK-' . strtoupper(substr(md5($f->id), 0, 12)),
         'url' => $redirectBase . '?search=' . urlencode($f->pr_number ?: $f->tracking_number),
     ]);

@@ -96,6 +96,9 @@
                                         <span class="px-2.5 py-0.5 bg-[#eeedf2] text-[#001e40] text-[10px] font-bold rounded-full uppercase">
                                             {{ $folder->status_label }}
                                         </span>
+                                        @if($folder->status_subtext)
+                                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $folder->status_subtext }}</div>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty

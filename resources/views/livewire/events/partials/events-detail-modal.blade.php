@@ -13,9 +13,14 @@
                             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $activeEvent['badge_class'] }}">
                                 {{ $activeEvent['status_group_label'] }}
                             </span>
-                            <span class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider bg-[#eeedf2] px-2 py-0.5 rounded-full">
-                                {{ $activeEvent['status_label'] }}
-                            </span>
+                            <div>
+                                <span class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider bg-[#eeedf2] px-2 py-0.5 rounded-full">
+                                    {{ $activeEvent['status_label'] }}
+                                </span>
+                                @if (!empty($activeEvent['status_subtext']))
+                                    <div class="text-[10px] text-[#43474f] mt-0.5 leading-tight">{{ $activeEvent['status_subtext'] }}</div>
+                                @endif
+                            </div>
                         </div>
                         <p class="text-xs text-[#43474f] mt-0.5 truncate">{{ $activeEvent['category'] }}</p>
                     </div>

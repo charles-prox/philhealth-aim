@@ -123,6 +123,7 @@ new #[Layout('layouts.app')] class extends Component
         $freshFolder = $this->folder->fresh();
         \App\Jobs\GenerateProcurementDocumentsJob::dispatchSync($freshFolder);
         app(\App\Services\TransmittalService::class)->notifyReadyToForward($freshFolder);
+        $this->dispatch('sidebar-badges-updated');
 
         session()->flash('status', 'Purchase Request signed! Select it below to create a Transmittal Slip (print 2 copies) and forward it to the Recommending Officer.');
 

@@ -114,6 +114,9 @@
                                             $color = $statusColors[$folder->status] ?? 'bg-gray-100 text-gray-800';
                                         @endphp
                                         <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase {{ $color }}">{{ $folder->status_label }}</span>
+                                        @if($folder->status_subtext)
+                                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $folder->status_subtext }}</div>
+                                        @endif
                                     </td>
                                     <td class="p-table-cell-padding text-right">
                                         <div class="relative inline-block text-left" x-data="{ open: false, coords: { top: 0, left: 0 } }">

@@ -99,6 +99,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $transmittalService->receiveApprovalTask($task, $employeeId, auth()->id());
 
+        $this->dispatch('sidebar-badges-updated');
         $this->dispatch('toast', type: 'success', message: "Document {$task->tracking_number} received and logged. You may now open and review it.");
     }
 

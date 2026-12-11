@@ -3,6 +3,7 @@
 use Livewire\Volt\Component;
 use App\Models\ProcurementFolder;
 use App\Models\ProcurementLog;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Illuminate\Support\Facades\DB;
 
@@ -58,16 +59,8 @@ new #[Layout('layouts.app')] class extends Component
         $this->checklist = $transmittalService->buildAttachmentChecklist($this->folder);
         $this->checkedItems = [];
 
-        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, SYSTEM_RFQ, then others
-        $sortedAttachments = $this->folder->attachments->sortBy(function($attach) {
-            return match($attach->attachment_type) {
-                'SYSTEM_PR' => 1,
-                'SYSTEM_COVER_LETTER' => 2,
-                'SYSTEM_ABC' => 3,
-                'SYSTEM_RFQ' => 4,
-                default => 5
-            };
-        })->values();
+        // Sort attachments: SYSTEM_PR, SYSTEM_COVER_LETTER, SYSTEM_ABC, then user attachments (RFQ excluded from review tabs)
+        $sortedAttachments = $this->reviewAttachments;
 
         // Auto-select the SYSTEM_PR tab if it exists
         foreach ($sortedAttachments as $index => $attach) {
@@ -84,18 +77,36 @@ new #[Layout('layouts.app')] class extends Component
     public function updatedSelectedQueueFolderId(string $value)
     {
         if ($value !== '' && $value !== (string) $this->folder->id) {
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $value], navigate: true);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $value]);
         }
     }
 
-    public function getPendingQueueProperty()
+    #[Computed]
+    public function reviewAttachments()
+    {
+        return $this->folder->attachments
+            ->reject(fn ($attach) => $attach->attachment_type === 'SYSTEM_RFQ')
+            ->sortBy(function ($attach) {
+                return match ($attach->attachment_type) {
+                    'SYSTEM_PR' => 1,
+                    'SYSTEM_COVER_LETTER' => 2,
+                    'SYSTEM_ABC' => 3,
+                    default => 5,
+                };
+            })
+            ->values();
+    }
+
+    #[Computed]
+    public function pendingQueue()
     {
         return ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')
             ->with(['office:id,name,acronym'])
             ->orderByRaw('CASE WHEN gsu_received_at IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('created_at', 'asc')
             ->orderBy('id', 'asc')
-            ->get(['id', 'tracking_number', 'pr_number', 'office_id', 'requesting_unit', 'gsu_received_at', 'created_at']);
+            ->get(['id', 'tracking_number', 'pr_number', 'office_id', 'requesting_unit', 'gsu_received_at', 'created_at'])
+            ->values();
     }
 
     protected function findNextPendingFolder(?string $excludeFolderId = null): ?ProcurementFolder
@@ -158,6 +169,8 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->folder = $transmittalService->receiveFolderInGsu($this->folder, $actor->id, auth()->id());
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'office', 'gsuReceivedBy']);
+        unset($this->pendingQueue, $this->reviewAttachments);
+        $this->dispatch('sidebar-badges-updated');
         $this->dispatch('toast', type: 'success', message: "PR {$this->folder->tracking_number} received in GSU and logged. Attachment checklist unlocked.");
     }
 
@@ -209,14 +222,16 @@ new #[Layout('layouts.app')] class extends Component
 
         $assignedNo = $this->prNumber;
         $nextFolder = $this->findNextPendingFolder($this->folder->id);
+        $this->dispatch('sidebar-badges-updated');
 
         if ($nextFolder) {
             session()->flash('success', "Verified & assigned official PR Number {$assignedNo}! Automatically moved to next pending request ({$nextFolder->tracking_number}).");
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id]);
         }
 
         $this->folder->refresh();
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        unset($this->pendingQueue, $this->reviewAttachments);
         $this->completedState = 'VERIFIED';
         $this->assignedPrNumber = $assignedNo;
         $this->completedMessage = "Checklist verified & official PR Number {$assignedNo} assigned! All pending GSU requests have been processed. You can now forward verified PRs to CU via Transmittals.";
@@ -258,21 +273,23 @@ new #[Layout('layouts.app')] class extends Component
 
         $returnedRef = $this->folder->tracking_number;
         $nextFolder = $this->findNextPendingFolder($this->folder->id);
+        $this->dispatch('sidebar-badges-updated');
 
         if ($nextFolder) {
             session()->flash('success', "PR {$returnedRef} returned for compliance. Automatically moved to next pending request ({$nextFolder->tracking_number}).");
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id]);
         }
 
         $this->folder->refresh();
         $this->folder->load(['attachments', 'prItems.appLineItem', 'logs', 'requestedBy', 'recommendedBy', 'office']);
+        unset($this->pendingQueue, $this->reviewAttachments);
         $this->completedState = 'RETURNED';
         $this->completedMessage = "Purchase Request {$returnedRef} returned to the requesting office for compliance. No more pending GSU requests remain.";
         $this->dispatch('toast', type: 'success', message: "PR {$returnedRef} returned for compliance.");
     }
 }; ?>
 
-<div class="p-container-padding bg-background flex flex-col gap-6">
+<div class="p-container-padding bg-background flex flex-col gap-6" wire:key="gsu-review-{{ $folder->id }}">
     @section('header_title', 'GSU Inbox — Document Review')
 
     {{-- Flash Messages --}}
@@ -291,9 +308,11 @@ new #[Layout('layouts.app')] class extends Component
     @php
         $pendingQueue = $this->pendingQueue;
         $queueCount = $pendingQueue->count();
-        $currentIndex = $pendingQueue->search(fn ($item) => $item->id === $folder->id);
-        $prevPending = ($currentIndex !== false && $currentIndex > 0) ? $pendingQueue[$currentIndex - 1] : null;
-        $nextPending = ($currentIndex !== false && $currentIndex < $queueCount - 1) ? $pendingQueue[$currentIndex + 1] : null;
+        $currentIndex = $pendingQueue->search(fn ($item) => (string) $item->id === (string) $folder->id);
+        $prevPending = ($currentIndex !== false && $currentIndex > 0) ? $pendingQueue->get($currentIndex - 1) : null;
+        $nextPending = ($currentIndex !== false && $currentIndex < $queueCount - 1)
+            ? $pendingQueue->get($currentIndex + 1)
+            : (($currentIndex === false && $queueCount > 0) ? $pendingQueue->first() : null);
 
         $queueOptions = [];
         foreach ($pendingQueue as $qFolder) {
@@ -316,10 +335,20 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="text-xs text-emerald-800 font-mono font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">{{ $folder->pr_number }}</span>
             @endif
 
+            @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'], true))
+                <a href="{{ route('procurement.rfq.pdf', $folder->id) }}"
+                   target="_blank"
+                   title="Print Request for Quotation (RFQ)"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] text-xs font-bold transition-colors shadow-xs">
+                    <x-icon name="print" class="text-[16px]" />
+                    <span>Print RFQ</span>
+                </a>
+            @endif
+
             {{-- Compact Pending Tracking Number Selector with Prev / Next --}}
             <div class="flex items-center gap-1.5">
                 @if($prevPending)
-                    <a href="{{ route('procurement.gsu.review', $prevPending->id) }}" wire:navigate
+                    <a href="{{ route('procurement.gsu.review', $prevPending->id) }}"
                        title="Previous Pending Document ({{ $prevPending->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_left" class="text-[18px]" />
@@ -330,7 +359,7 @@ new #[Layout('layouts.app')] class extends Component
                     </span>
                 @endif
 
-                <div class="w-60 sm:w-64">
+                <div class="w-60 sm:w-64" wire:key="gsu-queue-select-{{ $folder->id }}">
                     <x-form-select
                         size="sm"
                         icon="pending_actions"
@@ -342,7 +371,7 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
 
                 @if($nextPending)
-                    <a href="{{ route('procurement.gsu.review', $nextPending->id) }}" wire:navigate
+                    <a href="{{ route('procurement.gsu.review', $nextPending->id) }}"
                        title="Next Pending Document ({{ $nextPending->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_right" class="text-[18px]" />
@@ -386,15 +415,8 @@ new #[Layout('layouts.app')] class extends Component
             <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 mb-6">
 
                 @php
-                    $allAttachments = $folder->attachments->sortBy(function($attach) {
-                        return match($attach->attachment_type) {
-                            'SYSTEM_PR' => 1,
-                            'SYSTEM_COVER_LETTER' => 2,
-                            'SYSTEM_ABC' => 3,
-                            'SYSTEM_RFQ' => 4,
-                            default => 5
-                        };
-                    })->values();
+                    $allAttachments = $this->reviewAttachments;
+                    $resolvedTab = $allAttachments->has($activeTab) ? $activeTab : 0;
                 @endphp
                 <div class="flex border-b border-[#eeedf2] bg-[#f9f9fe] p-2 gap-2 overflow-x-auto custom-scrollbar">
                     @forelse($allAttachments as $index => $attach)
@@ -403,12 +425,11 @@ new #[Layout('layouts.app')] class extends Component
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
-                                'SYSTEM_RFQ' => 'RFQ',
                                 default => pathinfo($attach->original_name, PATHINFO_FILENAME)
                             };
                         @endphp
                         <button wire:click="$set('activeTab', {{ $index }})"
-                                class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $activeTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
+                                class="px-3.5 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shrink-0 {{ $resolvedTab == $index ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
                             <x-icon :name="str_starts_with($attach->attachment_type, 'SYSTEM_') ? 'auto_stories' : 'description'" class="text-[16px]" />
                             <span>{{ $displayName }}</span>
                         </button>
@@ -435,19 +456,21 @@ new #[Layout('layouts.app')] class extends Component
                                 <span>Go to Transmittals Page to Receive</span>
                             </a>
                         </div>
-                    @elseif(isset($allAttachments[$activeTab]))
+                    @elseif(isset($allAttachments[$resolvedTab]))
                         @php
-                            $activeAttach = $allAttachments[$activeTab];
+                            $activeAttach = $allAttachments[$resolvedTab];
                             $isImage = str_starts_with($activeAttach->mime_type, 'image/');
                         @endphp
                         @if($isImage)
-                            <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0">
+                            <div class="w-full h-full flex items-center justify-center p-4 bg-[#f4f3f8] overflow-auto absolute inset-0"
+                                 wire:key="gsu-doc-img-{{ $folder->id }}-{{ $activeAttach->id }}">
                                 <img src="{{ route('admin.file-stream', $activeAttach->id) }}"
                                      class="max-w-full max-h-full object-contain shadow-md rounded-xl border border-[#c3c6d1]"
                                      alt="{{ $activeAttach->original_name }}"/>
                             </div>
                         @else
-                            <iframe src="{{ route('admin.file-stream', $activeAttach->id) }}"
+                            <iframe wire:key="gsu-doc-iframe-{{ $folder->id }}-{{ $activeAttach->id }}"
+                                    src="{{ route('admin.file-stream', $activeAttach->id) }}"
                                     class="w-full h-full border-0 absolute inset-0"
                                     loading="lazy"></iframe>
                         @endif

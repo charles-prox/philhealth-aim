@@ -359,9 +359,11 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
     $renderedPr = view('pdf.templates.purchase-request', ['folder' => $freshFolder1->load(['office', 'prItems', 'cuStampedBy', 'budgetSignedBy', 'requestedBy', 'recommendedBy', 'approvedBy'])])->render();
     $renderedAbc = view('pdf.templates.approved-budget-contract', ['folder' => $freshFolder1])->render();
     expect($renderedPr)
-        ->toContain($this->cuEmp->fullname)
+        ->not->toContain('Checked &amp; Stamped by CU Admin Officer')
+        ->not->toContain('STAMPED BY CU ADMIN OFFICER')
         ->toContain($this->budgetEmp->fullname)
-        ->toContain('5020301001 - Office Supplies Expenses')
+        ->toContain('5020301001')
+        ->not->toContain('Office Supplies Expenses')
         ->toContain('A.XII.f.X.b.02')
         ->and($renderedAbc)->toContain('Certified funded in COB:')->toContain($this->budgetEmp->fullname);
 

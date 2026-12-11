@@ -210,6 +210,7 @@ class TransmittalsPortal extends Component
                 ? "Received {$receivedCount} document(s) under {$updated->transmittal_number}. {$remaining} document(s) remain pending delivery."
                 : "All documents under {$updated->transmittal_number} received and logged.";
 
+            $this->dispatch('sidebar-badges-updated');
             $this->dispatch('toast', type: 'success', message: $msg);
         } catch (\Exception $e) {
             $this->dispatch('toast', type: 'error', message: $e->getMessage());
@@ -242,6 +243,7 @@ class TransmittalsPortal extends Component
 
         try {
             $service->receiveTransmittal($transmittal, $employeeId, $user->id);
+            $this->dispatch('sidebar-badges-updated');
             $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} received and logged. Remember to keep 1 signed copy and return 1 signed copy to the forwarding officer.");
         } catch (\Exception $e) {
             $this->dispatch('toast', type: 'error', message: $e->getMessage());
@@ -312,6 +314,7 @@ class TransmittalsPortal extends Component
             $this->lastCreatedTransmittalTo = $transmittal->to_office;
             $this->activeTab = 'outgoing';
 
+            $this->dispatch('sidebar-badges-updated');
             $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} document(s). Print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).");
             $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
         } catch (\Exception $e) {
@@ -367,6 +370,7 @@ class TransmittalsPortal extends Component
             $this->lastCreatedTransmittalTo = $transmittal->to_office;
             $this->activeTab = 'outgoing';
 
+            $this->dispatch('sidebar-badges-updated');
             $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} document(s). Print 2 copies for signature (1 for receiving officer, 1 for forwarding officer).");
             $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
         } catch (\Exception $e) {

@@ -286,6 +286,7 @@ class EventCalendarService
             'pr_number' => $folder->pr_number,
             'status' => $folder->status,
             'status_label' => $folder->status_label,
+            'status_subtext' => $folder->status_subtext,
             'status_group' => $group,
             'status_group_label' => $meta['label'],
             'pill_class' => $meta['pill'],
