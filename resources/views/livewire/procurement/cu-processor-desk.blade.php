@@ -8,37 +8,26 @@
         <x-alert type="error">{{ session('error') }}</x-alert>
     @endif
 
-    {{-- Metric Cards (matches Approval Desk) --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <x-icon name="pending_actions" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending Action</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $stats['pending'] }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center text-green-700">
-                <x-icon name="verified_user" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Checked &amp; Stamped</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $stats['stamped'] }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center text-teal-700">
-                <x-icon name="send" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Ready to Forward</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $stats['ready_to_forward'] }}</h3>
-            </div>
-        </div>
+    {{-- Compact Standard KPI Strip --}}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <x-kpi-card
+            label="Pending Action"
+            :value="number_format($stats['pending'])"
+            icon="pending_actions"
+            color="amber"
+        />
+        <x-kpi-card
+            label="Checked &amp; Stamped"
+            :value="number_format($stats['stamped'])"
+            icon="verified_user"
+            color="emerald"
+        />
+        <x-kpi-card
+            label="Ready to Forward"
+            :value="number_format($stats['ready_to_forward'])"
+            icon="send"
+            color="teal"
+        />
     </div>
 
     {{-- Main Document Table --}}

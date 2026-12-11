@@ -1,35 +1,26 @@
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'Canvassing & Abstract of Canvass Desk')
 
-    {{-- Metric Cards (aligned with Approval Desk) --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <x-icon name="pending_actions" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">For Regional Canvass</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $stats['for_canvassing'] }}</h3>
-            </div>
-        </div>
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-[#001e40]">
-                <x-icon name="gavel" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">For AOC Creation</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $stats['for_aoc'] }}</h3>
-            </div>
-        </div>
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
-                <x-icon name="verified_user" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Signed AOCs</p>
-                <h3 class="text-2xl font-bold text-emerald-700 mt-0.5">{{ $stats['awarded'] }}</h3>
-            </div>
-        </div>
+    {{-- Compact Standard KPI Strip --}}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <x-kpi-card
+            label="For Regional Canvass"
+            :value="number_format($stats['for_canvassing'])"
+            icon="pending_actions"
+            color="amber"
+        />
+        <x-kpi-card
+            label="For AOC Creation"
+            :value="number_format($stats['for_aoc'])"
+            icon="gavel"
+            color="navy"
+        />
+        <x-kpi-card
+            label="Signed AOCs"
+            :value="number_format($stats['awarded'])"
+            icon="verified_user"
+            color="emerald"
+        />
     </div>
 
     <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">

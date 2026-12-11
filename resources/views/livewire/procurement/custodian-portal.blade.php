@@ -16,11 +16,15 @@ new #[Layout('layouts.app')] class extends Component
 
     public function mount(): void
     {
+        $user = auth()->user();
         // Office Heads: read-only view to track their office's requests
-        // Admin Designates: full create/edit/submit access
-        // Admin & Procurement Officer: full access to both portals
-        if (!auth()->user()->hasAnyRole(['Admin Designate', 'Office Head', 'Admin', 'Procurement Officer'])) {
+        // Admin Designates, Canvassers, Regional Canvasser, Admin & Procurement Officer: portal access
+        if (!$user || !$user->hasAnyRole(['Admin Designate', 'Office Head', 'Admin', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized access.');
+        }
+
+        if (request()->boolean('create') && !$this->isReadOnly()) {
+            $this->openNewPr();
         }
     }
 
@@ -40,9 +44,9 @@ new #[Layout('layouts.app')] class extends Component
     /** Office Heads are read-only: they can view PRs but not create/edit/submit/delete. */
     public function isReadOnly(): bool
     {
-        // Only Office Head (without Admin override) is read-only
+        // Only Office Head (without Admin / creator roles) is read-only
         return auth()->user()->hasRole('Office Head')
-            && !auth()->user()->hasAnyRole(['Admin', 'Procurement Officer']);
+            && !auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Regional Canvasser']);
     }
 
     #[On('pr-created')]
@@ -102,7 +106,7 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -127,7 +131,7 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -321,35 +325,29 @@ new #[Layout('layouts.app')] class extends Component
         $isOfficeHead = $user->hasRole('Office Head') && !$isAdmin;
 
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
-        $canFilterOffices = $user->canFilterByAllOffices();
+        $canFilterOffices = $user->canViewAllOfficesInPrTracker();
         $showEndUserColumn = $user->isOfficerViewer();
 
         $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office']);
 
-        // Enforce RBAC Database Scoping
+        // Enforce strict PR Tracker Scoping: ONLY Admin and Regional Canvasser can view all offices
         if ($canFilterOffices) {
-            // Officers with cross-office visibility can see all PRs and filter by office
             if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
                 $query->where('office_id', (int) $this->officeFilter);
             }
-        } elseif ($isOfficeHead) {
-            // Office Heads: see PRs from their office/division or where they are a signatory
-            $query->where(function($q) use ($user, $employeeId, $employee) {
-                $q->where('requested_by_id', $employeeId)
-                  ->orWhere('current_signatory_id', $employeeId);
-                if ($user->office_id) {
-                    $q->orWhere('office_id', $user->office_id);
-                }
-                if ($employee?->office_division) {
-                    $q->orWhere('requesting_unit', $employee->office_division);
-                }
-            });
         } else {
-            // Document Custodian: strictly PRs they personally created
-            $query->where(function ($q) use ($user, $employeeId) {
-                $q->where('created_by_id', $user->id);
-                if ($employeeId) {
-                    $q->orWhere('requested_by_id', $employeeId);
+            // Non-admin / non-Regional-Canvasser users see strictly PRs from their same office (or created/requested by them if no office_id)
+            $query->where(function ($q) use ($user, $employeeId, $employee) {
+                if ($user->office_id) {
+                    $q->where('office_id', $user->office_id);
+                } else {
+                    $q->where('created_by_id', $user->id);
+                    if ($employeeId) {
+                        $q->orWhere('requested_by_id', $employeeId);
+                    }
+                }
+                if ($employee?->office_division && !$user->office_id) {
+                    $q->orWhere('requesting_unit', $employee->office_division);
                 }
             });
         }
@@ -378,37 +376,29 @@ new #[Layout('layouts.app')] class extends Component
 
         $folders = $query->orderBy('created_at', 'desc')->paginate(10);
 
-        // KPI counts scoped by role and office filter
+        // KPI counts matching the exact PR tracker office scope
         if ($canFilterOffices) {
             $baseScope = ProcurementFolder::query();
             if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
                 $baseScope->where('office_id', (int) $this->officeFilter);
             }
-            $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
-            $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
-        } elseif ($isOfficeHead) {
-            $baseScope = ProcurementFolder::where(function($q) use ($user, $employeeId, $employee) {
-                $q->where('requested_by_id', $employeeId)
-                  ->orWhere('current_signatory_id', $employeeId);
-                if ($user->office_id) {
-                    $q->orWhere('office_id', $user->office_id);
-                }
-                if ($employee?->office_division) {
-                    $q->orWhere('requesting_unit', $employee->office_division);
-                }
-            });
-            $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
-            $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
         } else {
-            $baseScope = ProcurementFolder::where(function ($q) use ($user, $employeeId) {
-                $q->where('created_by_id', $user->id);
-                if ($employeeId) {
-                    $q->orWhere('requested_by_id', $employeeId);
+            $baseScope = ProcurementFolder::where(function ($q) use ($user, $employeeId, $employee) {
+                if ($user->office_id) {
+                    $q->where('office_id', $user->office_id);
+                } else {
+                    $q->where('created_by_id', $user->id);
+                    if ($employeeId) {
+                        $q->orWhere('requested_by_id', $employeeId);
+                    }
+                    if ($employee?->office_division) {
+                        $q->orWhere('requesting_unit', $employee->office_division);
+                    }
                 }
             });
-            $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
-            $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
         }
+        $totalActive = (clone $baseScope)->whereNotIn('status', ['PO_RELEASED'])->count();
+        $totalPending = (clone $baseScope)->where('status', 'DRAFT')->count();
 
         // APP gate check
         $currentYear = \App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
@@ -436,8 +426,6 @@ new #[Layout('layouts.app')] class extends Component
     @push('header_actions')
         @if($isCreatingPr)
             <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
-        @elseif($appGateCleared && !$isReadOnly)
-            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
         @elseif($isReadOnly)
             <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9c4]/80 border border-[#fbc02d]/30 text-[#f57f17] rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm">
                 <x-icon name="visibility" class="text-[14px]" />

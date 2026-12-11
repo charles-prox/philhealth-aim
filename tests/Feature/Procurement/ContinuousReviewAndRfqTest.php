@@ -693,7 +693,7 @@ it('keeps ROUTING status_label concise and exposes current signatory in status_s
     $recommending->setRelation('currentSignatory', $officer);
 
     expect($recommending->status_label)->toBe('For Recommending Review')
-        ->and($recommending->status_subtext)->toBe('ALIAH B. ASUM');
+        ->and($recommending->status_subtext)->toBe('ALIAH B. ASUM · Comptrollership Unit');
 
     $budget = new ProcurementFolder([
         'status' => 'ROUTING',
@@ -703,7 +703,7 @@ it('keeps ROUTING status_label concise and exposes current signatory in status_s
     $budget->setRelation('currentSignatory', $officer);
 
     expect($budget->status_label)->toBe('For Budget Officer Sign')
-        ->and($budget->status_subtext)->toBe('ALIAH B. ASUM');
+        ->and($budget->status_subtext)->toBe('ALIAH B. ASUM · Budget Unit');
 
     $final = new ProcurementFolder([
         'status' => 'ROUTING',
@@ -714,7 +714,7 @@ it('keeps ROUTING status_label concise and exposes current signatory in status_s
     $final->setRelation('currentSignatory', $officer);
 
     expect($final->status_label)->toBe('For Final Approval')
-        ->and($final->status_subtext)->toBe('ALIAH B. ASUM');
+        ->and($final->status_subtext)->toBe('ALIAH B. ASUM · Comptrollership Unit');
 });
 
 it('renders cleaned comptrollership stamp and 12-hour DIGITALLY SIGNED format without seconds across PR, ABC, and Cover Letter templates', function () {

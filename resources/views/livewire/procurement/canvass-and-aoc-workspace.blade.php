@@ -4,7 +4,7 @@
 
     {{-- Top Breadcrumb & Summary Actions --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="{{ auth()->user()->isRegionalCanvasser() ? route('procurement.canvassing') : (auth()->user()->hasAnyRole(['Admin', 'Procurement Officer']) ? route('procurement.admin') : route('procurement.portal')) }}"
+        <a href="{{ (auth()->user()->isRegionalCanvasser() || auth()->user()->hasRole('Procurement Officer')) ? route('procurement.canvassing') : route('procurement.portal') }}"
            wire:navigate
            class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />

@@ -583,7 +583,7 @@ class ProcurementFolder extends Model
             return true;
         }
 
-        if ($user->hasAnyRole(['Admin', 'Procurement Officer', 'Canvasser'])) {
+        if ($user->hasAnyRole(['Admin', 'Procurement Officer', 'Regional Canvasser', 'Canvasser'])) {
             return true;
         }
 
@@ -647,7 +647,7 @@ class ProcurementFolder extends Model
             return true;
         }
 
-        if ($user->hasAnyRole(['Procurement Officer', 'Canvasser'])) {
+        if ($user->hasAnyRole(['Procurement Officer', 'Regional Canvasser', 'Canvasser'])) {
             return true;
         }
 
@@ -701,11 +701,39 @@ class ProcurementFolder extends Model
 
     public function getStatusSubtextAttribute(): ?string
     {
-        if ($this->status === 'ROUTING') {
-            return $this->currentSignatory?->fullname ?: null;
+        if (in_array($this->status, ['CANCELLED', 'CANCELLED_BY_USER'], true)) {
+            return null;
         }
 
-        return null;
+        if ($this->status === 'ROUTING') {
+            $name = $this->currentSignatory?->fullname;
+            if (empty($this->recommended_signed_at)) {
+                $office = $this->currentSignatory?->office_division ?: $this->office_display_label;
+            } elseif (empty($this->budget_signed_at)) {
+                $office = 'Budget Unit';
+            } else {
+                $office = $this->currentSignatory?->office_division ?: 'Approving Office';
+            }
+
+            if ($name && $office && $office !== '—') {
+                return "{$name} · {$office}";
+            }
+
+            return $name ?: ($office !== '—' ? $office : null);
+        }
+
+        return match ($this->status) {
+            'DRAFT', 'CREATOR_SIGNED', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE' => $this->office_display_label !== '—' ? $this->office_display_label : null,
+            'RECOMMENDED_SIGNED' => $this->recommendedBy?->office_division ?: ($this->office_display_label !== '—' ? $this->office_display_label : 'Recommending Office'),
+            'SUBMITTED_TO_GSU', 'READY_FOR_TRANSMITTAL', 'AWAITING_RFQS', 'AWARDED', 'PO_RELEASED' => 'GSU (Procurement)',
+            'FOR_CU_RECEIVING', 'CU_PROCESSING', 'CU_STAMPED' => 'Comptrollership Unit',
+            'BUDGET_SIGNED' => 'Budget Unit (CU)',
+            'FOR_CANVASSING', 'FOR_AOC', 'RFQ', 'RFQ_SENT' => 'GSU — Regional Canvasser',
+            'APPROVED' => !is_null($this->returned_to_procurement_at)
+                ? 'GSU (Procurement)'
+                : ($this->approvedBy?->office_division ?: 'Approving Office'),
+            default => $this->office_display_label !== '—' ? $this->office_display_label : null,
+        };
     }
 
     public function getRequestTypeMetaAttribute(): array

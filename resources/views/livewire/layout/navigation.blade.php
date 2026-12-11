@@ -103,7 +103,7 @@ new class extends Component
                 Procurement Portal
             </x-sidebar-link>
         @else
-            @hasanyrole('Admin Designate|Office Head')
+            @hasanyrole('Admin Designate|Office Head|Canvasser|Regional Canvasser')
                 <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
                     Procurement Portal
                 </x-sidebar-link>
@@ -127,8 +127,8 @@ new class extends Component
         @auth
             @php
                 $navUser = auth()->user();
-                $canSeeCanvassingDesk = $navUser->hasAnyRole(['Admin', 'Procurement Officer', 'Canvasser'])
-                    || ($navUser->employee_id && \App\Models\SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')->get()->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $navUser->employee_id));
+                $canSeeCanvassingDesk = $navUser->hasAnyRole(['Admin', 'Procurement Officer'])
+                    || $navUser->isRegionalCanvasser();
             @endphp
             @if($canSeeCanvassingDesk)
                 @php

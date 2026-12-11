@@ -102,7 +102,10 @@ class Transmittal extends Model
     }
 
     /**
-     * Scope transmittals addressed to a given user (by employee, role, or office).
+     * Scope transmittals addressed strictly to a given user:
+     * - If to_employee_id is set, ONLY that employee sees it.
+     * - Else if to_role is set, users holding that role see it.
+     * - Else if to_office_id is set, users in that office see it.
      */
     public function scopeIncomingForUser($query, User $user)
     {
@@ -117,8 +120,11 @@ class Transmittal extends Model
             }
 
             if (!empty($roleNames)) {
-                $method = $hasCondition ? 'orWhereIn' : 'whereIn';
-                $q->{$method}('to_role', $roleNames);
+                $method = $hasCondition ? 'orWhere' : 'where';
+                $q->{$method}(function ($sub) use ($roleNames) {
+                    $sub->whereNull('to_employee_id')
+                        ->whereIn('to_role', $roleNames);
+                });
                 $hasCondition = true;
             }
 

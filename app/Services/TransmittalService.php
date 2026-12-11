@@ -1159,10 +1159,9 @@ class TransmittalService
      */
     public function countWorkflowForwardableForUser(User $user): int
     {
-        $isAdmin = $user->hasRole('Admin');
         $empId = $user->employee_id;
 
-        $query = ProcurementFolder::where(function ($root): void {
+        return ProcurementFolder::where(function ($root): void {
             $root->whereIn('status', [
                 'CREATOR_SIGNED',
                 'RECOMMENDED_SIGNED',
@@ -1173,17 +1172,12 @@ class TransmittalService
                 $approved->where('status', 'APPROVED')
                     ->whereNull('returned_to_procurement_at');
             });
-        });
-
-        if (!$isAdmin) {
-            $query->where(function ($q) use ($user, $empId) {
+        })
+            ->where(function ($q) use ($user, $empId) {
                 $q->where(function ($sub) use ($user, $empId) {
                     $sub->where('status', 'CREATOR_SIGNED')
                         ->where(function ($own) use ($user, $empId) {
                             $own->where('created_by_id', $user->id);
-                            if ($user->office_id) {
-                                $own->orWhere('office_id', $user->office_id);
-                            }
                             if ($empId) {
                                 $own->orWhere('requested_by_id', $empId);
                             }
@@ -1197,27 +1191,34 @@ class TransmittalService
                     });
 
                     $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'READY_FOR_TRANSMITTAL')
+                            ->where(function ($gsu) use ($empId) {
+                                $gsu->where('gsu_accepted_by_id', $empId)
+                                    ->orWhere(function ($fallback) use ($empId) {
+                                        $fallback->whereNull('gsu_accepted_by_id')
+                                            ->where('gsu_received_by_id', $empId);
+                                    });
+                            });
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'CU_STAMPED')
+                            ->where('cu_stamped_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'BUDGET_SIGNED')
+                            ->where('budget_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
                             ->where('approved_by_id', $empId);
                     });
                 }
-
-                if ($user->hasRole('Procurement Officer')) {
-                    $q->orWhere('status', 'READY_FOR_TRANSMITTAL');
-                }
-
-                if ($user->hasRole('CU Admin Officer')) {
-                    $q->orWhere('status', 'CU_STAMPED');
-                }
-
-                if ($user->hasRole('Budget Officer') || ($empId && $empId === SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'))) {
-                    $q->orWhere('status', 'BUDGET_SIGNED');
-                }
-            });
-        }
-
-        return $query->count();
+            })
+            ->count();
     }
 
     /**

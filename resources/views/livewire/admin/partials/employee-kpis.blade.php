@@ -1,39 +1,7 @@
-{{-- KPI Strip --}}
-<div class="grid grid-cols-1 md:grid-cols-4 gap-gutter">
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-[#eeedf2] rounded-xl flex items-center justify-center">
-            <x-icon name="badge" class="text-[#001e40] text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Total Records</p>
-            <p class="text-2xl font-bold text-[#001e40]">{{ $totalCount }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-green-50 rounded-xl flex items-center justify-center">
-            <x-icon name="assignment_turned_in" class="text-green-700 text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Permanent</p>
-            <p class="text-2xl font-bold text-green-700">{{ $permanentCount }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center">
-            <x-icon name="assignment_ind" class="text-indigo-700 text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Casual</p>
-            <p class="text-2xl font-bold text-indigo-700">{{ $casualCount }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center">
-            <x-icon name="engineering" class="text-amber-700 text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Job Orders</p>
-            <p class="text-2xl font-bold text-amber-700">{{ $joCount }}</p>
-        </div>
-    </div>
+{{-- Compact Standard KPI Strip --}}
+<div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+    <x-kpi-card label="Total Records" :value="number_format($totalCount)" icon="badge" color="navy" />
+    <x-kpi-card label="Permanent" :value="number_format($permanentCount)" icon="assignment_turned_in" color="emerald" />
+    <x-kpi-card label="Casual" :value="number_format($casualCount)" icon="assignment_ind" color="blue" />
+    <x-kpi-card label="Job Orders" :value="number_format($joCount)" icon="engineering" color="amber" />
 </div>

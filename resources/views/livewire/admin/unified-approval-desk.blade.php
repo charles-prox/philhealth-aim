@@ -118,40 +118,26 @@ new #[Layout('layouts.app')] class extends Component
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'Approval Desk')
 
-    {{-- Metric Cards --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-        {{-- Card 1: Pending --}}
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <x-icon name="pending_actions" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending Action</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $this->stats['pending'] }}</h3>
-            </div>
-        </div>
-
-        {{-- Card 2: Signed --}}
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center text-green-700">
-                <x-icon name="verified_user" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Signed / Approved</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $this->stats['signed'] }}</h3>
-            </div>
-        </div>
-
-        {{-- Card 3: Rejected --}}
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-red-50 flex items-center justify-center text-red-700">
-                <x-icon name="assignment_return" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Returned / Rejected</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $this->stats['rejected'] }}</h3>
-            </div>
-        </div>
+    {{-- Compact Standard KPI Strip --}}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <x-kpi-card
+            label="Pending Action"
+            :value="number_format($this->stats['pending'])"
+            icon="pending_actions"
+            color="amber"
+        />
+        <x-kpi-card
+            label="Signed / Approved"
+            :value="number_format($this->stats['signed'])"
+            icon="verified_user"
+            color="emerald"
+        />
+        <x-kpi-card
+            label="Returned / Rejected"
+            :value="number_format($this->stats['rejected'])"
+            icon="assignment_return"
+            color="red"
+        />
     </div>
 
     {{-- Main Document Table --}}

@@ -66,6 +66,7 @@ class User extends Authenticatable
         'Office Head',
         'Regional Vice President',
         'Auditor',
+        'Regional Canvasser',
         'Canvasser',
     ];
 
@@ -96,6 +97,7 @@ class User extends Authenticatable
             'MSD Head',
             'Regional Vice President',
             'Auditor',
+            'Regional Canvasser',
             'Canvasser',
         ])) {
             return true;
@@ -122,6 +124,7 @@ class User extends Authenticatable
             'Procurement Officer',
             'Admin Designate',
             'Office Head',
+            'Regional Canvasser',
             'Canvasser',
             'Inventory Manager',
         ])) {
@@ -138,11 +141,12 @@ class User extends Authenticatable
     }
 
     /**
-     * Whether this user serves as the active Regional Office Canvasser (eligible to finalize/sign AOCs).
+     * Whether this user serves as a Regional Canvasser (distinct from plain office Canvasser):
+     * holds the "Regional Canvasser" role OR occupies the Regional Office OFFICIAL_CANVASSER slot.
      */
     public function isRegionalCanvasser(): bool
     {
-        if ($this->hasRole('Canvasser')) {
+        if ($this->hasRole('Regional Canvasser')) {
             return true;
         }
 
@@ -153,6 +157,15 @@ class User extends Authenticatable
         }
 
         return false;
+    }
+
+    /**
+     * Whether this user can view all offices' PRs in the Procurement Portal PR Tracker.
+     * Strictly limited to Admin and Regional Canvasser.
+     */
+    public function canViewAllOfficesInPrTracker(): bool
+    {
+        return $this->hasRole('Admin') || $this->isRegionalCanvasser();
     }
 
     /**

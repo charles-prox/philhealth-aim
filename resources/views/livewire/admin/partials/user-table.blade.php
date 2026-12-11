@@ -59,6 +59,7 @@
                         $roleColors = [
                             'Admin'               => 'bg-[#001e40] text-white',
                             'Procurement Officer' => 'bg-[#d5e3ff] text-[#001b3c]',
+                            'Regional Canvasser'  => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
                             'Canvasser'           => 'bg-[#e2f1e4] text-[#1c3822]',
                             'Inventory Manager'   => 'bg-[#f4e4cf] text-[#4d2d00]',
                             'CU Admin Officer'    => 'bg-teal-50 text-teal-800 border border-teal-200',

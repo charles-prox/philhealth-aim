@@ -4,7 +4,6 @@ namespace App\Livewire\Procurement;
 
 use App\Models\Office;
 use App\Models\ProcurementFolder;
-use App\Models\SignatoryRegistry;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -20,13 +19,9 @@ class CanvassAndAocDesk extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        $isCanvasserEmployee = $user?->employee_id
-            && SignatoryRegistry::where('position_code', 'OFFICIAL_CANVASSER')
-                ->get()
-                ->contains(fn ($slot) => (int) $slot->getActiveSignatoryId() === (int) $user->employee_id);
 
-        if (!$user || (!$user->hasAnyRole(['Admin', 'Procurement Officer', 'Canvasser']) && !$isCanvasserEmployee)) {
-            abort(403, 'Access Denied: Only authorized Canvassers and Procurement Officers may access the Canvassing & AOC Desk.');
+        if (!$user || (!$user->hasAnyRole(['Admin', 'Procurement Officer']) && !$user->isRegionalCanvasser())) {
+            abort(403, 'Access Denied: Only the Regional Canvasser, Procurement Officers, or Administrators may access the Canvassing & AOC Desk.');
         }
 
         if (!in_array($this->activeTab, ['PENDING', 'FINALIZED'], true)) {

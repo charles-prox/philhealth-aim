@@ -1,35 +1,26 @@
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'Suppliers Registry')
 
-    {{-- Metric Strip --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-[#001e40]">
-                <x-icon name="business" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Registered Suppliers</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ number_format($stats['total']) }}</h3>
-            </div>
-        </div>
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
-                <x-icon name="check_circle" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Active Suppliers</p>
-                <h3 class="text-2xl font-bold text-emerald-700 mt-0.5">{{ number_format($stats['active']) }}</h3>
-            </div>
-        </div>
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center text-[#43474f]">
-                <x-icon name="block" class="text-[28px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Deactivated</p>
-                <h3 class="text-2xl font-bold text-[#43474f] mt-0.5">{{ number_format($stats['inactive']) }}</h3>
-            </div>
-        </div>
+    {{-- Compact Standard KPI Strip --}}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <x-kpi-card
+            label="Registered Suppliers"
+            :value="number_format($stats['total'])"
+            icon="business"
+            color="navy"
+        />
+        <x-kpi-card
+            label="Active Suppliers"
+            :value="number_format($stats['active'])"
+            icon="check_circle"
+            color="emerald"
+        />
+        <x-kpi-card
+            label="Deactivated"
+            :value="number_format($stats['inactive'])"
+            icon="block"
+            color="gray"
+        />
     </div>
 
     {{-- Registry Table Card --}}

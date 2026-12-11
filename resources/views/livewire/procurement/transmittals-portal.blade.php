@@ -33,47 +33,32 @@
         </div>
     @endif
 
-    {{-- KPI Summary Row --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter">
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                <x-icon name="move_to_inbox" class="text-[26px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Pending Receipt</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $pendingIncomingCount }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center text-teal-700">
-                <x-icon name="send" class="text-[26px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Signed &amp; Ready to Forward</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $workflowForwardable->count() }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-[#001e40]">
-                <x-icon name="outbox" class="text-[26px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Sent Transmittals</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $outgoingTransmittals->count() }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 border border-[#c3c6d1] rounded-2xl shadow-sm flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-700">
-                <x-icon name="history_edu" class="text-[26px]" />
-            </div>
-            <div>
-                <p class="text-[11px] font-bold text-[#43474f] uppercase tracking-wider">Movement Log Entries</p>
-                <h3 class="text-2xl font-bold text-[#001e40] mt-0.5">{{ $totalLogsCount }}</h3>
-            </div>
-        </div>
+    {{-- Compact Standard KPI Strip --}}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <x-kpi-card
+            label="Pending Receipt"
+            :value="number_format($pendingIncomingCount)"
+            icon="move_to_inbox"
+            color="amber"
+        />
+        <x-kpi-card
+            label="Signed &amp; Ready to Forward"
+            :value="number_format($workflowForwardable->count())"
+            icon="send"
+            color="teal"
+        />
+        <x-kpi-card
+            label="Sent Transmittals"
+            :value="number_format($outgoingTransmittals->count())"
+            icon="outbox"
+            color="blue"
+        />
+        <x-kpi-card
+            label="Movement Log Entries"
+            :value="number_format($totalLogsCount)"
+            icon="history_edu"
+            color="navy"
+        />
     </div>
 
     {{-- Tab Bar --}}

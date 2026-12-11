@@ -2,6 +2,7 @@
             $totalPendingAction = $myPendingTasksCount + $gsuPendingCount + $cuPendingCount;
             $incomingTrmCount = (int) ($actionableTransmittals['incoming'] ?? 0);
             $forwardTrmCount = (int) ($actionableTransmittals['forward'] ?? 0);
+            $isSignatoryOfficer = auth()->user()->employee_id && \App\Models\SignatoryRegistry::isEmployeeSignatory(auth()->user()->employee_id);
         @endphp
 
         {{-- Personal & Office Officer KPI Strip --}}
@@ -79,9 +80,15 @@
                             <h3 class="font-bold text-[#001e40] text-lg">My Pending Action Queue</h3>
                             <p class="text-xs text-[#43474f] mt-0.5">Purchase Requests currently routed to you for review and signature.</p>
                         </div>
-                        <a href="{{ route('admin.unified-desk') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
-                            Open Approval Desk <x-icon name="arrow_forward" class="text-[16px]" />
-                        </a>
+                        @if ($isSignatoryOfficer)
+                            <a href="{{ route('admin.unified-desk') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
+                                Open Approval Desk <x-icon name="arrow_forward" class="text-[16px]" />
+                            </a>
+                        @else
+                            <a href="{{ route('procurement.portal', ['create' => 1]) }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
+                                New PR <x-icon name="add" class="text-[16px]" />
+                            </a>
+                        @endif
                     </div>
                     <div class="divide-y divide-[#eeedf2]">
                         @forelse($myPendingTasks as $task)
@@ -194,13 +201,20 @@
                 @php
                     $officerLinks = [
                         ['icon' => 'move_to_inbox',   'label' => 'Transmittals',        'sub' => $incomingTrmCount > 0 ? "{$incomingTrmCount} incoming · {$forwardTrmCount} to forward" : ($forwardTrmCount > 0 ? "{$forwardTrmCount} ready to forward" : 'Receive & forward packages'), 'route' => 'transmittals.index', 'color' => 'bg-blue-50 text-[#001e40]'],
-                        ['icon' => 'fact_check',      'label' => 'Approval Desk',       'sub' => $myPendingTasksCount > 0 ? "{$myPendingTasksCount} awaiting your signature" : 'Review & sign routed documents', 'route' => 'admin.unified-desk', 'color' => 'bg-amber-50 text-amber-800'],
                     ];
+                    if ($isSignatoryOfficer) {
+                        $officerLinks[] = ['icon' => 'fact_check', 'label' => 'Approval Desk', 'sub' => $myPendingTasksCount > 0 ? "{$myPendingTasksCount} awaiting your signature" : 'Review & sign routed documents', 'route' => 'admin.unified-desk', 'color' => 'bg-amber-50 text-amber-800'];
+                    } else {
+                        $officerLinks[] = ['icon' => 'add', 'label' => 'New PR / Procurement Portal', 'sub' => 'Create or track office PRs', 'route' => 'procurement.portal', 'color' => 'bg-amber-50 text-amber-800'];
+                    }
                     if (auth()->user()->hasRole('Procurement Officer')) {
                         $officerLinks[] = ['icon' => 'inbox', 'label' => 'GSU Procurement Desk', 'sub' => $gsuPendingCount > 0 ? "{$gsuPendingCount} PRs awaiting GSU verification" : 'Verify checklists & assign PR numbers', 'route' => 'procurement.admin', 'color' => 'bg-cyan-50 text-cyan-800'];
                     }
+                    if (auth()->user()->isRegionalCanvasser() || auth()->user()->hasRole('Procurement Officer')) {
+                        $officerLinks[] = ['icon' => 'gavel', 'label' => 'Canvassing & AOC', 'sub' => 'Compile RFQs & finalize AOCs', 'route' => 'procurement.canvassing', 'color' => 'bg-indigo-50 text-indigo-800'];
+                    }
                     if (auth()->user()->hasRole('CU Admin Officer')) {
-                        $officerLinks[] = ['icon' => 'approval', 'label' => 'CU Admin Officer Desk', 'sub' => $cuPendingCount > 0 ? "{$cuPendingCount} PRs awaiting CU stamp" : 'Stamp account codes & forward to Budget', 'route' => 'procurement.cu-desk', 'color' => 'bg-teal-50 text-teal-800'];
+                        $officerLinks[] = ['icon' => 'approval', 'label' => 'CU Admin Officer Desk', 'sub' => $cuPendingCount > 0 ? "{$cuPendingCount} PRs awaiting CU stamp" : 'Stamp account codes before Budget review', 'route' => 'procurement.cu-desk', 'color' => 'bg-teal-50 text-teal-800'];
                     }
                     $officerLinks[] = ['icon' => 'calendar_month', 'label' => 'Office Events', 'sub' => $eventPrCount > 0 ? number_format($eventPrCount) . ' upcoming PR events' : 'Schedule for your office', 'route' => 'events', 'color' => 'bg-[#eeedf2] text-[#001e40]'];
                 @endphp

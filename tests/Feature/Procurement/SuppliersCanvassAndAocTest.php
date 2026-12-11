@@ -3,6 +3,8 @@
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
 use App\Livewire\Procurement\SupplierManagement;
+use App\Livewire\Procurement\TransmittalsPortal;
+use App\Models\AppHeader;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\PrItem;
@@ -23,7 +25,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Storage::fake('secure_procurement');
 
-    foreach (['Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Inventory Manager', 'Budget Officer'] as $role) {
+    foreach (['Admin', 'Procurement Officer', 'Admin Designate', 'Regional Canvasser', 'Canvasser', 'Inventory Manager', 'Budget Officer'] as $role) {
         Role::firstOrCreate(['name' => $role]);
     }
 
@@ -150,13 +152,14 @@ beforeEach(function () {
         'active_holder' => 'PRIMARY',
     ]);
 
-    SignatoryRegistry::create([
-        'position_code' => 'OFFICIAL_CANVASSER',
-        'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
-        'office_id' => null,
-        'primary_employee_id' => $this->roCanvasserEmp->id,
-        'active_holder' => 'PRIMARY',
-    ]);
+    SignatoryRegistry::updateOrCreate(
+        ['position_code' => 'OFFICIAL_CANVASSER', 'office_id' => null],
+        [
+            'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
+            'primary_employee_id' => $this->roCanvasserEmp->id,
+            'active_holder' => 'PRIMARY',
+        ]
+    );
 
     $this->procUser = User::factory()->create([
         'name' => $this->procOfficerEmp->fullname,
@@ -172,7 +175,7 @@ beforeEach(function () {
         'office_id' => $this->gsu->id,
         'is_active' => true,
     ]);
-    $this->canvasserUser->assignRole('Canvasser');
+    $this->canvasserUser->assignRole('Regional Canvasser');
 
     $this->creatorUser = User::factory()->create([
         'name' => $this->lhioCreatorEmp->fullname,
@@ -438,4 +441,125 @@ it('supports early LHIO RFQ recording, GSU grouping by request type & origin, Aw
         ->toContain('Robinson Handyman stock unavailable')
         ->toContain('SYSTEM SECURITY CODE')
         ->toContain(BarcodeService::securityCodeFor($finalLhio));
+});
+
+it('shows parked office in status_subtext, enforces strict transmittal holder ownership, separates Regional Canvasser from Canvasser, scopes PR tracker, swaps Canvasser Approval Desk button to New PR, and places Portal New PR beside compact KPIs', function () {
+    AppHeader::create([
+        'fiscal_year' => now()->year,
+        'version_name' => 'CY ' . now()->year . ' APP',
+        'is_approved' => true,
+    ]);
+
+    // 1. Parked-office status_subtext across non-routing workflow stages
+    $lhioFolder = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9101',
+        'pr_number' => '2612PR-9101',
+        'office_id' => $this->lhioGin->id,
+        'requesting_unit' => 'LHIO-GIN',
+        'created_by_id' => $this->creatorUser->id,
+        'status' => 'SUBMITTED_TO_GSU',
+        'gsu_received_by_id' => $this->procOfficerEmp->id,
+        'gsu_accepted_by_id' => $this->procOfficerEmp->id,
+    ]);
+    expect($lhioFolder->status_subtext)->toBe('GSU (Procurement)');
+
+    $lhioFolder->update(['status' => 'FOR_CU_RECEIVING']);
+    expect($lhioFolder->fresh()->status_subtext)->toBe('Comptrollership Unit');
+
+    $lhioFolder->update(['status' => 'FOR_AOC']);
+    expect($lhioFolder->fresh()->status_subtext)->toBe('GSU — Regional Canvasser');
+
+    // 2. Strict transmittal holder ownership: an Admin who also holds Procurement Officer role
+    // CANNOT see or forward PRs verified by ANOTHER Procurement Officer.
+    $adminProcEmp = Employee::create([
+        'id' => 620,
+        'emp_number' => 'EMP-620',
+        'fullname' => 'ADMIN ALSO PROC',
+        'designation' => 'Admin Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $adminProcUser = User::factory()->create([
+        'name' => 'ADMIN ALSO PROC',
+        'employee_id' => $adminProcEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $adminProcUser->assignRole(['Admin', 'Procurement Officer']);
+
+    $lhioFolder->update(['status' => 'READY_FOR_TRANSMITTAL']);
+
+    // Actual holder ($this->procUser) sees 2612PR-9101 ready to forward
+    Livewire::actingAs($this->procUser)
+        ->test(TransmittalsPortal::class)
+        ->set('activeTab', 'forward')
+        ->assertSee('2612PR-9101');
+
+    // Admin + Procurement Officer who did NOT verify/receive it does NOT see it
+    Livewire::actingAs($adminProcUser)
+        ->test(TransmittalsPortal::class)
+        ->set('activeTab', 'forward')
+        ->assertDontSee('2612PR-9101');
+
+    // 3. Plain Canvasser vs Regional Canvasser + PR Tracker office scoping + Dashboard CTA
+    $plainCanvasserEmp = Employee::create([
+        'id' => 621,
+        'emp_number' => 'EMP-621',
+        'fullname' => 'LENNY LHIO CANVASSER',
+        'designation' => 'Canvasser',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'LHIO-GIN',
+    ]);
+    $plainCanvasserUser = User::factory()->create([
+        'name' => 'LENNY LHIO CANVASSER',
+        'employee_id' => $plainCanvasserEmp->id,
+        'office_id' => $this->lhioGin->id,
+        'is_active' => true,
+    ]);
+    $plainCanvasserUser->assignRole('Canvasser');
+
+    $otherOfficePr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9102',
+        'pr_number' => '2612PR-9102',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'status' => 'SUBMITTED_TO_GSU',
+        'overall_purpose' => 'GSU-only PR',
+    ]);
+
+    // Plain Canvasser is forbidden on Canvassing & AOC Desk and cannot finalize AOC
+    $this->actingAs($plainCanvasserUser)
+        ->get(route('procurement.canvassing'))
+        ->assertForbidden();
+
+    expect($plainCanvasserUser->isRegionalCanvasser())->toBeFalse()
+        ->and($this->canvasserUser->isRegionalCanvasser())->toBeTrue();
+
+    // Plain Canvasser dashboard shows New PR CTA and hides Approval Desk button
+    $this->actingAs($plainCanvasserUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('New PR')
+        ->assertDontSee('Open Approval Desk');
+
+    // Plain Canvasser PR Tracker shows ONLY same office (2612PR-9101) and hides GSU PR (2612PR-9102)
+    // AND Procurement Portal removes the banner header and places New PR beside compact KPI cards
+    $this->actingAs($plainCanvasserUser)
+        ->get(route('procurement.portal'))
+        ->assertOk()
+        ->assertSee('2612PR-9101')
+        ->assertDontSee('2612PR-9102')
+        ->assertDontSee('All Offices')
+        ->assertDontSee('Procurement Workspace')
+        ->assertSee('Active Requests')
+        ->assertSee('New PR');
+
+    // Regional Canvasser PR Tracker CAN view all offices (both 2612PR-9101 and 2612PR-9102) & Office filter
+    $this->actingAs($this->canvasserUser)
+        ->get(route('procurement.portal'))
+        ->assertOk()
+        ->assertSee('2612PR-9101')
+        ->assertSee('2612PR-9102')
+        ->assertSee('All Offices');
 });

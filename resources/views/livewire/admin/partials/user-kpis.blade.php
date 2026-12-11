@@ -1,39 +1,7 @@
-{{-- KPI Strip --}}
-<div class="grid grid-cols-1 md:grid-cols-4 gap-gutter">
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-[#eeedf2] rounded-xl flex items-center justify-center">
-            <x-icon name="group" class="text-[#001e40] text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Total Users</p>
-            <p class="text-2xl font-bold text-[#001e40]">{{ $totalUsers }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-green-50 rounded-xl flex items-center justify-center">
-            <x-icon name="how_to_reg" class="text-green-700 text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Active Accounts</p>
-            <p class="text-2xl font-bold text-green-700">{{ $activeUsers }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-[#ffdad6] rounded-xl flex items-center justify-center">
-            <x-icon name="person_off" class="text-[#ba1a1a] text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#ba1a1a] uppercase tracking-wider">Deactivated</p>
-            <p class="text-2xl font-bold text-[#ba1a1a]">{{ $deactivatedUsers }}</p>
-        </div>
-    </div>
-    <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm flex items-center gap-4">
-        <div class="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center">
-            <x-icon name="badge" class="text-indigo-700 text-[26px]" />
-        </div>
-        <div>
-            <p class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">Linked to HR</p>
-            <p class="text-2xl font-bold text-indigo-700">{{ $linkedCount }}</p>
-        </div>
-    </div>
+{{-- Compact Standard KPI Strip --}}
+<div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+    <x-kpi-card label="Total Users" :value="number_format($totalUsers)" icon="group" color="navy" />
+    <x-kpi-card label="Active Accounts" :value="number_format($activeUsers)" icon="how_to_reg" color="emerald" />
+    <x-kpi-card label="Deactivated" :value="number_format($deactivatedUsers)" icon="person_off" color="red" />
+    <x-kpi-card label="Linked to HR" :value="number_format($linkedCount)" icon="badge" color="blue" />
 </div>

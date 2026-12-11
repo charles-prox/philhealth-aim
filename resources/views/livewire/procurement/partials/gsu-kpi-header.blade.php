@@ -1,35 +1,33 @@
-        {{-- KPI Bento Grid --}}
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter">
-            @php $kpis = [
-                ['label' => 'Active Requests',    'value' => $totalActive > 0 ? $totalActive : null, 'sub' => 'Ongoing tracking',    'icon' => 'description',     'icon_bg' => 'bg-[#001e40]/8',   'icon_color' => 'text-[#001e40]', 'trend' => 'up',   'trend_color' => 'text-green-700'],
-                ['label' => 'Total PO Value',     'value' => $totalValue > 0 ? '₱'.number_format($totalValue/1000000, 2).'M' : null, 'sub' => 'Awarded & Released', 'icon' => 'account_balance_wallet', 'icon_bg' => 'bg-[#d5e3ff]/60', 'icon_color' => 'text-[#1f477b]', 'trend' => null,   'trend_color' => ''],
-                ['label' => 'Pending Action',   'value' => $totalPending > 0 ? $totalPending : null, 'sub' => 'Draft / Unawarded',   'icon' => 'pending_actions',  'icon_bg' => 'bg-[#ffdad6]/60', 'icon_color' => 'text-[#ba1a1a]', 'trend' => 'alert','trend_color' => 'text-[#ba1a1a]'],
-                ['label' => 'Avg Turnaround',     'value' => $avgTurnaround > 0 ? $avgTurnaround.'d': null, 'sub' => 'Delivery time',    'icon' => 'timer',            'icon_bg' => 'bg-green-50',      'icon_color' => 'text-green-700', 'trend' => 'check', 'trend_color' => 'text-green-700'],
-            ] @endphp
-
-            @foreach($kpis as $kpi)
-            <div class="bg-white border border-[#c3c6d1] p-gutter rounded-xl shadow-sm">
-                <div class="flex justify-between items-start mb-3">
-                    <span class="text-[12px] font-bold text-[#43474f] uppercase tracking-wider">{{ $kpi['label'] }}</span>
-                    <div class="w-9 h-9 {{ $kpi['icon_bg'] }} rounded-xl flex items-center justify-center">
-                        <x-icon :name="$kpi['icon']" class="{{ $kpi['icon_color'] }} text-[20px]" />
-                    </div>
-                </div>
-                @if($kpi['value'] !== null)
-                    <p class="text-3xl font-bold text-[#001e40]">{{ $kpi['value'] }}</p>
-                    <p class="text-[11px] {{ $kpi['trend_color'] ?: 'text-[#43474f]' }} mt-2 font-bold uppercase tracking-wider flex items-center gap-1">
-                        @if($kpi['trend'] === 'up')    <x-icon name="trending_up" class="text-[14px]" />
-                        @elseif($kpi['trend'] === 'alert') <x-icon name="warning" class="text-[14px]" />
-                        @elseif($kpi['trend'] === 'check') <x-icon name="check_circle" class="text-[14px]" />
-                        @endif
-                        {{ $kpi['sub'] }}
-                    </p>
-                @else
-                    <p class="text-3xl font-bold text-[#c3c6d1]">—</p>
-                    <p class="text-[11px] text-[#c3c6d1] mt-2 font-bold uppercase tracking-wider">No data yet</p>
-                @endif
-            </div>
-            @endforeach
+        {{-- Compact Standard KPI Strip --}}
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <x-kpi-card
+                label="Active Requests"
+                :value="$totalActive > 0 ? number_format($totalActive) : '0'"
+                icon="description"
+                sub="Ongoing tracking"
+                color="navy"
+            />
+            <x-kpi-card
+                label="Total PO Value"
+                :value="$totalValue > 0 ? '₱' . number_format($totalValue / 1000000, 2) . 'M' : '—'"
+                icon="account_balance_wallet"
+                sub="Awarded &amp; Released"
+                color="blue"
+            />
+            <x-kpi-card
+                label="Pending Action"
+                :value="$totalPending > 0 ? number_format($totalPending) : '0'"
+                icon="pending_actions"
+                sub="Draft / Unawarded"
+                color="red"
+            />
+            <x-kpi-card
+                label="Avg Turnaround"
+                :value="$avgTurnaround > 0 ? $avgTurnaround . 'd' : '—'"
+                icon="timer"
+                sub="Delivery time"
+                color="emerald"
+            />
         </div>
 
         {{-- Tab Switching --}}

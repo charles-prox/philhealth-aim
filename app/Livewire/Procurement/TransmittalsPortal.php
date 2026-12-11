@@ -7,7 +7,6 @@ use App\Models\BudgetYear;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\ProcurementFolder;
-use App\Models\SignatoryRegistry;
 use App\Models\Transmittal;
 use App\Models\TransmittalLog;
 use App\Services\TransmittalService;
@@ -182,10 +181,9 @@ class TransmittalsPortal extends Component
 
         $transmittal = Transmittal::with('items.folder')->findOrFail($this->receivingTransmittalId);
 
-        $isAllowed = $user->hasRole('Admin')
-            || ($transmittal->to_employee_id && $transmittal->to_employee_id === $employeeId)
-            || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
-            || ($transmittal->to_office_id && $user->office_id === $transmittal->to_office_id && !$transmittal->to_employee_id && !$transmittal->to_role);
+        $isAllowed = ($transmittal->to_employee_id && (int) $transmittal->to_employee_id === (int) $employeeId)
+            || (is_null($transmittal->to_employee_id) && $transmittal->to_role && $user->hasRole($transmittal->to_role))
+            || (is_null($transmittal->to_employee_id) && is_null($transmittal->to_role) && $transmittal->to_office_id && (int) $transmittal->to_office_id === (int) $user->office_id);
 
         if (!$isAllowed) {
             $this->dispatch('toast', type: 'error', message: 'You are not the designated recipient of this transmittal.');
@@ -230,10 +228,9 @@ class TransmittalsPortal extends Component
 
         $transmittal = Transmittal::with('folders')->findOrFail($transmittalId);
 
-        $isAllowed = $user->hasRole('Admin')
-            || ($transmittal->to_employee_id && $transmittal->to_employee_id === $employeeId)
-            || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
-            || ($transmittal->to_office_id && $user->office_id === $transmittal->to_office_id && !$transmittal->to_employee_id && !$transmittal->to_role);
+        $isAllowed = ($transmittal->to_employee_id && (int) $transmittal->to_employee_id === (int) $employeeId)
+            || (is_null($transmittal->to_employee_id) && $transmittal->to_role && $user->hasRole($transmittal->to_role))
+            || (is_null($transmittal->to_employee_id) && is_null($transmittal->to_role) && $transmittal->to_office_id && (int) $transmittal->to_office_id === (int) $user->office_id);
 
         if (!$isAllowed) {
             $this->dispatch('toast', type: 'error', message: 'You are not the designated recipient of this transmittal.');
@@ -381,7 +378,6 @@ class TransmittalsPortal extends Component
     protected function workflowForwardableQuery()
     {
         $user = auth()->user();
-        $isAdmin = $user->hasRole('Admin');
         $empId = $user->employee_id;
 
         $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee', 'recommendedBy', 'approvedBy'])
@@ -396,11 +392,9 @@ class TransmittalsPortal extends Component
                     $approved->where('status', 'APPROVED')
                         ->whereNull('returned_to_procurement_at');
                 });
-            });
-
-        if (!$isAdmin) {
-            $query->where(function ($q) use ($user, $empId) {
-                // Creator-signed PRs strictly owned by the creator (or office for Office Head)
+            })
+            ->where(function ($q) use ($user, $empId) {
+                // Creator-signed PRs owned/created/requested by this user
                 $q->where(function ($sub) use ($user, $empId) {
                     $sub->where('status', 'CREATOR_SIGNED')
                         ->where(function ($own) use ($user, $empId) {
@@ -408,45 +402,50 @@ class TransmittalsPortal extends Component
                             if ($empId) {
                                 $own->orWhere('requested_by_id', $empId);
                             }
-                            if (!$user->isDocumentCustodianOnly() && $user->office_id) {
-                                $own->orWhere('office_id', $user->office_id);
-                            }
                         });
                 });
 
-                // Recommended-signed PRs signed by this officer
                 if ($empId) {
+                    // Recommending Officer who personally signed
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'RECOMMENDED_SIGNED')
                             ->where('recommended_by_id', $empId);
                     });
 
-                    // Approved PRs returning back to GSU Procurement Officer
+                    // GSU Officer who personally verified/received (no Admin/role bypass)
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'READY_FOR_TRANSMITTAL')
+                            ->where(function ($gsu) use ($empId) {
+                                $gsu->where('gsu_accepted_by_id', $empId)
+                                    ->orWhere(function ($fallback) use ($empId) {
+                                        $fallback->whereNull('gsu_accepted_by_id')
+                                            ->where('gsu_received_by_id', $empId);
+                                    });
+                            });
+                    });
+
+                    // CU Admin Officer who personally stamped
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'CU_STAMPED')
+                            ->where('cu_stamped_by_id', $empId);
+                    });
+
+                    // Budget Officer who personally signed
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'BUDGET_SIGNED')
+                            ->where('budget_signed_by_id', $empId);
+                    });
+
+                    // Approving Officer who personally gave final approval (before return to GSU)
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
                             ->where('approved_by_id', $empId);
                     });
                 }
-
-                // GSU numbered PRs ready for CU
-                if ($user->hasRole('Procurement Officer')) {
-                    $q->orWhere('status', 'READY_FOR_TRANSMITTAL');
-                }
-
-                // CU stamped PRs ready for Budget Officer
-                if ($user->hasRole('CU Admin Officer')) {
-                    $q->orWhere('status', 'CU_STAMPED');
-                }
-
-                // Budget-signed PRs ready for Approving Officer
-                if ($user->hasRole('Budget Officer') || ($empId && $empId === SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'))) {
-                    $q->orWhere('status', 'BUDGET_SIGNED');
-                }
             });
-        }
 
-        if ($user->canFilterByAllOffices() && $this->officeFilter !== 'all' && $this->officeFilter !== '') {
+        if ($user->canViewAllOfficesInPrTracker() && $this->officeFilter !== 'all' && $this->officeFilter !== '') {
             $query->where('office_id', (int) $this->officeFilter);
         }
 
@@ -465,22 +464,29 @@ class TransmittalsPortal extends Component
     protected function eligibleDocumentsQuery()
     {
         $user = auth()->user();
-        $hasWideAccess = $user->canFilterByAllOffices();
+        $empId = $user->employee_id;
 
         $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee'])
-            ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER']);
-
-        if (!$hasWideAccess) {
-            $query->where(function ($q) use ($user) {
+            ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER'])
+            ->where(function ($q) use ($user, $empId) {
                 $q->where('created_by_id', $user->id);
-                if ($user->employee_id) {
-                    $q->orWhere('requested_by_id', $user->employee_id);
-                }
-                if (!$user->isDocumentCustodianOnly() && $user->office_id) {
+                if ($user->office_id) {
                     $q->orWhere('office_id', $user->office_id);
                 }
+                if ($empId) {
+                    $q->orWhere('requested_by_id', $empId)
+                        ->orWhere('recommended_by_id', $empId)
+                        ->orWhere('approved_by_id', $empId)
+                        ->orWhere('current_signatory_id', $empId)
+                        ->orWhere('gsu_received_by_id', $empId)
+                        ->orWhere('gsu_accepted_by_id', $empId)
+                        ->orWhere('cu_received_by_id', $empId)
+                        ->orWhere('cu_stamped_by_id', $empId)
+                        ->orWhere('budget_signed_by_id', $empId);
+                }
             });
-        } elseif ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
+
+        if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
             $query->where('office_id', (int) $this->officeFilter);
         }
 
@@ -518,12 +524,10 @@ class TransmittalsPortal extends Component
         $outgoingQuery = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'folders.office', 'folders.prItems'])
             ->latest('forwarded_at');
 
-        if (!$isAdmin) {
-            if ($user->employee_id) {
-                $outgoingQuery->where('forwarded_by_id', $user->employee_id);
-            } else {
-                $outgoingQuery->whereRaw('1 = 0');
-            }
+        if ($user->employee_id) {
+            $outgoingQuery->where('forwarded_by_id', $user->employee_id);
+        } else {
+            $outgoingQuery->whereRaw('1 = 0');
         }
         $outgoingTransmittals = $outgoingQuery->limit(50)->get();
 

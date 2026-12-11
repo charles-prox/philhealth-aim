@@ -34,13 +34,24 @@
                     <p class="text-white/70 text-sm mt-1">Personal PR drafts, transmittal readiness, and {{ $userOfficeName }} requests as of {{ now()->format('F d, Y') }}.</p>
                 @endif
             </div>
+            @php
+                $isSignatoryOfficer = auth()->user()->employee_id && \App\Models\SignatoryRegistry::isEmployeeSignatory(auth()->user()->employee_id);
+            @endphp
             <div class="hidden md:flex items-center gap-3 relative z-10">
                 @if ($dashboardMode === 'officer')
-                    <a href="{{ route('admin.unified-desk') }}" wire:navigate>
-                        <x-primary-button variant="secondary" icon="fact_check" class="!bg-white !text-[#001e40] hover:!bg-[#eeedf2]">
-                            Approval Desk
-                        </x-primary-button>
-                    </a>
+                    @if ($isSignatoryOfficer)
+                        <a href="{{ route('admin.unified-desk') }}" wire:navigate>
+                            <x-primary-button variant="secondary" icon="fact_check" class="!bg-white !text-[#001e40] hover:!bg-[#eeedf2]">
+                                Approval Desk
+                            </x-primary-button>
+                        </a>
+                    @else
+                        <a href="{{ route('procurement.portal', ['create' => 1]) }}" wire:navigate>
+                            <x-primary-button variant="secondary" icon="add" class="!bg-white !text-[#001e40] hover:!bg-[#eeedf2]">
+                                New PR
+                            </x-primary-button>
+                        </a>
+                    @endif
                     <a href="{{ route('transmittals.index') }}" wire:navigate>
                         <x-primary-button icon="move_to_inbox" class="!bg-[#a7c8ff] !text-[#001b3c] hover:!opacity-90">
                             Transmittals
