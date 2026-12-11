@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Procurement\CuProcessorDesk;
 use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\ApprovalTask;
 use App\Models\Employee;
@@ -503,55 +504,112 @@ it('embeds base64 Gelasio font consistently across all generated PDF templates',
     }
 });
 
-it('renders Received Transmittals Log and Transmittals Forwarded to Budget Officer as right-side lists with print actions', function () {
-    $receivedTrm = Transmittal::create([
-        'transmittal_number' => 'TRM-2026-8801',
-        'stage' => 'GSU_TO_CU',
-        'from_office' => 'General Services Unit (GSU)',
-        'to_office' => 'Comptrollership Unit (CU Admin Officer)',
-        'forwarded_by_id' => $this->gsuHead->id,
-        'forwarded_at' => now()->subHour(),
-        'received_by_id' => $this->adminEmp->id,
-        'received_at' => now(),
-        'status' => 'RECEIVED',
+it('restricts CU Admin Officer Desk strictly to CU Admin Officer and matches Approval Desk layout without transmittal tabs', function () {
+    Role::firstOrCreate(['name' => 'CU Admin Officer']);
+    Role::firstOrCreate(['name' => 'Budget Officer']);
+
+    $cuEmp = Employee::create([
+        'id' => 520,
+        'emp_number' => 'EMP-520',
+        'fullname' => 'CU Processor',
+        'designation' => 'Administrative Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'Comptrollership Unit',
     ]);
-    $receivedTrm->load(['forwardedBy', 'receivedBy', 'folders']);
-
-    $forwardedTrm = Transmittal::create([
-        'transmittal_number' => 'TRM-2026-8802',
-        'stage' => 'CU_TO_BUDGET',
-        'from_office' => 'Comptrollership Unit (CU Admin Officer)',
-        'to_office' => 'Budget Officer',
-        'forwarded_by_id' => $this->adminEmp->id,
-        'forwarded_at' => now(),
-        'status' => 'IN_TRANSIT',
+    $cuUser = User::factory()->create([
+        'name' => 'CU Processor',
+        'employee_id' => $cuEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
     ]);
-    $forwardedTrm->load(['forwardedBy', 'folders']);
+    $cuUser->assignRole('CU Admin Officer');
 
-    $incomingHtml = view('livewire.procurement.partials.cu-incoming-transmittals', [
-        'incomingTransmittals' => collect(),
-        'receivedTransmittals' => collect([$receivedTrm]),
-    ])->render();
+    $otherEmp = Employee::create([
+        'id' => 521,
+        'emp_number' => 'EMP-521',
+        'fullname' => 'Non-CU Officer',
+        'designation' => 'Procurement Officer III',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $otherUser = User::factory()->create([
+        'name' => 'Non-CU Officer',
+        'employee_id' => $otherEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $otherUser->assignRole('Procurement Officer');
 
-    $forwardHtml = view('livewire.procurement.partials.cu-forward-budget', [
-        'offices' => collect(),
-        'stampedFolders' => collect(),
-        'selectedForBudget' => [],
-        'budgetTransmittals' => collect([$forwardedTrm]),
-    ])->render();
+    // Admin and other roles cannot view CU Admin Officer Desk
+    $this->actingAs($this->adminUser)
+        ->get(route('procurement.cu-desk'))
+        ->assertForbidden();
 
-    expect($incomingHtml)
-        ->toContain('xl:grid-cols-12')
-        ->toContain('xl:col-span-4')
-        ->toContain('Received Transmittals Log')
-        ->toContain('TRM-2026-8801')
-        ->toContain(route('procurement.transmittal.pdf', $receivedTrm->id))
-        ->and($forwardHtml)
-        ->toContain('xl:grid-cols-12')
-        ->toContain('xl:col-span-4')
-        ->toContain('Transmittals Forwarded to Budget Officer')
-        ->toContain('TRM-2026-8802')
-        ->toContain(route('procurement.transmittal.pdf', $forwardedTrm->id));
+    $this->actingAs($otherUser)
+        ->get(route('procurement.cu-desk'))
+        ->assertForbidden();
+
+    // Seed PRs in FOR_CU_RECEIVING, CU_PROCESSING, and CU_STAMPED states
+    $pendingReceipt = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8811',
+        'pr_number' => '2612PR-8811',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'status' => 'FOR_CU_RECEIVING',
+        'overall_purpose' => 'Awaiting transmittal receipt',
+    ]);
+
+    $readyToStamp = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8812',
+        'pr_number' => '2612PR-8812',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'status' => 'CU_PROCESSING',
+        'cu_received_at' => now(),
+        'cu_received_by_id' => $cuEmp->id,
+        'overall_purpose' => 'Ready for CU check and stamp',
+    ]);
+
+    $stampedHistory = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-8813',
+        'pr_number' => '2612PR-8813',
+        'office_id' => $this->lhioBuk->id,
+        'requesting_unit' => 'LHIO-BUK',
+        'created_by_id' => $this->adminUser->id,
+        'status' => 'CU_STAMPED',
+        'cu_received_at' => now()->subHour(),
+        'cu_received_by_id' => $cuEmp->id,
+        'cu_stamped_at' => now()->subMinutes(10),
+        'cu_stamped_by_id' => $cuEmp->id,
+        'budget_cob_year' => '2026',
+        'budget_code' => '5020301001 - Office Supplies',
+        'budget_ppa_code' => 'PPA-88',
+        'overall_purpose' => 'Already stamped PR',
+    ]);
+
+    // CU Admin Officer sees Approval Desk-aligned layout without Incoming Transmittals or Forward to Budget Officer tabs
+    $this->actingAs($cuUser)
+        ->get(route('procurement.cu-desk'))
+        ->assertOk()
+        ->assertSee('Documents for Your Check & Stamp')
+        ->assertSee('Pending Stamping')
+        ->assertSee('Action History')
+        ->assertDontSee('Incoming Transmittals')
+        ->assertDontSee('Forward to Budget Officer')
+        ->assertSee('2612PR-8811')
+        ->assertSee('Pending Receipt')
+        ->assertSee('Receive on Transmittals Page First')
+        ->assertSee('2612PR-8812')
+        ->assertSee('Check & Stamp PR');
+
+    // Switching to Action History shows previously stamped PRs
+    Livewire::actingAs($cuUser)
+        ->test(CuProcessorDesk::class)
+        ->set('activeTab', 'HISTORY')
+        ->assertSee('2612PR-8813')
+        ->assertSee('For Transmittal (Budget)');
 });
 
 it('renders personal and office-focused dashboards distinct from the Admin dashboard for Officers and Admin Designates', function () {

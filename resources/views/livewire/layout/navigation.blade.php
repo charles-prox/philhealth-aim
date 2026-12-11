@@ -110,10 +110,9 @@ new class extends Component
             @endhasanyrole
         @endhasanyrole
 
-        @hasanyrole('Admin|CU Admin Officer')
+        @role('CU Admin Officer')
             @php
-                $cuPendingCount = \App\Models\Transmittal::where('stage', 'GSU_TO_CU')->whereNull('received_at')->count()
-                    + \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count();
+                $cuPendingCount = \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count();
             @endphp
             <x-sidebar-link :href="route('procurement.cu-desk')" :active="request()->routeIs('procurement.cu-desk')" icon="approval">
                 <span class="flex items-center justify-between w-full">
@@ -123,7 +122,7 @@ new class extends Component
                     @endif
                 </span>
             </x-sidebar-link>
-        @endhasanyrole
+        @endrole
 
         @hasanyrole('Admin|Procurement Officer|Inventory Manager')
             <x-sidebar-link :href="route('inventory')" :active="request()->routeIs('inventory')" icon="inventory_2">

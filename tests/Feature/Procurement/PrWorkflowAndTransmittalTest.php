@@ -295,11 +295,13 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf');
 
-    // 4. CU Admin Officer receives transmittal, stamps both PRs, and bulk-forwards to Budget Officer
+    // 4. CU Admin Officer receives transmittal via Transmittals page, stamps both PRs on CU Admin Officer Desk, and forwards to Budget Officer via Transmittals page
     $this->actingAs($this->cuUser);
-    Livewire::test(CuProcessorDesk::class)
-        ->call('receiveTransmittal', $gsuToCuTrm->id)
-        ->assertSet('activeTab', 'stamping');
+    Livewire::test(TransmittalsPortal::class)
+        ->call('openReceiveModal', $gsuToCuTrm->id)
+        ->set('checkedReceiveFolders', [$folder1->id, $folder2->id])
+        ->call('confirmReceiveSelected')
+        ->assertDispatched('sidebar-badges-updated');
 
     foreach ([$folder1, $folder2] as $folder) {
         Livewire::test(CuProcessorDesk::class)
@@ -312,10 +314,11 @@ it('separates signing from transmittal forwarding, enforces receive-first on Tra
             ->assertSet('showStampModal', false);
     }
 
-    Livewire::test(CuProcessorDesk::class)
-        ->set('selectedForBudget', [$folder1->id, $folder2->id])
+    Livewire::test(TransmittalsPortal::class)
+        ->set('activeTab', 'forward')
+        ->set('selectedWorkflowFolders', [$folder1->id, $folder2->id])
         ->set('forwardRemarks', 'Stamped & verified for Budget Officer signature')
-        ->call('forwardBulkToBudget')
+        ->call('forwardWorkflowSelected')
         ->assertDispatched('open-pdf');
 
     $budgetTransmittal = Transmittal::where('stage', 'CU_TO_BUDGET')->first();
