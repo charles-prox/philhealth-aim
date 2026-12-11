@@ -34,6 +34,21 @@
                                    placeholder="Search PR or purpose..." 
                                    class="pl-9 pr-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all w-56 placeholder-[#43474f]/40"/>
                         </div>
+                        @if($appGateCleared && !$isReadOnly)
+                            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')" class="shrink-0">
+                                New PR
+                            </x-primary-button>
+                        @elseif($isReadOnly)
+                            <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 shrink-0">
+                                <x-icon name="visibility" class="text-[16px]" />
+                                <span>Read-Only</span>
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#eeedf2] border border-[#c3c6d1] text-xs font-bold text-[#43474f] shrink-0">
+                                <x-icon name="lock" class="text-[16px]" />
+                                <span>APP Required</span>
+                            </span>
+                        @endif
                     </div>
                 </div>
 

@@ -3,12 +3,6 @@
      x-on:open-new-pr.window="$wire.openNewPr()">
     @section('header_title', 'Document Transmittals & Movement Log')
 
-    @push('header_actions')
-        @if ($canCreatePr && $appGateCleared)
-            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
-        @endif
-    @endpush
-
     @if (session('status'))
         <x-alert type="success" dismissible>{{ session('status') }}</x-alert>
     @endif
@@ -62,36 +56,42 @@
     </div>
 
     {{-- Tab Bar --}}
-    <div class="flex flex-wrap items-center gap-2 border-b border-[#c3c6d1] pb-3">
-        <button type="button" wire:click="$set('activeTab', 'incoming')"
-                class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'incoming' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <x-icon name="move_to_inbox" class="text-[16px]" />
-            <span>Incoming to Receive</span>
-            @if ($pendingIncomingCount > 0)
-                <span class="bg-[#ba1a1a] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingIncomingCount }}</span>
-            @endif
-        </button>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#c3c6d1] pb-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" wire:click="$set('activeTab', 'incoming')"
+                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'incoming' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
+                <x-icon name="move_to_inbox" class="text-[16px]" />
+                <span>Incoming to Receive</span>
+                @if ($pendingIncomingCount > 0)
+                    <span class="bg-[#ba1a1a] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingIncomingCount }}</span>
+                @endif
+            </button>
 
-        <button type="button" wire:click="$set('activeTab', 'forward')"
-                class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'forward' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <x-icon name="send" class="text-[16px]" />
-            <span>Forward Documents</span>
-            @if ($workflowForwardable->count() > 0)
-                <span class="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $workflowForwardable->count() }}</span>
-            @endif
-        </button>
+            <button type="button" wire:click="$set('activeTab', 'forward')"
+                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'forward' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
+                <x-icon name="send" class="text-[16px]" />
+                <span>Forward Documents</span>
+                @if ($workflowForwardable->count() > 0)
+                    <span class="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $workflowForwardable->count() }}</span>
+                @endif
+            </button>
 
-        <button type="button" wire:click="$set('activeTab', 'outgoing')"
-                class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'outgoing' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <x-icon name="outbox" class="text-[16px]" />
-            <span>Sent Transmittals</span>
-        </button>
+            <button type="button" wire:click="$set('activeTab', 'outgoing')"
+                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'outgoing' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
+                <x-icon name="outbox" class="text-[16px]" />
+                <span>Sent Transmittals</span>
+            </button>
 
-        <button type="button" wire:click="$set('activeTab', 'logs')"
-                class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'logs' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
-            <x-icon name="history" class="text-[16px]" />
-            <span>Forwarding &amp; Receiving Log</span>
-        </button>
+            <button type="button" wire:click="$set('activeTab', 'logs')"
+                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'logs' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
+                <x-icon name="history" class="text-[16px]" />
+                <span>Forwarding &amp; Receiving Log</span>
+            </button>
+        </div>
+
+        @if ($canCreatePr && $appGateCleared)
+            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')" class="shrink-0">New PR</x-primary-button>
+        @endif
     </div>
 
     {{-- Active Tab Panel --}}

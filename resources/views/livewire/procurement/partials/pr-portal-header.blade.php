@@ -33,8 +33,8 @@
     </div>
 @endif
 
-{{-- Compact KPI Strip + New PR CTA in the Same Row --}}
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
+{{-- Compact KPI Strip --}}
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
     <x-kpi-card
         label="Active Requests"
         :value="number_format($totalActive)"
@@ -58,26 +58,4 @@
         :sub="$appGateCleared ? 'APP Active' : 'APP Suspended'"
         :color="$appGateCleared ? 'emerald' : 'red'"
     />
-
-    <div class="bg-white border border-[#c3c6d1] rounded-xl px-4 py-3 shadow-xs flex items-center justify-between gap-3">
-        @if($appGateCleared && !$isReadOnly)
-            <div class="min-w-0">
-                <p class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider leading-tight">Quick Action</p>
-                <p class="text-xs font-bold text-[#001e40] truncate mt-0.5">Compile Request</p>
-            </div>
-            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')" class="shrink-0">
-                New PR
-            </x-primary-button>
-        @elseif($isReadOnly)
-            <div class="flex items-center gap-2 text-xs font-bold text-amber-800">
-                <x-icon name="visibility" class="text-[18px]" />
-                <span>Office Head · Read-Only</span>
-            </div>
-        @else
-            <div class="flex items-center gap-2 text-xs font-bold text-[#43474f]">
-                <x-icon name="lock" class="text-[18px]" />
-                <span>APP Approval Required</span>
-            </div>
-        @endif
-    </div>
 </div>
