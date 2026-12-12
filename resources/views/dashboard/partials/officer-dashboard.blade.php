@@ -210,7 +210,7 @@
                     if (auth()->user()->hasRole('Procurement Officer')) {
                         $officerLinks[] = ['icon' => 'inbox', 'label' => 'GSU Procurement Desk', 'sub' => $gsuPendingCount > 0 ? "{$gsuPendingCount} PRs awaiting GSU verification" : 'Verify checklists & assign PR numbers', 'route' => 'procurement.admin', 'color' => 'bg-cyan-50 text-cyan-800'];
                     }
-                    if (auth()->user()->isRegionalCanvasser() || auth()->user()->hasRole('Procurement Officer')) {
+                    if (auth()->user()->canBuildAoc()) {
                         $officerLinks[] = ['icon' => 'gavel', 'label' => 'Canvassing & AOC', 'sub' => 'Compile RFQs & finalize AOCs', 'route' => 'procurement.canvassing', 'color' => 'bg-indigo-50 text-indigo-800'];
                     }
                     if (auth()->user()->hasRole('CU Admin Officer')) {

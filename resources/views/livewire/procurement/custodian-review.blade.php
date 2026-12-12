@@ -23,7 +23,7 @@ new #[Layout('layouts.app')] class extends Component
             ->findOrFail($folderId);
 
         // Security check: must be owner/same office or admin
-        $isAuthorized = $user->hasRole('Admin') 
+        $isAuthorized = $user->hasRole('System Admin') 
             || $this->folder->created_by_id === $user->id 
             || $this->folder->office_id === $user->office_id;
 
@@ -148,7 +148,7 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Breadcrumb / Header --}}
     <div class="flex items-center justify-between">
-        <a href="{{ auth()->user()->hasAnyRole(['Admin', 'Procurement Officer']) ? route('procurement.admin') : route('procurement.portal') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
+        <a href="{{ auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer']) ? route('procurement.admin') : route('procurement.portal') }}" class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />
             Back to Registry
         </a>

@@ -20,8 +20,8 @@ class CanvassAndAocDesk extends Component
     {
         $user = auth()->user();
 
-        if (!$user || (!$user->hasAnyRole(['Admin', 'Procurement Officer']) && !$user->isRegionalCanvasser())) {
-            abort(403, 'Access Denied: Only the Regional Canvasser, Procurement Officers, or Administrators may access the Canvassing & AOC Desk.');
+        if (!$user || !$user->canBuildAoc()) {
+            abort(403, 'Access Denied: Only the Regional Canvasser or System Admin may access the Canvassing & AOC Desk.');
         }
 
         if (!in_array($this->activeTab, ['PENDING', 'FINALIZED'], true)) {

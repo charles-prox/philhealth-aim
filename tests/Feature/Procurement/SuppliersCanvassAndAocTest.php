@@ -25,7 +25,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Storage::fake('secure_procurement');
 
-    foreach (['Admin', 'Procurement Officer', 'Admin Designate', 'Regional Canvasser', 'Canvasser', 'Inventory Manager', 'Budget Officer'] as $role) {
+    foreach (['System Admin', 'Procurement Officer', 'Admin Designate', 'Regional Canvasser', 'Canvasser', 'Inventory Manager', 'Budget Officer'] as $role) {
         Role::firstOrCreate(['name' => $role]);
     }
 
@@ -485,7 +485,7 @@ it('shows parked office in status_subtext, enforces strict transmittal holder ow
         'office_id' => $this->gsu->id,
         'is_active' => true,
     ]);
-    $adminProcUser->assignRole(['Admin', 'Procurement Officer']);
+    $adminProcUser->assignRole(['System Admin', 'Procurement Officer']);
 
     $lhioFolder->update(['status' => 'READY_FOR_TRANSMITTAL']);
 
@@ -562,4 +562,51 @@ it('shows parked office in status_subtext, enforces strict transmittal holder ow
         ->assertSee('2612PR-9101')
         ->assertSee('2612PR-9102')
         ->assertSee('All Offices');
+});
+
+it('restricts the Canvassing & AOC Desk and AOC Builder to the Regional Canvasser and System Admin, and renames Admin to System Admin', function () {
+    $pr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9201',
+        'pr_number' => '2612PR-9201',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'status' => 'FOR_AOC',
+        'overall_purpose' => 'AOC builder access check',
+    ]);
+
+    // Role rename: "System Admin" exists, legacy "Admin" role is gone
+    expect(Role::where('name', 'System Admin')->exists())->toBeTrue()
+        ->and(Role::where('name', 'Admin')->exists())->toBeFalse();
+
+    $sysAdmin = User::factory()->create(['is_active' => true]);
+    $sysAdmin->assignRole('System Admin');
+
+    // Procurement Officer: no AOC desk, no AOC builder tab, cannot save AOC draft
+    expect($this->procUser->canBuildAoc())->toBeFalse()
+        ->and($this->canvasserUser->canBuildAoc())->toBeTrue()
+        ->and($sysAdmin->canBuildAoc())->toBeTrue();
+
+    $this->actingAs($this->procUser)
+        ->get(route('procurement.canvassing'))
+        ->assertForbidden();
+
+    Livewire::actingAs($this->procUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id, 'activeTab' => 'aoc'])
+        ->assertSet('activeTab', 'rfqs')
+        ->assertDontSee('Abstract of Canvass (AOC) Builder')
+        ->call('saveAocDraft')
+        ->assertForbidden();
+
+    // Regional Canvasser and System Admin can open the desk and AOC builder
+    foreach ([$this->canvasserUser, $sysAdmin] as $allowed) {
+        $this->actingAs($allowed)
+            ->get(route('procurement.canvassing'))
+            ->assertOk();
+
+        Livewire::actingAs($allowed)
+            ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id, 'activeTab' => 'aoc'])
+            ->assertSet('activeTab', 'aoc')
+            ->assertSee('Abstract of Canvass (AOC) Builder');
+    }
 });

@@ -92,7 +92,7 @@ new class extends Component
             @endif
         @endauth
 
-        @hasanyrole('Admin|Procurement Officer')
+        @hasanyrole('System Admin|Procurement Officer')
             <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
                 <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Procurement</p>
             </div>
@@ -127,8 +127,7 @@ new class extends Component
         @auth
             @php
                 $navUser = auth()->user();
-                $canSeeCanvassingDesk = $navUser->hasAnyRole(['Admin', 'Procurement Officer'])
-                    || $navUser->isRegionalCanvasser();
+                $canSeeCanvassingDesk = $navUser->canBuildAoc();
             @endphp
             @if($canSeeCanvassingDesk)
                 @php
@@ -153,7 +152,7 @@ new class extends Component
             @endif
         @endauth
 
-        @hasanyrole('Admin|Procurement Officer|Inventory Manager')
+        @hasanyrole('System Admin|Procurement Officer|Inventory Manager')
             <x-sidebar-link :href="route('inventory')" :active="request()->routeIs('inventory')" icon="inventory_2">
                 Inventory
             </x-sidebar-link>
@@ -175,7 +174,7 @@ new class extends Component
             Reports
         </x-sidebar-link>
 
-        @role('Admin')
+        @role('System Admin')
             {{-- Budget Management Section --}}
             <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
                 <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Budget Management</p>

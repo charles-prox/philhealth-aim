@@ -216,7 +216,7 @@ class DashboardService
 
     public function resolveDashboardMode(User $user): string
     {
-        if ($user->hasRole('Admin')) {
+        if ($user->hasRole('System Admin')) {
             return 'admin';
         }
 

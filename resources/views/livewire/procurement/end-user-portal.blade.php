@@ -502,7 +502,7 @@ new class extends Component
         $user = auth()->user();
         if ($user->hasRole('Office Head')) {
             $this->redirectRoute('procurement.office', navigate: true);
-        } elseif ($user->hasAnyRole(['Admin', 'Procurement Officer'])) {
+        } elseif ($user->hasAnyRole(['System Admin', 'Procurement Officer'])) {
             $this->redirectRoute('procurement.admin', navigate: true);
         } else {
             $this->redirectRoute('procurement.portal', navigate: true);

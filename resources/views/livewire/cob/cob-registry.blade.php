@@ -356,7 +356,7 @@ new #[Layout('layouts.app')] class extends Component
                                     </a>
                                 @endif
 
-                                @hasanyrole('Admin Head|Admin')
+                                @hasanyrole('Admin Head|System Admin')
                                     <button type="button" @click="$dispatch('open-app-modal', { year: {{ $year->fiscal_year }} })" class="bg-[#001e40] text-white hover:bg-[#003366] px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all">
                                         <x-icon name="publish" class="text-[16px]" />
                                         APP Upload & Activation
@@ -428,7 +428,7 @@ new #[Layout('layouts.app')] class extends Component
         <!-- ========================================== -->
         <!--   APP UPLOAD & ACTIVATION GATEWAY  -->
         <!-- ========================================== -->
-        @hasanyrole('Admin Head|Admin')
+        @hasanyrole('Admin Head|System Admin')
             @php
                 $approvedCob = $year->versions->where('status', 'APPROVED')->first();
             @endphp

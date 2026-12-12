@@ -19,7 +19,7 @@ new #[Layout('layouts.app')] class extends Component
         $user = auth()->user();
         // Office Heads: read-only view to track their office's requests
         // Admin Designates, Canvassers, Regional Canvasser, Admin & Procurement Officer: portal access
-        if (!$user || !$user->hasAnyRole(['Admin Designate', 'Office Head', 'Admin', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
+        if (!$user || !$user->hasAnyRole(['Admin Designate', 'Office Head', 'System Admin', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized access.');
         }
 
@@ -46,7 +46,7 @@ new #[Layout('layouts.app')] class extends Component
     {
         // Only Office Head (without Admin / creator roles) is read-only
         return auth()->user()->hasRole('Office Head')
-            && !auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Regional Canvasser']);
+            && !auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Regional Canvasser']);
     }
 
     #[On('pr-created')]
@@ -106,7 +106,7 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -131,7 +131,7 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!auth()->user()->hasAnyRole(['Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Admin Designate', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -165,7 +165,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $folder = ProcurementFolder::findOrFail($id);
         $user = auth()->user();
-        if (!$user->hasRole('Admin') && $folder->requested_by_id !== $user->employee_id) {
+        if (!$user->hasRole('System Admin') && $folder->requested_by_id !== $user->employee_id) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -217,7 +217,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $folder = ProcurementFolder::findOrFail($id);
         $user = auth()->user();
-        if (!$user->hasRole('Admin') && $folder->requested_by_id !== $user->employee_id) {
+        if (!$user->hasRole('System Admin') && $folder->requested_by_id !== $user->employee_id) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -246,7 +246,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $folder = ProcurementFolder::findOrFail($id);
         $user = auth()->user();
-        if (!$user->hasRole('Admin') && $folder->requested_by_id !== $user->employee_id) {
+        if (!$user->hasRole('System Admin') && $folder->requested_by_id !== $user->employee_id) {
             abort(403, 'Unauthorized action.');
         }
         $this->confirmingDeleteId = $id;
@@ -265,7 +265,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $folder = ProcurementFolder::findOrFail($targetId);
         $user = auth()->user();
-        if (!$user->hasRole('Admin') && $folder->requested_by_id !== $user->employee_id) {
+        if (!$user->hasRole('System Admin') && $folder->requested_by_id !== $user->employee_id) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -321,7 +321,7 @@ new #[Layout('layouts.app')] class extends Component
         $user = auth()->user();
         $employee = $user->employee;
         $employeeId = $employee?->id;
-        $isAdmin = $user->hasRole('Admin');
+        $isAdmin = $user->hasRole('System Admin');
         $isOfficeHead = $user->hasRole('Office Head') && !$isAdmin;
 
         $isProcurementOfficer = $user->hasRole('Procurement Officer');

@@ -137,7 +137,7 @@ class EventsPortal extends Component
             'offices' => $offices,
             'canFilterOffices' => $canFilterOffices,
             'userOfficeLabel' => $user->office?->acronym ?? $user->office?->name ?? $user->employee?->office_division ?? 'My Office',
-            'registryRoute' => $user->hasAnyRole(['Admin', 'Procurement Officer']) ? 'procurement.admin' : 'procurement.portal',
+            'registryRoute' => $user->hasAnyRole(['System Admin', 'Procurement Officer']) ? 'procurement.admin' : 'procurement.portal',
         ]);
     }
 }

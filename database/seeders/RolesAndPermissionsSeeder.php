@@ -35,7 +35,7 @@ class RolesAndPermissionsSeeder extends Seeder
 
         // Define Roles and assign basic permissions
         $roles = [
-            'Admin' => ['manage users', 'view inventory', 'manage inventory', 'manage procurement', 'manage budget', 'view reports'],
+            'System Admin' => ['manage users', 'view inventory', 'manage inventory', 'manage procurement', 'manage budget', 'view reports'],
             'Procurement Officer' => ['manage procurement', 'view inventory'],
             'Regional Canvasser' => ['manage procurement'],
             'Canvasser' => ['manage procurement'],

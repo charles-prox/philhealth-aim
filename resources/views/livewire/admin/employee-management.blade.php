@@ -36,7 +36,7 @@ new #[Layout('layouts.app')] class extends Component
 
     public function mount(): void
     {
-        if (!auth()->user()->hasRole('Admin')) {
+        if (!auth()->user()->hasRole('System Admin')) {
             abort(403, 'Unauthorized access.');
         }
     }

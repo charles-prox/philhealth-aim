@@ -62,7 +62,7 @@ new #[Layout('layouts.guest')] class extends Component
         $user = User::create($validated);
 
         if ($isFirstUser) {
-            $user->assignRole('Admin');
+            $user->assignRole('System Admin');
         }
 
         event(new Registered($user));

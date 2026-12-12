@@ -39,7 +39,7 @@ new class extends Component
         ]);
 
         $actor = auth()->user()->employee;
-        if (!$actor && !auth()->user()->hasRole('Admin')) {
+        if (!$actor && !auth()->user()->hasRole('System Admin')) {
             $this->errorMessage = "System error: Your account is not linked to an Employee record. Please contact the administrator.";
             return;
         }

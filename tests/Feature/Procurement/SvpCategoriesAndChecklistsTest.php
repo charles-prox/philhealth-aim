@@ -20,7 +20,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    Role::firstOrCreate(['name' => 'Admin']);
+    Role::firstOrCreate(['name' => 'System Admin']);
     Role::firstOrCreate(['name' => 'Procurement Officer']);
 
     $this->office = Office::firstOrCreate(
@@ -39,7 +39,7 @@ beforeEach(function () {
         'employee_id' => $this->employee->id,
         'office_id' => $this->office->id,
     ]);
-    $this->adminUser->assignRole('Admin', 'Procurement Officer');
+    $this->adminUser->assignRole('System Admin', 'Procurement Officer');
 });
 
 it('completely removes the Category Request database table, model, and route', function () {

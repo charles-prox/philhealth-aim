@@ -57,7 +57,7 @@
                         $initials = collect(explode(' ', $user->name))->map(fn($w) => strtoupper($w[0] ?? ''))->take(2)->implode('');
                         $roles = $user->getRoleNames();
                         $roleColors = [
-                            'Admin'               => 'bg-[#001e40] text-white',
+                            'System Admin'               => 'bg-[#001e40] text-white',
                             'Procurement Officer' => 'bg-[#d5e3ff] text-[#001b3c]',
                             'Regional Canvasser'  => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
                             'Canvasser'           => 'bg-[#e2f1e4] text-[#1c3822]',

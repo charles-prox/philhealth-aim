@@ -39,7 +39,7 @@ class ProcurementController extends Controller
 
         // Explicit security check: Validate permission levels before displaying sensitive data
         $user = auth()->user();
-        $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
+        $hasBypassRole = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
         if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {
             abort(403, 'Unauthorized access to secure financial records.');
         }
@@ -179,7 +179,7 @@ class ProcurementController extends Controller
     public function viewTransmittalPdf(Transmittal $transmittal)
     {
         $user = auth()->user();
-        $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
+        $hasBypassRole = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer']);
         $isParticipant = ($user->employee_id && in_array($user->employee_id, [$transmittal->forwarded_by_id, $transmittal->to_employee_id, $transmittal->received_by_id], true))
             || ($transmittal->to_role && $user->hasRole($transmittal->to_role))
             || ($user->office_id && in_array($user->office_id, [$transmittal->from_office_id, $transmittal->to_office_id], true));

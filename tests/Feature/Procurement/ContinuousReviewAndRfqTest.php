@@ -23,7 +23,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    Role::firstOrCreate(['name' => 'Admin']);
+    Role::firstOrCreate(['name' => 'System Admin']);
     Role::firstOrCreate(['name' => 'Procurement Officer']);
 
     $this->orvp = Office::create([
@@ -112,7 +112,7 @@ beforeEach(function () {
         'employee_id' => $this->adminEmp->id,
         'office_id' => $this->orvp->id,
     ]);
-    $this->adminUser->assignRole('Admin');
+    $this->adminUser->assignRole('System Admin');
 });
 
 it('removes the redundant Transmittals (to CU) tab from GSU Procurement Desk', function () {

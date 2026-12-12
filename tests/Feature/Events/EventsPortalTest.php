@@ -53,7 +53,7 @@ test('events calendar plots event-linked PRs with status filtering, month naviga
         'office_id' => $this->office->id,
         'employee_id' => $employee->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $otherOffice = Office::create([
         'name' => 'Comptrollership Unit',
@@ -192,7 +192,7 @@ test('events calendar plots non-consecutive event dates only on selected dates a
         'office_id' => $this->office->id,
         'employee_id' => $employee->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $year = now()->year;
     $month = now()->month;

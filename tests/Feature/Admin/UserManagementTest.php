@@ -21,19 +21,19 @@ test('admin can assign both Admin and Procurement Officer roles to their own acc
         'username' => '12345678',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
     Volt::test('admin.user-management')
         ->call('openEditModal', $admin->id)
-        ->assertSet('userRoles', ['Admin'])
-        ->set('userRoles', ['Admin', 'Procurement Officer'])
+        ->assertSet('userRoles', ['System Admin'])
+        ->set('userRoles', ['System Admin', 'Procurement Officer'])
         ->call('saveUser')
         ->assertHasNoErrors();
 
     $admin->refresh();
-    expect($admin->hasRole('Admin'))->toBeTrue();
+    expect($admin->hasRole('System Admin'))->toBeTrue();
     expect($admin->hasRole('Procurement Officer'))->toBeTrue();
 });
 
@@ -42,7 +42,7 @@ test('admin can create a new user with multiple roles', function () {
         'username' => '11111111',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -52,14 +52,14 @@ test('admin can create a new user with multiple roles', function () {
         ->set('userUsername', '87654321')
         ->set('userEmail', 'dualrole@philhealth.gov.ph')
         ->set('userOfficeId', $this->office->id)
-        ->set('userRoles', ['Admin', 'Procurement Officer'])
+        ->set('userRoles', ['System Admin', 'Procurement Officer'])
         ->set('userPassword', 'Password123!')
         ->set('userPassword_confirmation', 'Password123!')
         ->call('saveUser')
         ->assertHasNoErrors();
 
     $created = User::where('username', '87654321')->firstOrFail();
-    expect($created->hasRole('Admin'))->toBeTrue();
+    expect($created->hasRole('System Admin'))->toBeTrue();
     expect($created->hasRole('Procurement Officer'))->toBeTrue();
 });
 
@@ -68,7 +68,7 @@ test('user management requires at least one role', function () {
         'username' => '22222222',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -84,7 +84,7 @@ test('editing a user and selecting an HRIS employee profile updates full name, H
         'username' => '44444444',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $otherOffice = Office::create([
         'name' => 'Management Services Division',
@@ -134,7 +134,7 @@ test('creating a new user and selecting an HRIS employee profile auto-fills full
         'username' => '55555555',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $otherOffice = Office::create([
         'name' => 'Finance Management Section',
@@ -169,7 +169,7 @@ test('admin can deactivate and reactivate a user and filter by status', function
         'username' => '66666666',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $formerStaff = User::factory()->create([
         'name' => 'FORMER STAFF',
@@ -200,7 +200,7 @@ test('admin cannot deactivate their own account', function () {
         'username' => '88888888',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -239,7 +239,7 @@ test('app version config resolves to a non-empty version and renders in user man
         'username' => '33333333',
         'office_id' => $this->office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -260,7 +260,7 @@ test('creating a new user assigns the default password and forces password chang
         'username' => '80000001',
         'office_id' => $office->id,
     ]);
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 

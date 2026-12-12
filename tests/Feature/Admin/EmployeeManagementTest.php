@@ -23,7 +23,7 @@ test('non-admin users cannot access employee management', function () {
 
 test('admin users can access employee management', function () {
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -33,7 +33,7 @@ test('admin users can access employee management', function () {
 
 test('admin can create a new employee record', function () {
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -54,7 +54,7 @@ test('admin can create a new employee record', function () {
 
 test('admin can edit an existing employee record', function () {
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $emp = Employee::create([
         'id_number' => 'EDIT1234',
@@ -78,7 +78,7 @@ test('admin can edit an existing employee record', function () {
 
 test('admin can bulk import employees from pasted text', function () {
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin);
 
@@ -100,7 +100,7 @@ test('admin can bulk import employees from pasted text', function () {
 
 test('employee management paginates cleanly and resets page when searching', function () {
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     foreach (range(1, 20) as $i) {
         Employee::create([

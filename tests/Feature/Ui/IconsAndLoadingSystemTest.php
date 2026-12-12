@@ -52,9 +52,9 @@ it('renders x-icon inline SVG from public/icons/ and renders all x-skeleton vari
 });
 
 it('renders global page loader and table skeletons on authenticated admin pages', function () {
-    Role::firstOrCreate(['name' => 'Admin']);
+    Role::firstOrCreate(['name' => 'System Admin']);
     $admin = User::factory()->create();
-    $admin->assignRole('Admin');
+    $admin->assignRole('System Admin');
 
     $this->actingAs($admin)
         ->get(route('admin.account-codes'))

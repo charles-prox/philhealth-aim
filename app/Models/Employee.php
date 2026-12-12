@@ -31,7 +31,7 @@ class Employee extends Model
         // 2. Is this employee part of the GSU / procurement unit or Admin?
         $user = $this->user;
         if ($user) {
-            if ($user->hasAnyRole(['Admin', 'Procurement Officer', 'admin', 'gsu', 'gsu-member'])
+            if ($user->hasAnyRole(['System Admin', 'Procurement Officer', 'admin', 'gsu', 'gsu-member'])
                 || in_array($this->designation, ['GSU Officer', 'GSU Review Officer'])) {
                 return true;
             }

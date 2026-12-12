@@ -84,8 +84,15 @@ class CanvassAndAocWorkspace extends Component
             abort(403, 'Purchase Request must be submitted before recording RFQs or building the Abstract of Canvass.');
         }
 
+        $canBuildAoc = $this->folder->canUserFinalizeAoc(auth()->user());
+
         if (!in_array($this->activeTab, ['rfqs', 'aoc'], true)) {
-            $this->activeTab = in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true) ? 'aoc' : 'rfqs';
+            $this->activeTab = ($canBuildAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true)) ? 'aoc' : 'rfqs';
+        }
+
+        // AOC Builder is exclusive to the Regional Canvasser and System Admin
+        if (!$canBuildAoc) {
+            $this->activeTab = 'rfqs';
         }
 
         $this->initBidInputs();
@@ -349,8 +356,8 @@ class CanvassAndAocWorkspace extends Component
 
     public function saveAocDraft(): void
     {
-        if (!$this->folder->canUserFinalizeAoc(auth()->user()) && !auth()->user()->hasRole('Procurement Officer')) {
-            abort(403, 'Unauthorized to edit Abstract of Canvass selections.');
+        if (!$this->folder->canUserFinalizeAoc(auth()->user())) {
+            abort(403, 'Access Denied: Only the Regional Canvasser or System Admin may edit the Abstract of Canvass.');
         }
 
         if ($this->folder->aoc_signed_at) {

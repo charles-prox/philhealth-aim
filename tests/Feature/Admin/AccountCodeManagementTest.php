@@ -12,7 +12,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    Role::firstOrCreate(['name' => 'Admin']);
+    Role::firstOrCreate(['name' => 'System Admin']);
     Role::firstOrCreate(['name' => 'Admin Designate']);
 
     BudgetYear::create([
@@ -21,7 +21,7 @@ beforeEach(function () {
     ]);
 
     $this->admin = User::factory()->create();
-    $this->admin->assignRole('Admin');
+    $this->admin->assignRole('System Admin');
 
     $this->regularUser = User::factory()->create();
     $this->regularUser->assignRole('Admin Designate');

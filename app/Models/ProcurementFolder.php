@@ -583,7 +583,7 @@ class ProcurementFolder extends Model
             return true;
         }
 
-        if ($user->hasAnyRole(['Admin', 'Procurement Officer', 'Regional Canvasser', 'Canvasser'])) {
+        if ($user->hasAnyRole(['System Admin', 'Procurement Officer', 'Regional Canvasser', 'Canvasser'])) {
             return true;
         }
 
@@ -602,7 +602,7 @@ class ProcurementFolder extends Model
             return false;
         }
 
-        return $user->hasRole('Admin') || $user->isRegionalCanvasser();
+        return $user->canBuildAoc();
     }
 
     public static function generateNextAocNumber(): string

@@ -45,7 +45,7 @@ Route::view('profile', 'profile')
 
 Route::get('procurement', function () {
     $user = auth()->user();
-    if ($user->hasAnyRole(['Admin', 'Procurement Officer'])) {
+    if ($user->hasAnyRole(['System Admin', 'Procurement Officer'])) {
         return redirect()->route('procurement.admin');
     }
 
@@ -206,7 +206,7 @@ Route::get('/api/search', function () {
 
     $user = auth()->user();
     $redirectBase = match (true) {
-        $user->hasAnyRole(['Admin', 'Procurement Officer']) => route('procurement.admin'),
+        $user->hasAnyRole(['System Admin', 'Procurement Officer']) => route('procurement.admin'),
         default => route('procurement.portal'),
     };
 
@@ -285,7 +285,7 @@ Route::get('/admin/procurement/file-stream/{attachmentId}', function ($attachmen
     $user = auth()->user();
 
     // Procurement Officers, CU Admin Officers, Budget Officers, and Admins always have access to procurement documents
-    $hasBypassRole = $user->hasAnyRole(['Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer'])
+    $hasBypassRole = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer'])
         || ($attachment->folder && $attachment->folder->canUserManageCanvass($user));
 
     if (!$hasBypassRole && (!$user->employee || !$user->employee->isAllowedToSignOrViewDocs())) {

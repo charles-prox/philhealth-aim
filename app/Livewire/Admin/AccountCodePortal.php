@@ -49,7 +49,7 @@ class AccountCodePortal extends Component
 
     public function mount(): void
     {
-        if (!auth()->user()->hasRole('Admin')) {
+        if (!auth()->user()->hasRole('System Admin')) {
             abort(403, 'Access Denied: Only Administrators may manage Account Codes.');
         }
 

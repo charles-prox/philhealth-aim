@@ -37,7 +37,7 @@ new #[Layout('layouts.app')] class extends Component
         $user = auth()->user();
 
         // Only Procurement Officers and Admins can access this workspace
-        $isGsu = $user->hasAnyRole(['Admin', 'Procurement Officer']);
+        $isGsu = $user->hasAnyRole(['System Admin', 'Procurement Officer']);
 
         if (!$isGsu) {
             abort(403, 'Access Denied: Only GSU Procurement Officers may access this workspace.');

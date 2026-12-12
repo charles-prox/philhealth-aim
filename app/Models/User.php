@@ -57,7 +57,7 @@ class User extends Authenticatable
      * @var list<string>
      */
     public const OFFICER_ROLES = [
-        'Admin',
+        'System Admin',
         'Procurement Officer',
         'CU Admin Officer',
         'Budget Officer',
@@ -89,7 +89,7 @@ class User extends Authenticatable
     public function canFilterByAllOffices(): bool
     {
         if ($this->hasAnyRole([
-            'Admin',
+            'System Admin',
             'Procurement Officer',
             'CU Admin Officer',
             'Budget Officer',
@@ -120,7 +120,7 @@ class User extends Authenticatable
     public function canManageSuppliers(): bool
     {
         if ($this->hasAnyRole([
-            'Admin',
+            'System Admin',
             'Procurement Officer',
             'Admin Designate',
             'Office Head',
@@ -165,7 +165,16 @@ class User extends Authenticatable
      */
     public function canViewAllOfficesInPrTracker(): bool
     {
-        return $this->hasRole('Admin') || $this->isRegionalCanvasser();
+        return $this->hasRole('System Admin') || $this->isRegionalCanvasser();
+    }
+
+    /**
+     * Whether this user may open the Canvassing & AOC Desk and the Abstract of Canvass Builder.
+     * Strictly limited to the System Admin and the Regional Canvasser.
+     */
+    public function canBuildAoc(): bool
+    {
+        return $this->hasRole('System Admin') || $this->isRegionalCanvasser();
     }
 
     /**

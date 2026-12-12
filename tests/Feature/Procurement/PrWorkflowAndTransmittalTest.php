@@ -27,7 +27,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    foreach (['Admin', 'Admin Designate', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
+    foreach (['System Admin', 'Admin Designate', 'Procurement Officer', 'CU Admin Officer', 'Budget Officer', 'MSD Head', 'Office Head'] as $role) {
         Role::firstOrCreate(['name' => $role]);
     }
 

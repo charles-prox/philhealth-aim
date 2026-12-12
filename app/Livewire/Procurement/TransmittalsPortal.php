@@ -74,7 +74,7 @@ class TransmittalsPortal extends Component
     {
         $user = auth()->user();
 
-        return $user && $user->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate']);
+        return $user && $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate']);
     }
 
     public function openNewPr(): void
@@ -506,7 +506,7 @@ class TransmittalsPortal extends Component
     public function render(TransmittalService $service)
     {
         $user = auth()->user();
-        $isAdmin = $user->hasRole('Admin');
+        $isAdmin = $user->hasRole('System Admin');
 
         $incomingTransmittals = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'items.folder.office', 'items.folder.prItems', 'folders.office', 'folders.prItems'])
             ->incomingForUser($user)

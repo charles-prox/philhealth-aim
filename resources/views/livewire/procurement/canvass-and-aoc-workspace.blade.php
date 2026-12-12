@@ -4,7 +4,7 @@
 
     {{-- Top Breadcrumb & Summary Actions --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="{{ (auth()->user()->isRegionalCanvasser() || auth()->user()->hasRole('Procurement Officer')) ? route('procurement.canvassing') : route('procurement.portal') }}"
+        <a href="{{ auth()->user()->canBuildAoc() ? route('procurement.canvassing') : route('procurement.portal') }}"
            wire:navigate
            class="inline-flex items-center gap-1.5 text-xs text-[#001e40] font-bold hover:underline">
             <x-icon name="arrow_back" class="text-sm" />
@@ -67,14 +67,16 @@
                 <x-icon name="receipt_long" class="text-[16px]" />
                 <span>RFQ Bids &amp; Scanned Copies ({{ $folder->quotations->count() }})</span>
             </button>
-            <button type="button" wire:click="$set('activeTab', 'aoc')"
-                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'aoc' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                <x-icon name="gavel" class="text-[16px]" />
-                <span>Abstract of Canvass (AOC) Builder</span>
-            </button>
+            @if ($canFinalizeAoc)
+                <button type="button" wire:click="$set('activeTab', 'aoc')"
+                        class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'aoc' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
+                    <x-icon name="gavel" class="text-[16px]" />
+                    <span>Abstract of Canvass (AOC) Builder</span>
+                </button>
+            @endif
         </div>
 
-        @if ($activeTab === 'rfqs')
+        @if ($activeTab === 'rfqs' || !$canFinalizeAoc)
             <div class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {{-- Left: Record / Edit Supplier Bid --}}
                 <div class="lg:col-span-5 bg-[#f9f9fe] border border-[#c3c6d1] rounded-xl p-5 space-y-4">

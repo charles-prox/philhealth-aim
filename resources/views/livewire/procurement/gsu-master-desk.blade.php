@@ -16,7 +16,7 @@ new #[Layout('layouts.app')] class extends Component
 
     public function mount(): void
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer'])) {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer'])) {
             abort(403, 'Unauthorized access.');
         }
 
@@ -104,7 +104,7 @@ new #[Layout('layouts.app')] class extends Component
     #[On('open-new-pr')]
     public function openNewPr()
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -125,7 +125,7 @@ new #[Layout('layouts.app')] class extends Component
 
     public function editPr($id)
     {
-        if (!auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Office Head'])) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -412,7 +412,7 @@ new #[Layout('layouts.app')] class extends Component
         $employee = $user->employee;
         $employeeId = $employee?->id;
 
-        $isAdmin = $user->hasRole('Admin');
+        $isAdmin = $user->hasRole('System Admin');
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
 
         $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office'])
@@ -565,7 +565,7 @@ new #[Layout('layouts.app')] class extends Component
     @push('header_actions')
         @if($isCreatingPr)
             <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
-        @elseif(auth()->user()->hasAnyRole(['Admin', 'Procurement Officer', 'Admin Designate', 'Office Head']) && $appGateCleared)
+        @elseif(auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Office Head']) && $appGateCleared)
             <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
         @endif
     @endpush
