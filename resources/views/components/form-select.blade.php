@@ -153,7 +153,7 @@
         <input type="hidden" name="{{ $name }}" :value="selected ?? ''">
     @endif
 
-    <div class="relative" :class="open ? 'z-[9999]' : ''" @click.away="open = false" @scroll.window.capture="if ($refs.menu && !$refs.menu.contains($event.target)) open = false" @resize.window="open = false">
+    <div class="relative" :class="open ? 'z-[9999]' : ''" @click.window="if (open && !$refs.button?.contains($event.target) && !$refs.menu?.contains($event.target)) open = false" @scroll.window.capture="if ($refs.menu && !$refs.menu.contains($event.target)) open = false" @resize.window="open = false">
         <!-- Trigger Button -->
         <button type="button" 
                 x-ref="button"
@@ -180,15 +180,16 @@
             <x-icon name="expand_more" class="inline-block text-[#43474f] {{ $size === 'sm' ? 'text-[17px]' : 'text-[20px]' }} transition-transform duration-200 flex-shrink-0" x-bind:class="open ? 'rotate-180' : 'rotate-0'" />
         </button>
 
-        <!-- Dropdown Menu -->
-        <div x-show="open" 
-             x-ref="menu"
-             x-transition:enter="transition ease-out duration-100"
-             x-transition:enter-start="transform opacity-0 scale-95"
-             x-transition:enter-end="transform opacity-100 scale-100"
-             class="fixed z-[9999] bg-white border border-[#c3c6d1] rounded-xl shadow-xl overflow-hidden flex flex-col"
-             :style="getDropdownStyles()"
-             style="display: none;">
+        <!-- Dropdown Menu (teleported to body so parent transforms/overflow never offset fixed coordinates) -->
+        <template x-teleport="body">
+            <div x-show="open" 
+                 x-ref="menu"
+                 x-transition:enter="transition ease-out duration-100"
+                 x-transition:enter-start="transform opacity-0 scale-95"
+                 x-transition:enter-end="transform opacity-100 scale-100"
+                 class="fixed z-[99999] bg-white border border-[#c3c6d1] rounded-xl shadow-xl overflow-hidden flex flex-col"
+                 :style="getDropdownStyles()"
+                 style="display: none;">
             
             @if($searchable)
                 <div class="p-2 border-b border-[#eeedf2] bg-[#f9f9fe]">
@@ -258,7 +259,8 @@
                     No results found
                 </div>
             </div>
-        </div>
+            </div>
+        </template>
     </div>
 </div>
 

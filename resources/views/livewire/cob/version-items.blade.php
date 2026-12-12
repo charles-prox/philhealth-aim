@@ -213,6 +213,7 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <div class="p-container-padding bg-background flex flex-col gap-6">
+    @section('header_title', 'COB Line Items')
 
     {{-- Back + Header --}}
     <div class="flex items-center gap-4">

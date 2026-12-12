@@ -193,6 +193,7 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <div class="p-container-padding bg-background flex flex-col gap-6">
+    @section('header_title', 'Employee Directory')
 
     {{-- Flash Status --}}
     @if (session('status'))

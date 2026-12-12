@@ -48,7 +48,40 @@ new class extends Component
     </div>
 
     <!-- Navigation -->
-    <nav class="flex-1 space-y-1 overflow-y-auto custom-scrollbar pb-12">
+    <nav id="aim-sidebar-nav"
+         class="flex-1 space-y-1 overflow-y-auto custom-scrollbar pb-12"
+         x-init="
+            const savedScroll = sessionStorage.getItem('aim_sidebar_scroll');
+            if (savedScroll !== null) {
+                $el.scrollTop = parseInt(savedScroll, 10) || 0;
+            }
+            const syncSidebarActive = () => {
+                const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+                $el.querySelectorAll('a[data-sidebar-link]').forEach((link) => {
+                    try {
+                        const linkPath = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+                        const isActive = linkPath === currentPath || (linkPath !== '/' && currentPath.startsWith(linkPath + '/'));
+                        link.classList.toggle('bg-[#001e40]/10', isActive);
+                        link.classList.toggle('text-[#001e40]', isActive);
+                        link.classList.toggle('border-[#001e40]', isActive);
+                        link.classList.toggle('font-bold', isActive);
+                        link.classList.toggle('text-[#43474f]', !isActive);
+                        link.classList.toggle('hover:bg-[#eeedf2]', !isActive);
+                        link.classList.toggle('border-transparent', !isActive);
+                    } catch (e) {}
+                });
+            };
+            document.addEventListener('livewire:navigating', () => {
+                sessionStorage.setItem('aim_sidebar_scroll', String($el.scrollTop));
+            });
+            document.addEventListener('livewire:navigated', () => {
+                const pos = sessionStorage.getItem('aim_sidebar_scroll');
+                if (pos !== null) {
+                    $el.scrollTop = parseInt(pos, 10) || 0;
+                }
+                syncSidebarActive();
+            });
+         ">
         <x-sidebar-link :href="route('dashboard')" :active="request()->routeIs('dashboard')" icon="dashboard">
             Dashboard
         </x-sidebar-link>

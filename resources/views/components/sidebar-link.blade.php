@@ -7,6 +7,7 @@ $classes = ($active ?? false)
 @endphp
 
 <a {{ $attributes->merge(['class' => $classes]) }}
+   data-sidebar-link
    :class="sidebarCollapsed ? 'justify-center px-0' : 'gap-3'"
    wire:navigate>
     @if($icon)

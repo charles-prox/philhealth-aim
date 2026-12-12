@@ -65,8 +65,10 @@
           @keydown.window.prevent.ctrl.k="searchOpen = true" 
           @keydown.window.prevent.cmd.k="searchOpen = true"
           class="flex h-screen overflow-hidden w-full">
-            <!-- Sidebar (Fixed) -->
-            <livewire:layout.navigation />
+            <!-- Sidebar (Fixed & Persisted across wire:navigate so scroll never resets) -->
+            @persist('aim-sidebar')
+                <livewire:layout.navigation />
+            @endpersist
 
             <!-- Main Workspace -->
             <!-- Margin is driven entirely by CSS: .sidebar-collapsed .main-workspace / .main-workspace rules in <head> -->

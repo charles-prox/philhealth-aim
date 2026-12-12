@@ -322,3 +322,29 @@ test('creating a new user assigns the default password and forces password chang
     // Dashboard is now accessible
     $this->get('/dashboard')->assertOk();
 });
+
+test('administration pages display their own navbar header title and clarify that document signatories come from Signatories & Offices', function () {
+    $admin = User::factory()->create([
+        'username' => '44444444',
+        'office_id' => $this->office->id,
+    ]);
+    $admin->assignRole('System Admin');
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee('User Management')
+        ->assertSee('Signatories &amp; Offices', false)
+        ->assertSee('not from System User accounts');
+
+    $this->actingAs($admin)
+        ->get(route('admin.employees'))
+        ->assertOk()
+        ->assertSee('Employee Directory');
+
+    $this->actingAs($admin)
+        ->get(route('admin.signatory'))
+        ->assertOk()
+        ->assertSee('Signatories &amp; Offices', false)
+        ->assertSee('Official Document Signatories Source of Truth');
+});
