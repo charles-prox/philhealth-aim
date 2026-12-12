@@ -269,11 +269,6 @@ new #[Layout('layouts.app')] class extends Component
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'User Management')
 
-    <x-alert type="info">
-        <strong>System Access Only:</strong> User accounts and roles manage login permissions and workflow queues. All signatory names, designations, and office addresses printed on generated documents (PR, ABC, RFQ, AOC, PO/JO, and APR) come from
-        <a href="{{ route('admin.signatory') }}" wire:navigate class="underline font-bold text-[#001e40]">Signatories &amp; Offices</a>, not from System User accounts.
-    </x-alert>
-
     {{-- Flash Status --}}
     @if (session('status'))
         <x-alert type="success">{{ session('status') }}</x-alert>

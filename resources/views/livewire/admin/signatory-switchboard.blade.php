@@ -296,10 +296,6 @@ new #[Layout('layouts.app')] class extends Component
 <div class="p-container-padding bg-background flex flex-col gap-6">
     @section('header_title', 'Signatories & Offices')
 
-    <x-alert type="info">
-        <strong>Official Document Signatories Source of Truth:</strong> All signatory names, official titles, OIC assignments, Official Canvassers, and Office Addresses printed on generated documents (PR, ABC, RFQ, AOC, PO/JO, and APR) are resolved exclusively from this <strong>Signatories &amp; Offices</strong> registry (linked to HRIS Employee records) — never from System User accounts.
-    </x-alert>
-
     {{-- Flash Messages --}}
     @if($successMessage)
         <div class="flex items-center gap-3 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl text-sm font-bold shadow-sm animate-in fade-in duration-200">
