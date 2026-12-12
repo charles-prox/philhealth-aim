@@ -69,11 +69,15 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
-        // Auto-select SYSTEM_PR tab by default for verification/approval of PR
+        // Auto-select SYSTEM_AOC when reviewing an AOC task, else SYSTEM_PR
         $sortedAttachments = $this->reviewAttachments;
+        $doc = $this->task->document;
+        $preferredType = ($doc instanceof \App\Models\ProcurementFolder && in_array($doc->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true))
+            ? 'SYSTEM_AOC'
+            : 'SYSTEM_PR';
 
         foreach ($sortedAttachments as $index => $attach) {
-            if ($attach->attachment_type === 'SYSTEM_PR') {
+            if ($attach->attachment_type === $preferredType) {
                 $this->activeTab = $index;
                 break;
             }
@@ -91,6 +95,8 @@ new #[Layout('layouts.app')] class extends Component
     public function reviewAttachments()
     {
         $document = $this->task->document;
+        $isAocReview = $document instanceof \App\Models\ProcurementFolder
+            && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true);
         $hideCoverLetter = $document instanceof \App\Models\ProcurementFolder
             && !empty($document->gsu_accepted_at);
 
@@ -106,7 +112,17 @@ new #[Layout('layouts.app')] class extends Component
 
                 return false;
             })
-            ->sortBy(function ($attach) {
+            ->sortBy(function ($attach) use ($isAocReview) {
+                if ($isAocReview) {
+                    return match ($attach->attachment_type) {
+                        'SYSTEM_AOC' => 0,
+                        'SYSTEM_PR' => 1,
+                        'RFQ_SCAN' => 2,
+                        'SYSTEM_ABC' => 3,
+                        default => 5,
+                    };
+                }
+
                 return match ($attach->attachment_type) {
                     'SYSTEM_PR' => 1,
                     'SYSTEM_COVER_LETTER' => 2,
@@ -228,15 +244,19 @@ new #[Layout('layouts.app')] class extends Component
                 $document->refresh();
             }
 
-            // Execute the model's interface method to stamp the signature footprint (signing only)
-            $document->applySignature(auth()->user()->employee_id);
+            // Execute the model's signature footprint (AOC review vs PR approval)
+            if ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
+                $document->applyAocSignature(auth()->user()->employee_id);
+            } else {
+                $document->applySignature(auth()->user()->employee_id);
+            }
 
             $this->task->update(['status' => 'SIGNED']);
         });
 
         $freshStatus = $this->task->document->fresh()?->status;
         $signedRef = $this->task->tracking_number;
-        $needsForward = in_array($freshStatus, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true);
+        $needsForward = in_array($freshStatus, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED', 'AOC_GSU_SIGNED', 'AOC_APPROVED'], true);
         $nextTask = $this->findNextPendingTask($this->task->id);
 
         $this->dispatch('sidebar-badges-updated');

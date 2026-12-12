@@ -13,17 +13,36 @@
         </span>
     </div>
 
-    {{-- Search Controls --}}
-    <div class="flex gap-4">
-        <input type="text"
-               wire:model.live="search"
-               placeholder="Search by SVP code (e.g. SVP1) or category name..."
-               class="w-full max-w-md text-xs p-2.5 bg-surface border border-outline-variant rounded-lg focus:outline-primary shadow-sm" />
+    {{-- Search & Action Controls --}}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3 flex-1">
+            <input type="text"
+                   wire:model.live.debounce.250ms="search"
+                   placeholder="Search by SVP code (e.g. SVP1) or category name..."
+                   class="w-full max-w-md text-xs p-2.5 bg-surface border border-outline-variant rounded-lg focus:outline-primary shadow-sm" />
+            <div class="w-44">
+                <x-form-select
+                    size="sm"
+                    icon="filter_list"
+                    wire:model.live="statusFilter"
+                    :options="[
+                        'all' => 'All Categories',
+                        'active' => 'Active Only',
+                        'inactive' => 'Deactivated Only',
+                    ]"
+                />
+            </div>
+        </div>
+        @if($isSystemAdmin)
+            <x-primary-button wire:click="openCreateModal" icon="add">
+                Add Category / SVP
+            </x-primary-button>
+        @endif
     </div>
 
     {{-- Grouped SVP Categories List --}}
-    <x-skeleton variant="list" :rows="4" wire:loading wire:target="search" />
-    <div wire:loading.remove wire:target="search" class="flex flex-col gap-5">
+    <x-skeleton variant="list" :rows="4" wire:loading wire:target="search, statusFilter" />
+    <div wire:loading.remove wire:target="search, statusFilter" class="flex flex-col gap-5">
         @forelse($groupedCategories as $svpCode => $items)
             @php
                 $representative = $items->first();
@@ -62,6 +81,11 @@
                                        variant="tertiary"
                                        size="sm"
                                        tooltip="View {{ $svpCode }} Document Checklist" />
+                        @if($isSystemAdmin)
+                            <x-secondary-button size="sm" icon="add" wire:click="openCreateModal('{{ $svpCode }}')">
+                                Add to {{ $svpCode }}
+                            </x-secondary-button>
+                        @endif
                     </div>
                 </div>
 
@@ -69,16 +93,23 @@
                 <ul class="divide-y divide-outline-variant">
                     @foreach($items as $index => $cat)
                         @php $prCount = $usageCounts[$cat->name] ?? 0; @endphp
-                        <li class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors">
+                        <li class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors {{ !$cat->is_active ? 'opacity-65 bg-gray-50/70' : '' }}">
                             <div class="flex items-start gap-3 min-w-0 flex-1">
                                 <span class="mt-0.5 w-5 h-5 rounded-full bg-[#d5e3ff] text-[#001b3c] font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                                     {{ $index + 1 }}
                                 </span>
-                                <span class="text-xs font-bold text-[#001e40] leading-snug break-words">
-                                    {{ $cat->name }}
-                                </span>
+                                <div class="min-w-0">
+                                    <span class="text-xs font-bold text-[#001e40] leading-snug break-words">
+                                        {{ $cat->name }}
+                                    </span>
+                                    @if(!$cat->is_active)
+                                        <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-300 text-[10px] font-bold uppercase">
+                                            Deactivated
+                                        </span>
+                                    @endif
+                                </div>
                             </div>
-                            <div class="flex items-center gap-3 shrink-0">
+                            <div class="flex items-center gap-2 shrink-0">
                                 <span class="px-2.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface text-[11px] font-bold" title="Linked Purchase Requests">
                                     {{ $prCount }} {{ \Illuminate\Support\Str::plural('PR', $prCount) }}
                                 </span>
@@ -87,6 +118,18 @@
                                                variant="tertiary"
                                                size="sm"
                                                tooltip="View {{ $svpCode }} Document Checklist" />
+                                @if($isSystemAdmin)
+                                    <x-icon-button wire:click="openEditModal({{ $cat->id }})"
+                                                   icon="edit"
+                                                   variant="tertiary"
+                                                   size="sm"
+                                                   tooltip="Edit Category & Checklist" />
+                                    <x-icon-button wire:click="toggleActive({{ $cat->id }})"
+                                                   :icon="$cat->is_active ? 'block' : 'check_circle'"
+                                                   :variant="$cat->is_active ? 'danger' : 'primary'"
+                                                   size="sm"
+                                                   :tooltip="$cat->is_active ? 'Deactivate Category' : 'Activate Category'" />
+                                @endif
                             </div>
                         </li>
                     @endforeach

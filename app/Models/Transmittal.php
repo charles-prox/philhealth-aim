@@ -96,6 +96,9 @@ class Transmittal extends Model
             'BUDGET_TO_APPROVING' => 'Budget Officer → Approving Officer',
             'APPROVING_TO_GSU' => 'Approving Officer → GSU Procurement Officer',
             'GSU_TO_REGIONAL_CANVASSER' => 'GSU Procurement → Regional Office Canvasser',
+            'AOC_CANVASSER_TO_GSU_HEAD' => 'Regional Canvasser → GSU Head (AOC + PR + RFQs)',
+            'AOC_GSU_HEAD_TO_ASS_HEAD' => 'GSU Head → ASS Head (AOC Approval)',
+            'AOC_ASS_HEAD_TO_PROCUREMENT' => 'ASS Head → Procurement Officer (Approved AOC)',
             'GENERAL_FORWARD' => 'General Document Transmittal',
             default => str_replace('_', ' ', (string) $this->stage),
         };

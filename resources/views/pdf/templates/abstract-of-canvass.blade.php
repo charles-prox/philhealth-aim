@@ -371,15 +371,31 @@
                         </td>
                         <td style="width: 33%; text-align: center;">
                             <div class="text-left" style="font-weight: bold;">Recommending Approval:</div>
-                            <div style="margin-top: 38px;">
-                                <span class="sig-name">{{ $gsuHeadEmp?->fullname ?? 'Head, General Services Unit' }}</span>
+                            @if($folder->aoc_gsu_signed_at)
+                                <div style="margin-top: 10px; text-align: center;">
+                                    <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 3px 6px; display: inline-block;">
+                                        <strong>DIGITALLY SIGNED</strong><br>
+                                        {{ $folder->aoc_gsu_signed_at->format('M d, Y h:i A') }}
+                                    </div>
+                                </div>
+                            @endif
+                            <div style="margin-top: {{ $folder->aoc_gsu_signed_at ? '8px' : '38px' }};">
+                                <span class="sig-name">{{ $folder->aocGsuSignedBy?->fullname ?? $gsuHeadEmp?->fullname ?? 'Head, General Services Unit' }}</span>
                                 <span class="sig-title">Head, General Services Unit</span>
                             </div>
                         </td>
                         <td style="width: 33%; text-align: center;">
                             <div class="text-left" style="font-weight: bold;">Approved by:</div>
-                            <div style="margin-top: 38px;">
-                                <span class="sig-name">{{ $assHeadEmp?->fullname ?? 'Head, Administrative Services Section' }}</span>
+                            @if($folder->aoc_ass_signed_at)
+                                <div style="margin-top: 10px; text-align: center;">
+                                    <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 3px 6px; display: inline-block;">
+                                        <strong>DIGITALLY SIGNED</strong><br>
+                                        {{ $folder->aoc_ass_signed_at->format('M d, Y h:i A') }}
+                                    </div>
+                                </div>
+                            @endif
+                            <div style="margin-top: {{ $folder->aoc_ass_signed_at ? '8px' : '38px' }};">
+                                <span class="sig-name">{{ $folder->aocAssSignedBy?->fullname ?? $assHeadEmp?->fullname ?? 'Head, Administrative Services Section' }}</span>
                                 <span class="sig-title">Head, Administrative Services Section</span>
                             </div>
                         </td>

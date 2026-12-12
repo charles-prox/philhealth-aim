@@ -36,7 +36,7 @@ class CanvassAndAocDesk extends Component
 
         $statuses = $tab === 'PENDING'
             ? ['FOR_CANVASSING', 'FOR_AOC']
-            : ['AWARDED', 'PO_RELEASED'];
+            : ['AOC_FOR_GSU_TRANSMITTAL', 'AOC_FOR_GSU_REVIEW', 'AOC_GSU_SIGNED', 'AOC_FOR_ASS_REVIEW', 'AOC_APPROVED', 'AWARDED', 'PO_RELEASED'];
 
         $folders = ProcurementFolder::with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy'])
             ->whereIn('status', $statuses)

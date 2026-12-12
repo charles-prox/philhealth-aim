@@ -390,3 +390,35 @@ it('places event fields above purpose in the PR wizard step two template', funct
         ->and($eventFlagPos)->toBeLessThan($purposePos)
         ->and($eventDatePos)->toBeLessThan($purposePos);
 });
+
+it('allows System Admin to add categories under existing or new SVP codes with custom checklists and deactivate/reactivate categories', function () {
+    $sysAdmin = User::factory()->create(['is_active' => true]);
+    $sysAdmin->assignRole('System Admin');
+
+    Livewire::actingAs($sysAdmin)
+        ->test(CategoryManagementPortal::class)
+        ->call('openCreateModal')
+        ->set('svpMode', 'new')
+        ->set('newSvpCode', 'SVP5')
+        ->set('categoryName', 'Cloud Hosting & Subscriptions')
+        ->set('trackingType', 'SERVICE')
+        ->set('checklistRows', [
+            ['number' => 1, 'label' => 'Signed Terms of Reference', 'presentation' => 'original', 'required' => true],
+            ['number' => 2, 'label' => 'Purchase Request (PR)', 'presentation' => '3 original copies', 'required' => true],
+        ])
+        ->call('saveCategory')
+        ->assertHasNoErrors();
+
+    $created = ProcurementCategory::where('name', 'Cloud Hosting & Subscriptions')->firstOrFail();
+    expect($created->svp_code)->toBe('SVP5')
+        ->and($created->is_active)->toBeTrue()
+        ->and(ProcurementCategory::groupedDropdownOptions())->toHaveKey('SVP5 — ' . ProcurementCategory::MODE_SVP);
+
+    // Deactivate category -> excluded from PR creation dropdown
+    Livewire::actingAs($sysAdmin)
+        ->test(CategoryManagementPortal::class)
+        ->call('toggleActive', $created->id);
+
+    expect($created->fresh()->is_active)->toBeFalse()
+        ->and(ProcurementCategory::groupedDropdownOptions())->not->toHaveKey('SVP5 — ' . ProcurementCategory::MODE_SVP);
+});

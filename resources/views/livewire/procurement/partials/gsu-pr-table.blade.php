@@ -145,6 +145,18 @@
                                                                     <span>Record RFQ / Canvass</span>
                                                                 </a>
                                                             @endif
+                                                            @if($folder->requiresPoJo() && in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true))
+                                                                <button wire:click="openPoJoModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="receipt_long" class="text-[18px]" />
+                                                                    <span>{{ $folder->purchaseOrder ? "Regenerate {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
+                                                                </button>
+                                                            @endif
+                                                            @if($folder->purchaseOrder)
+                                                                <a href="{{ route('procurement.po-jo.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="print" class="text-[18px]" />
+                                                                    <span>Print {{ $folder->purchaseOrder->order_type ?: $folder->order_document_type }} ({{ $folder->purchaseOrder->po_number }})</span>
+                                                                </a>
+                                                            @endif
                                                         @endif
 
                                                         {{-- Audit Log History (Always Available) --}}

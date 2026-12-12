@@ -44,6 +44,15 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $inlineRevisionFolderId = null;
     public string $inlineRevisionRemarks = '';
 
+    // PO / JO Generation Modal State
+    public bool $showPoJoModal = false;
+    public ?string $poJoFolderId = null;
+    public string $poJoOrderType = 'PO';
+    public string $poJoNumber = '';
+    public string $poJoDeliveryPeriod = '15 Working days';
+    public string $poJoTermOfPayment = '30 days';
+    public string $poJoRemarks = '';
+
     // Approver/Recommender: which drawer row is expanded
     public ?string $expandedDrawerId = null;
 
@@ -352,6 +361,167 @@ new #[Layout('layouts.app')] class extends Component
         $this->dispatch('sidebar-badges-updated');
     }
 
+    public function openPoJoModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::with(['purchaseOrder', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
+
+        if (!$folder->requiresPoJo()) {
+            $this->errorMessage = 'This request type does not require a Purchase Order or Job Order.';
+            return;
+        }
+
+        if (!in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
+            $this->errorMessage = 'PO/JO can only be generated after the Abstract of Canvass is approved and returned to Procurement.';
+            return;
+        }
+
+        $orderType = $folder->order_document_type;
+        $this->poJoFolderId = $folder->id;
+        $this->poJoOrderType = $orderType;
+        $this->poJoNumber = $folder->purchaseOrder?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($orderType);
+        $this->poJoDeliveryPeriod = $folder->purchaseOrder?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
+        $this->poJoTermOfPayment = $folder->purchaseOrder?->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
+        $this->poJoRemarks = (string) ($folder->purchaseOrder?->remarks ?? '');
+        $this->resetErrorBag();
+        $this->showPoJoModal = true;
+    }
+
+    public function closePoJoModal(): void
+    {
+        $this->showPoJoModal = false;
+        $this->poJoFolderId = null;
+        $this->resetErrorBag();
+    }
+
+    public function generatePoOrJo(): void
+    {
+        if (!$this->poJoFolderId) {
+            return;
+        }
+
+        $folder = ProcurementFolder::with([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'purchaseOrder',
+        ])->findOrFail($this->poJoFolderId);
+
+        $existingPoId = $folder->purchaseOrder?->id;
+
+        $this->validate([
+            'poJoNumber' => 'required|string|max:100|unique:purchase_orders,po_number,' . ($existingPoId ?: 'NULL'),
+            'poJoDeliveryPeriod' => 'required|string|max:100',
+            'poJoTermOfPayment' => 'required|string|max:100',
+            'poJoRemarks' => 'nullable|string|max:1000',
+        ], [
+            'poJoNumber.required' => 'Order Number is required.',
+            'poJoNumber.unique' => 'This Order Number already exists.',
+        ]);
+
+        // Resolve winning supplier & awarded total from awarded quotation items
+        $awardedQuotations = collect();
+        $totalAmount = 0.0;
+
+        foreach ($folder->prItems as $item) {
+            $awardedQi = null;
+            foreach ($folder->quotations as $q) {
+                $match = $q->items->first(fn ($qi) => (string) $qi->pr_item_id === (string) $item->id && $qi->is_awarded);
+                if ($match) {
+                    $awardedQi = $match;
+                    $awardedQuotations->push($q);
+                    break;
+                }
+            }
+
+            if ($awardedQi) {
+                $totalAmount += (float) $awardedQi->total_price;
+            } else {
+                $totalAmount += ((float) ($item->quantity ?: 1)) * ((float) ($item->estimated_unit_cost ?? 0));
+            }
+        }
+
+        $winningSupplierId = $awardedQuotations->first()?->supplier_id
+            ?? $folder->quotations->first()?->supplier_id;
+
+        if (!$winningSupplierId) {
+            $this->addError('poJoNumber', 'No winning supplier found on this Abstract of Canvass.');
+            return;
+        }
+
+        $orderType = $folder->order_document_type;
+        $actorEmpId = auth()->user()->employee_id;
+
+        $po = DB::transaction(function () use ($folder, $orderType, $winningSupplierId, $totalAmount, $actorEmpId) {
+            $po = \App\Models\PurchaseOrder::updateOrCreate(
+                ['folder_id' => $folder->id],
+                [
+                    'po_number' => trim($this->poJoNumber),
+                    'order_type' => $orderType,
+                    'supplier_id' => $winningSupplierId,
+                    'total_amount' => round($totalAmount, 2),
+                    'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
+                    'delivery_period' => trim($this->poJoDeliveryPeriod),
+                    'term_of_payment' => trim($this->poJoTermOfPayment),
+                    'remarks' => trim($this->poJoRemarks) !== '' ? trim($this->poJoRemarks) : null,
+                    'generated_by_id' => $actorEmpId,
+                ]
+            );
+
+            $folder->update([
+                'status' => 'PO_RELEASED',
+            ]);
+
+            \App\Models\ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => $orderType === 'JO' ? 'JO_GENERATED' : 'PO_GENERATED',
+                'actor_id' => $actorEmpId,
+                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated by Procurement Officer.",
+            ]);
+
+            return $po;
+        });
+
+        $freshFolder = $folder->fresh([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'purchaseOrder.supplier',
+        ]);
+
+        $disk = \Illuminate\Support\Facades\Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $pdfPath = "{$folderDir}/generated/{$orderType}_{$freshFolder->id}.pdf";
+        \Spatie\LaravelPdf\Facades\Pdf::view('pdf.templates.purchase-or-job-order', [
+            'folder' => $freshFolder,
+            'po' => $po->fresh('supplier'),
+        ])->format('a4')->save($disk->path($pdfPath));
+
+        $po->update(['pdf_path' => $pdfPath]);
+
+        $freshFolder->attachments()->updateOrCreate(
+            ['attachment_type' => $orderType === 'JO' ? 'SYSTEM_JO' : 'SYSTEM_PO'],
+            [
+                'file_path' => $pdfPath,
+                'original_name' => "{$orderType}_{$po->po_number}.pdf",
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($pdfPath) ? $disk->size($pdfPath) : 0,
+                'uploaded_by_employee_id' => $actorEmpId,
+            ]
+        );
+
+        $this->showPoJoModal = false;
+        $this->poJoFolderId = null;
+        $this->successMessage = ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " {$po->po_number} generated successfully!";
+        $this->dispatch('sidebar-badges-updated');
+        $this->dispatch('open-pdf', url: route('procurement.po-jo.pdf', $freshFolder->id));
+    }
+
     public function forwardToRegionalCanvasser(string $folderId, \App\Services\TransmittalService $service): void
     {
         $this->errorMessage = null;
@@ -630,5 +800,61 @@ new #[Layout('layouts.app')] class extends Component
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.folder-details-modal')
+
+        {{-- PO / JO Generation Modal --}}
+        @if($showPoJoModal)
+            <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                 wire:click.self="closePoJoModal"
+                 @keydown.escape.window="$wire.closePoJoModal()">
+                <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+                    <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-base font-bold text-[#001e40]">
+                                Generate {{ $poJoOrderType === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)' }}
+                            </h3>
+                            <p class="text-xs text-[#43474f] mt-0.5">
+                                {{ $poJoOrderType === 'JO' ? 'Repairs & Maintenance category automatically generates a Job Order.' : 'Supplies, Catering Services & other categories generate a Purchase Order.' }}
+                            </p>
+                        </div>
+                        <x-icon-button wire:click="closePoJoModal" icon="close" variant="tertiary" size="sm" tooltip="Close" />
+                    </div>
+
+                    <form wire:submit="generatePoOrJo" class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">
+                                {{ $poJoOrderType === 'JO' ? 'Job Order No. *' : 'Purchase Order No. *' }}
+                            </label>
+                            <input type="text" wire:model="poJoNumber" class="w-full px-3 py-2 text-xs font-mono font-bold border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
+                            @error('poJoNumber') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Delivery Period *</label>
+                                <input type="text" wire:model="poJoDeliveryPeriod" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
+                                @error('poJoDeliveryPeriod') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Term of Payment *</label>
+                                <input type="text" wire:model="poJoTermOfPayment" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
+                                @error('poJoTermOfPayment') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Remarks (Optional)</label>
+                            <textarea wire:model="poJoRemarks" rows="2" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none"></textarea>
+                        </div>
+
+                        <div class="pt-3 border-t border-[#eeedf2] flex items-center justify-end gap-3">
+                            <x-secondary-button type="button" wire:click="closePoJoModal">Cancel</x-secondary-button>
+                            <x-primary-button type="submit" wire:loading.attr="disabled" icon="receipt_long">
+                                Generate &amp; Print {{ $poJoOrderType }}
+                            </x-primary-button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
 
 </div>

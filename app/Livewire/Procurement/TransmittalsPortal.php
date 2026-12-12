@@ -388,6 +388,9 @@ class TransmittalsPortal extends Component
                     'READY_FOR_TRANSMITTAL',
                     'CU_STAMPED',
                     'BUDGET_SIGNED',
+                    'AOC_FOR_GSU_TRANSMITTAL',
+                    'AOC_GSU_SIGNED',
+                    'AOC_APPROVED',
                 ])->orWhere(function ($approved): void {
                     $approved->where('status', 'APPROVED')
                         ->whereNull('returned_to_procurement_at');
@@ -441,6 +444,24 @@ class TransmittalsPortal extends Component
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
                             ->where('approved_by_id', $empId);
+                    });
+
+                    // Regional Canvasser who signed the AOC (forward to GSU Head)
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_FOR_GSU_TRANSMITTAL')
+                            ->where('aoc_signed_by_id', $empId);
+                    });
+
+                    // GSU Head who signed/recommended the AOC (forward to ASS Head)
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_GSU_SIGNED')
+                            ->where('aoc_gsu_signed_by_id', $empId);
+                    });
+
+                    // ASS Head who approved the AOC (return to Procurement Officer)
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_APPROVED')
+                            ->where('aoc_ass_signed_by_id', $empId);
                     });
                 }
             });

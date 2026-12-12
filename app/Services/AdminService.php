@@ -65,8 +65,16 @@ class AdminService
                 continue;
             }
 
-            // Split by Tab (excel copy-paste) or Comma
-            $cols = str_contains($line, "\t") ? explode("\t", $line) : explode(',', $line);
+            // Split by Tab or Pipe (|) only — never comma, so names/designations with commas stay intact
+            if (str_contains($line, "\t")) {
+                $cols = explode("\t", $line);
+            } elseif (str_contains($line, '|')) {
+                $cols = explode('|', $line);
+            } else {
+                $skipped[] = 'Row ' . ($index + 1) . ': Invalid delimiter. Separate columns with pipe (|) or tab (commas are not supported).';
+
+                continue;
+            }
             $cols = array_map('trim', $cols);
 
             if (count($cols) < 5) {

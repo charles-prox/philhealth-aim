@@ -35,6 +35,13 @@
                     <span>Print Signed AOC ({{ $folder->aoc_number }})</span>
                 </a>
             @endif
+            @if ($folder->purchaseOrder)
+                <a href="{{ route('procurement.po-jo.pdf', $folder->id) }}" target="_blank"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold shadow-xs transition-colors">
+                    <x-icon name="print" class="text-[16px]" />
+                    <span>Print {{ $folder->purchaseOrder->order_type ?: $folder->order_document_type }} ({{ $folder->purchaseOrder->po_number }})</span>
+                </a>
+            @endif
         </div>
     </div>
 

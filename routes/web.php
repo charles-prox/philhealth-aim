@@ -91,6 +91,10 @@ Route::get('procurement/aoc/{folder}/pdf', [ProcurementController::class, 'viewA
     ->middleware(['auth'])
     ->name('procurement.aoc.pdf');
 
+Route::get('procurement/po-jo/{folder}/pdf', [ProcurementController::class, 'viewPoJoPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.po-jo.pdf');
+
 Route::get('procurement/cu-desk', CuProcessorDesk::class)
     ->middleware(['auth'])
     ->name('procurement.cu-desk');

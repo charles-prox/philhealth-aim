@@ -112,20 +112,20 @@
                 {{-- Parsing Format Guideline --}}
                 <div class="p-4 bg-indigo-50/50 border border-indigo-200 rounded-xl space-y-2 text-xs text-[#001b3c]">
                     <p class="font-bold uppercase flex items-center gap-1.5 text-indigo-900">
-                        <x-icon name="info" class="text-[18px]" /> Required Columns Format (Tab or Comma Separated):
+                        <x-icon name="info" class="text-[18px]" /> Required Columns Format (Pipe <code>|</code> or Tab Separated):
                     </p>
                     <p class="font-mono bg-white p-2 rounded border border-indigo-100 text-[10px]">
-                        ID_Number &emsp; Fullname &emsp; Designation &emsp; Salary_Grade &emsp; Office_Acronym &emsp; Sub_Office (Optional) &emsp; Status (Optional)
+                        ID_Number | Fullname | Designation | Salary_Grade | Office_Acronym | Sub_Office (Optional) | Status (Optional)
                     </p>
                     <p class="leading-relaxed">
-                        <strong>Note:</strong> Office acronym must exist in the database (e.g. <code>GSU</code>, <code>ASS</code>, <code>BAS</code>, <code>LO</code>). Status maps to <code>PERMANENT</code>, <code>CASUAL</code>, or <code>JO</code>. Matching on ID_Number will automatically update the existing employee's details.
+                        <strong>Note:</strong> Use <code>|</code> (pipe) or Tab to separate columns (do not use commas). Office acronym must exist in the database (e.g. <code>GSU</code>, <code>ASS</code>, <code>BAS</code>, <code>LO</code>). Status maps to <code>PERMANENT</code>, <code>CASUAL</code>, or <code>JO</code>. Matching on ID_Number will automatically update the existing employee's details.
                     </p>
                 </div>
 
                 {{-- Textarea input --}}
                 <div class="flex-1 flex flex-col">
                     <label class="block text-[11px] font-bold text-[#43474f] uppercase tracking-wider mb-1.5">Paste Data Here</label>
-                    <textarea wire:model="bulkText" placeholder="20228900&#9;ANSHARI M. MANGONDATO&#9;Planning Officer III&#9;11&#9;PRU&#9;&#9;Regular&#10;20214900&#9;MARIAM S. AMPASO&#9;Financial Planning Assistant B&#9;7&#9;CU&#9;&#9;Regular"
+                    <textarea wire:model="bulkText" placeholder="20228900|MANGONDATO, ANSHARI M.|Planning Officer III|11|PRU||Regular&#10;20214900|AMPASO, MARIAM S.|Financial Planning Assistant B|7|CU||Regular"
                               class="w-full h-48 px-4 py-3 border border-[#c3c6d1] rounded-xl text-xs font-mono focus:ring-2 focus:ring-[#001e40] outline-none transition-all resize-none leading-normal"></textarea>
                     @error('bulkText') <span class="text-xs text-[#ba1a1a] font-bold mt-1 block">{{ $message }}</span> @enderror
                 </div>

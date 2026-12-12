@@ -30,14 +30,7 @@
                 <h3 class="font-h2 text-h2 text-[#001e40]">Accredited &amp; Canvassed Suppliers</h3>
                 <p class="text-xs text-[#43474f] mt-1">Maintain company profiles, registration numbers, and required compliance PDF documents with full change logging.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-3">
-                <div class="relative w-64">
-                    <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input type="text"
-                           wire:model.live.debounce.300ms="search"
-                           placeholder="Search supplier, contact, PhilGEPS..."
-                           class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
-                </div>
+            <div class="flex flex-wrap items-center gap-3 ml-auto">
                 <div class="w-44">
                     <x-form-select
                         size="sm"
@@ -50,9 +43,36 @@
                         ]"
                     />
                 </div>
-                <x-primary-button wire:click="openCreateModal" icon="add">
-                    Add Supplier
-                </x-primary-button>
+                <div class="relative w-64">
+                    <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input type="text"
+                           wire:model.live.debounce.300ms="search"
+                           placeholder="Search supplier, contact, PhilGEPS..."
+                           class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
+                </div>
+                <div class="relative" x-data="{ openAddMenu: false }" @click.outside="openAddMenu = false">
+                    <x-primary-button type="button" @click="openAddMenu = !openAddMenu" icon="add">
+                        Add Supplier
+                    </x-primary-button>
+                    <div x-show="openAddMenu"
+                         x-cloak
+                         class="absolute right-0 mt-1.5 w-56 bg-white border border-[#c3c6d1] rounded-xl shadow-xl z-40 p-1.5 space-y-1">
+                        <button type="button"
+                                wire:click="openCreateModal"
+                                @click="openAddMenu = false"
+                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
+                            <x-icon name="edit_note" class="text-[18px] text-[#001e40]" />
+                            <span>Add Manually (Form)</span>
+                        </button>
+                        <button type="button"
+                                wire:click="openImportModal"
+                                @click="openAddMenu = false"
+                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
+                            <x-icon name="upload_file" class="text-[18px] text-emerald-700" />
+                            <span>Import CSV (Pipe | or Tab)</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -324,6 +344,74 @@
                         <p class="text-center text-xs text-[#43474f]/60 py-8 italic">No change logs recorded for this supplier yet.</p>
                     @endforelse
                 </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Supplier CSV Import Modal (Pipe | or Tab Delimited) --}}
+    @if ($showImportModal)
+        <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+             wire:click.self="closeImportModal"
+             @keydown.escape.window="$wire.closeImportModal()">
+            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-base font-bold text-[#001e40]">Import Suppliers via CSV</h3>
+                        <p class="text-xs text-[#43474f] mt-0.5">Upload a <code>.csv</code> or <code>.txt</code> file separated by pipe (<code>|</code>) or Tab (commas are not used).</p>
+                    </div>
+                    <x-icon-button wire:click="closeImportModal" icon="close" variant="tertiary" size="sm" tooltip="Close" />
+                </div>
+
+                <form wire:submit="importSuppliersCsv" class="p-6 space-y-4 overflow-y-auto custom-scrollbar">
+                    <div class="p-4 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2 text-xs text-[#001e40]">
+                        <p class="font-bold uppercase flex items-center gap-1.5">
+                            <x-icon name="info" class="text-[18px]" />
+                            Required Column Order (Pipe <code>|</code> or Tab Separated)
+                        </p>
+                        <p class="font-mono bg-white p-2.5 rounded-lg border border-blue-100 text-[11px] break-all">
+                            Company Name | Business Address | Contact Number | Contact Person | Email (Opt.) | PhilGEPS No. (Opt.) | PhilHealth ER No. (Opt.)
+                        </p>
+                        <p class="text-[11px] text-[#43474f] leading-relaxed">
+                            Example: <code>BLUE MOLAVE PAZFOOD CORP. | 13-15th St. Nazareth, Cagayan de Oro City | 09756675715 | Juan Dela Cruz | sales@bluemolave.ph | 489988 | 1234567890</code>
+                        </p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Select CSV / TXT File *</label>
+                        <input type="file"
+                               wire:model="importCsvFile"
+                               accept=".csv,.txt,text/csv,text/plain"
+                               class="block w-full text-xs text-[#43474f] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#001e40] file:text-white hover:file:bg-[#003366]" />
+                        @error('importCsvFile') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                    </div>
+
+                    @if (!empty($importResults))
+                        <div class="p-4 rounded-xl border {{ empty($importResults['skipped']) ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-amber-50 border-amber-200 text-amber-950' }} text-xs space-y-2">
+                            <p class="font-bold">Import Summary:</p>
+                            <ul class="list-disc pl-5 space-y-1">
+                                <li>Added: <strong>{{ $importResults['inserted'] }}</strong> supplier(s)</li>
+                                <li>Updated: <strong>{{ $importResults['updated'] }}</strong> existing supplier(s)</li>
+                                @if (!empty($importResults['skipped']))
+                                    <li class="text-[#ba1a1a] font-bold">Skipped: {{ count($importResults['skipped']) }} row(s)</li>
+                                @endif
+                            </ul>
+                            @if (!empty($importResults['skipped']))
+                                <div class="max-h-32 overflow-y-auto bg-white p-3 rounded-lg border border-amber-100 font-mono text-[10px] text-[#ba1a1a] space-y-1 custom-scrollbar">
+                                    @foreach ($importResults['skipped'] as $err)
+                                        <p>{{ $err }}</p>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="pt-4 border-t border-[#eeedf2] flex items-center justify-end gap-3">
+                        <x-secondary-button type="button" wire:click="closeImportModal">Close</x-secondary-button>
+                        <x-primary-button type="submit" wire:loading.attr="disabled" icon="upload_file">
+                            Upload &amp; Import Suppliers
+                        </x-primary-button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif

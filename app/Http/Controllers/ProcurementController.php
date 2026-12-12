@@ -275,4 +275,56 @@ class ProcurementController extends Controller
             'Expires' => '0',
         ]);
     }
+
+    public function viewPoJoPdf(ProcurementFolder $folder)
+    {
+        $user = auth()->user();
+
+        if (!$user || (!$user->hasAnyRole(['System Admin', 'Procurement Officer']) && !$user->isRegionalCanvasser() && (int) $folder->created_by_id !== (int) $user->id)) {
+            abort(403, 'Unauthorized access to this Purchase Order / Job Order.');
+        }
+
+        $folder->load([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'purchaseOrder.supplier',
+        ]);
+
+        if (!$folder->purchaseOrder) {
+            abort(404, 'No Purchase Order or Job Order has been generated for this request yet.');
+        }
+
+        $po = $folder->purchaseOrder;
+        $orderType = strtoupper($po->order_type ?: $folder->order_document_type);
+        $secureDisk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        $pdfPath = $po->pdf_path ?: "{$folderDir}/generated/{$orderType}_{$folder->id}.pdf";
+
+        if (!$secureDisk->exists($pdfPath)) {
+            if (!$secureDisk->exists("{$folderDir}/generated")) {
+                $secureDisk->makeDirectory("{$folderDir}/generated");
+            }
+
+            Pdf::view('pdf.templates.purchase-or-job-order', [
+                'folder' => $folder,
+                'po' => $po,
+            ])->format('a4')->save($secureDisk->path($pdfPath));
+
+            if ($po->pdf_path !== $pdfPath) {
+                $po->update(['pdf_path' => $pdfPath]);
+            }
+        }
+
+        $filename = $orderType . '_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $po->po_number) . '.pdf';
+
+        return $secureDisk->response($pdfPath, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
 }

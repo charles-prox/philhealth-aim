@@ -8,6 +8,7 @@ use App\Models\ProcurementLog;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\Supplier;
+use App\Services\TransmittalService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
@@ -441,15 +442,15 @@ class CanvassAndAocWorkspace extends Component
             $this->folder->update([
                 'aoc_signed_at' => now(),
                 'aoc_signed_by_id' => $actorEmpId,
-                'status' => 'AWARDED',
-                'rfq_status' => 'AOC_FINALIZED',
+                'status' => 'AOC_FOR_GSU_TRANSMITTAL',
+                'rfq_status' => 'AOC_SIGNED_FOR_GSU',
             ]);
 
             ProcurementLog::create([
                 'procurement_folder_id' => $this->folder->id,
                 'action' => 'AOC_FINALIZED',
                 'actor_id' => $actorEmpId,
-                'remarks' => "Abstract of Canvass ({$this->aocNumber}) finalized and digitally signed by Regional Office Canvasser."
+                'remarks' => "Abstract of Canvass ({$this->aocNumber}) finalized and digitally signed by Regional Office Canvasser. Ready to forward with PR, RFQs, and attachments to GSU Head."
                     . (!empty($overrideNotes) ? ' With lowest-bid override explanation.' : ''),
             ]);
         });
@@ -461,6 +462,8 @@ class CanvassAndAocWorkspace extends Component
             'quotations.supplier',
             'quotations.items',
             'aocSignedBy',
+            'aocGsuSignedBy',
+            'aocAssSignedBy',
         ]);
 
         $disk = Storage::disk('secure_procurement');
@@ -485,11 +488,13 @@ class CanvassAndAocWorkspace extends Component
             ]
         );
 
+        app(TransmittalService::class)->notifyReadyToForward($freshFolder);
+
         $this->folder = $freshFolder;
         $this->syncAocStateFromFolder();
         $this->dispatch('sidebar-badges-updated');
         $this->dispatch('open-pdf', url: route('procurement.aoc.pdf', $freshFolder->id));
-        $this->dispatch('toast', type: 'success', message: "Abstract of Canvass {$freshFolder->aoc_number} signed and finalized!");
+        $this->dispatch('toast', type: 'success', message: "Abstract of Canvass {$freshFolder->aoc_number} signed! Forward AOC, PR, RFQs, and attachments to GSU Head via Transmittals.");
     }
 
     protected function persistAocSelectionsAndMetadata(array $overrideNotes = []): void

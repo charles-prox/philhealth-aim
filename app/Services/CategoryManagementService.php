@@ -13,9 +13,15 @@ class CategoryManagementService
      *
      * @return Collection<string, Collection<int, ProcurementCategory>>
      */
-    public function listGroupedSvpCategories(?string $search = null): Collection
+    public function listGroupedSvpCategories(?string $search = null, string $status = 'all'): Collection
     {
         $query = ProcurementCategory::svpOnly();
+
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
 
         if (!empty($search)) {
             $needle = mb_strtolower(trim($search));

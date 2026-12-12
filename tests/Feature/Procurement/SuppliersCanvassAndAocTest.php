@@ -9,10 +9,14 @@ use App\Models\Employee;
 use App\Models\Office;
 use App\Models\PrItem;
 use App\Models\ProcurementFolder;
+use App\Models\Quotation;
+use App\Models\QuotationItem;
 use App\Models\SignatoryRegistry;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\AdminService;
 use App\Services\BarcodeService;
+use App\Services\TransmittalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -424,7 +428,7 @@ it('supports early LHIO RFQ recording, GSU grouping by request type & origin, Aw
         ->assertDispatched('open-pdf');
 
     $finalLhio = $lhioPr->fresh(['office.parent', 'prItems', 'quotations.supplier', 'quotations.items', 'aocSignedBy']);
-    expect($finalLhio->status)->toBe('AWARDED')
+    expect($finalLhio->status)->toBe('AOC_FOR_GSU_TRANSMITTAL')
         ->and($finalLhio->aoc_number)->toBe('AOC-05-02-2026')
         ->and($finalLhio->aoc_signed_at)->not->toBeNull()
         ->and($finalLhio->aoc_signed_by_id)->toBe($this->roCanvasserEmp->id)
@@ -609,4 +613,159 @@ it('restricts the Canvassing & AOC Desk and AOC Builder to the Regional Canvasse
             ->assertSet('activeTab', 'aoc')
             ->assertSee('Abstract of Canvass (AOC) Builder');
     }
+});
+
+it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GSU/ASS Head approval routing, and PO/JO PDF generation', function () {
+    // 1. Supplier CSV import using pipe (|) and rejecting comma-only rows
+    $csvContent = implode("\n", [
+        'Company Name | Business Address | Contact Number | Contact Person | Email | PhilGEPS No. | PhilHealth ER No.',
+        'BLUE MOLAVE PAZFOOD CORP. | 13-15th St. Nazareth, CDO | 09756675715 | Maria Paz | paz@molave.ph | 489988 | 998877',
+        'Invalid Comma, Corp, Address, 12345, Person',
+    ]);
+    $csvFile = UploadedFile::fake()->createWithContent('suppliers.csv', $csvContent);
+
+    Livewire::actingAs($this->procUser)
+        ->test(SupplierManagement::class)
+        ->set('importCsvFile', $csvFile)
+        ->call('importSuppliersCsv')
+        ->assertHasNoErrors();
+
+    $importedSupplier = Supplier::where('name', 'BLUE MOLAVE PAZFOOD CORP.')->first();
+    expect($importedSupplier)->not->toBeNull()
+        ->and($importedSupplier->philgeps_number)->toBe('489988')
+        ->and(Supplier::where('name', 'Invalid Comma')->exists())->toBeFalse();
+
+    // 2. Employee bulk import uses pipe (|) or tab (\t) and does not split on commas
+    $adminService = app(AdminService::class);
+    $empRes = $adminService->importBulkEmployees(
+        "EMP-9901|DELA CRUZ, JUAN M.|Administrative Officer III|14|GSU||PERMANENT\n"
+        . 'EMP-9902,COMMA SHOULD FAIL,Clerk,6,GSU,,PERMANENT'
+    );
+    expect($empRes['inserted'])->toBe(1)
+        ->and(count($empRes['skipped']))->toBe(1)
+        ->and(Employee::where('id_number', 'EMP-9901')->value('fullname'))->toBe('DELA CRUZ, JUAN M.');
+
+    // 3. AOC Routing: Regional Canvasser -> GSU Head -> ASS Head -> Procurement Officer -> PO (Catering) & JO (Repairs)
+    $cateringPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9301',
+        'pr_number' => '2612PR-9301',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'procurement_category' => 'Catering Services',
+        'procurement_method' => 'SVP1',
+        'status' => 'AOC_FOR_GSU_TRANSMITTAL',
+        'overall_purpose' => 'Authority to Conduct Orientation',
+        'aoc_number' => 'AOC-12-12-2026',
+        'aoc_canvass_date' => '2026-12-12',
+        'aoc_signed_at' => now(),
+        'aoc_signed_by_id' => $this->roCanvasserEmp->id,
+    ]);
+    $catItem = PrItem::create([
+        'folder_id' => $cateringPr->id,
+        'item_desc' => 'AM Snacks (Stakeholders)',
+        'unit' => 'pax',
+        'total_qty' => 50,
+        'unit_cost' => 150,
+    ]);
+    $q = Quotation::create([
+        'folder_id' => $cateringPr->id,
+        'supplier_id' => $importedSupplier->id,
+        'is_winning_bid' => true,
+    ]);
+    QuotationItem::create([
+        'quotation_id' => $q->id,
+        'pr_item_id' => $catItem->id,
+        'unit_price' => 150,
+        'total_price' => 7500,
+        'is_awarded' => true,
+    ]);
+
+    $gsuHeadUser = User::factory()->create(['employee_id' => $this->gsuHeadEmp->id, 'is_active' => true]);
+    $assHeadUser = User::factory()->create(['employee_id' => $this->assHeadEmp->id, 'is_active' => true]);
+    $transmittalService = app(TransmittalService::class);
+
+    // Canvasser forwards AOC to GSU Head
+    $t1 = $transmittalService->createBulkTransmittal([$cateringPr->id], 'AOC_CANVASSER_TO_GSU_HEAD', $this->roCanvasserEmp->id);
+    expect($cateringPr->fresh()->status)->toBe('AOC_FOR_GSU_REVIEW');
+
+    // GSU Head receives and signs AOC
+    $transmittalService->receiveTransmittal($t1, $this->gsuHeadEmp->id, $gsuHeadUser->id);
+    $cateringPr->fresh()->applyAocSignature($this->gsuHeadEmp->id);
+    expect($cateringPr->fresh()->status)->toBe('AOC_GSU_SIGNED');
+
+    // GSU Head forwards AOC to ASS Head
+    $t2 = $transmittalService->createBulkTransmittal([$cateringPr->id], 'AOC_GSU_HEAD_TO_ASS_HEAD', $this->gsuHeadEmp->id);
+    expect($cateringPr->fresh()->status)->toBe('AOC_FOR_ASS_REVIEW');
+
+    // ASS Head receives and approves AOC
+    $transmittalService->receiveTransmittal($t2, $this->assHeadEmp->id, $assHeadUser->id);
+    $cateringPr->fresh()->applyAocSignature($this->assHeadEmp->id);
+    expect($cateringPr->fresh()->status)->toBe('AOC_APPROVED');
+
+    // ASS Head forwards approved AOC back to Procurement Officer
+    $t3 = $transmittalService->createBulkTransmittal([$cateringPr->id], 'AOC_ASS_HEAD_TO_PROCUREMENT', $this->assHeadEmp->id);
+    expect($cateringPr->fresh()->status)->toBe('AWARDED');
+
+    // Catering category -> PO generated
+    expect($cateringPr->fresh()->order_document_type)->toBe('PO');
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk')
+        ->call('openPoJoModal', $cateringPr->id)
+        ->assertSet('poJoOrderType', 'PO')
+        ->call('generatePoOrJo')
+        ->assertHasNoErrors()
+        ->assertDispatched('open-pdf');
+
+    $cateringFresh = $cateringPr->fresh(['purchaseOrder.supplier', 'office.parent', 'prItems', 'quotations.items']);
+    expect($cateringFresh->status)->toBe('PO_RELEASED')
+        ->and($cateringFresh->purchaseOrder->order_type)->toBe('PO');
+
+    $poHtml = view('pdf.templates.purchase-or-job-order', ['folder' => $cateringFresh, 'po' => $cateringFresh->purchaseOrder])->render();
+    expect($poHtml)->toContain('PURCHASE ORDER')->toContain('BLUE MOLAVE PAZFOOD CORP.');
+
+    // Repairs and Maintenance -> JO generated
+    $repairsPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9302',
+        'pr_number' => '2612PR-9302',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'procurement_category' => 'Repairs and Maintenance (Motor Vehicle, Appliances, Office Equipment, IT Equipment, etc.) - applicable for items outside the warranty',
+        'procurement_method' => 'SVP2',
+        'status' => 'AWARDED',
+        'overall_purpose' => 'Vehicle Preventive Maintenance',
+    ]);
+    $repItem = PrItem::create([
+        'folder_id' => $repairsPr->id,
+        'item_desc' => 'Wheel Alignment',
+        'unit' => 'lot',
+        'total_qty' => 1,
+        'unit_cost' => 1926,
+    ]);
+    $qRep = Quotation::create([
+        'folder_id' => $repairsPr->id,
+        'supplier_id' => $importedSupplier->id,
+        'is_winning_bid' => true,
+    ]);
+    QuotationItem::create([
+        'quotation_id' => $qRep->id,
+        'pr_item_id' => $repItem->id,
+        'unit_price' => 1926,
+        'total_price' => 1926,
+        'is_awarded' => true,
+    ]);
+
+    expect($repairsPr->order_document_type)->toBe('JO');
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk')
+        ->call('openPoJoModal', $repairsPr->id)
+        ->assertSet('poJoOrderType', 'JO')
+        ->call('generatePoOrJo')
+        ->assertHasNoErrors();
+
+    $repFresh = $repairsPr->fresh(['purchaseOrder.supplier', 'office.parent', 'prItems', 'quotations.items']);
+    $joHtml = view('pdf.templates.purchase-or-job-order', ['folder' => $repFresh, 'po' => $repFresh->purchaseOrder])->render();
+    expect($repFresh->purchaseOrder->order_type)->toBe('JO')
+        ->and($joHtml)->toContain('JOB ORDER')->toContain('Non-Inventoriable Items');
 });

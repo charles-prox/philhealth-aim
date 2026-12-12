@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
+use Spatie\LaravelPdf\Facades\Pdf;
 
 class ProcurementFolder extends Model
 {
@@ -72,6 +73,8 @@ class ProcurementFolder extends Model
                 } else {
                     $folder->current_signatory_id = null;
                 }
+            } elseif (in_array($folder->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
+                // Keep the AOC reviewer assigned by TransmittalService
             } elseif ($folder->status === 'DRAFT') {
                 $creator = User::find($folder->created_by_id ?? auth()->id());
                 $folder->current_signatory_id = $creator?->employee_id ?? $folder->current_signatory_id;
@@ -99,8 +102,12 @@ class ProcurementFolder extends Model
         });
 
         static::saved(function ($folder) {
-            if ($folder->status === 'ROUTING') {
+            if (in_array($folder->status, ['ROUTING', 'AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
                 $targetId = $folder->current_signatory_id;
+                $docLabel = in_array($folder->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)
+                    ? 'Abstract of Canvass (AOC)'
+                    : 'Purchase Request';
+
                 if ($targetId) {
                     $pendingTask = ApprovalTask::where([
                         'document_type' => get_class($folder),
@@ -109,7 +116,7 @@ class ProcurementFolder extends Model
                     ])->first();
 
                     if ($pendingTask) {
-                        if ($pendingTask->target_employee_id !== $targetId) {
+                        if ($pendingTask->target_employee_id !== $targetId || $pendingTask->document_label !== $docLabel) {
                             $pendingTask->update(['status' => 'BYPASSED']);
 
                             ApprovalTask::create([
@@ -117,7 +124,7 @@ class ProcurementFolder extends Model
                                 'document_type' => get_class($folder),
                                 'document_id' => $folder->id,
                                 'tracking_number' => $folder->pr_number ?: $folder->tracking_number,
-                                'document_label' => 'Purchase Request',
+                                'document_label' => $docLabel,
                                 'originating_office' => $folder->requesting_unit ?? 'Unknown',
                                 'status' => 'PENDING',
                             ]);
@@ -128,16 +135,18 @@ class ProcurementFolder extends Model
                             'document_type' => get_class($folder),
                             'document_id' => $folder->id,
                             'tracking_number' => $folder->pr_number ?: $folder->tracking_number,
-                            'document_label' => 'Purchase Request',
+                            'document_label' => $docLabel,
                             'originating_office' => $folder->requesting_unit ?? 'Unknown',
                             'status' => 'PENDING',
                         ]);
                     }
                 }
             } else {
-                $taskStatus = in_array($folder->status, ['APPROVED', 'SUBMITTED_TO_GSU', 'RECOMMENDED_SIGNED', 'BUDGET_SIGNED']) ? 'SIGNED' : 'REJECTED';
+                $taskStatus = in_array($folder->status, ['APPROVED', 'SUBMITTED_TO_GSU', 'RECOMMENDED_SIGNED', 'BUDGET_SIGNED', 'AOC_GSU_SIGNED', 'AOC_APPROVED', 'AWARDED'], true)
+                    ? 'SIGNED'
+                    : 'REJECTED';
 
-                if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'])) {
+                if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'], true)) {
                     $taskStatus = 'REJECTED';
                 }
 
@@ -225,6 +234,11 @@ class ProcurementFolder extends Model
         'aoc_override_justification',
         'aoc_signed_at',
         'aoc_signed_by_id',
+        'aoc_gsu_signed_at',
+        'aoc_gsu_signed_by_id',
+        'aoc_ass_signed_at',
+        'aoc_ass_signed_by_id',
+        'aoc_returned_to_procurement_at',
         'rfq_status',
         'returned_to_procurement_at',
     ];
@@ -248,6 +262,9 @@ class ProcurementFolder extends Model
         'event_dates' => 'array',
         'aoc_canvass_date' => 'date',
         'aoc_signed_at' => 'datetime',
+        'aoc_gsu_signed_at' => 'datetime',
+        'aoc_ass_signed_at' => 'datetime',
+        'aoc_returned_to_procurement_at' => 'datetime',
         'returned_to_procurement_at' => 'datetime',
     ];
 
@@ -561,6 +578,33 @@ class ProcurementFolder extends Model
         return $this->belongsTo(Employee::class, 'aoc_signed_by_id');
     }
 
+    public function aocGsuSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'aoc_gsu_signed_by_id');
+    }
+
+    public function aocAssSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'aoc_ass_signed_by_id');
+    }
+
+    /**
+     * Repairs and Maintenance (SVP2) generates a Job Order (JO);
+     * Supplies, Catering Services, and all other goods/services generate a Purchase Order (PO).
+     */
+    public function isJobOrderCategory(): bool
+    {
+        $category = mb_strtolower((string) ($this->procurement_category ?? $this->procurement_method ?? ''));
+        $svpCode = strtoupper((string) ($this->svp_code ?? ''));
+
+        return str_contains($category, 'repairs and maintenance') || $svpCode === 'SVP2';
+    }
+
+    public function getOrderDocumentTypeAttribute(): string
+    {
+        return $this->isJobOrderCategory() ? 'JO' : 'PO';
+    }
+
     public function isFromLhio(): bool
     {
         return $this->office?->governing_lhio !== null;
@@ -688,10 +732,15 @@ class ProcurementFolder extends Model
             'AWAITING_RFQS' => 'Awaiting RFQs',
             'FOR_CANVASSING' => 'For Regional Canvass',
             'FOR_AOC' => 'For AOC Creation',
+            'AOC_FOR_GSU_TRANSMITTAL' => 'For Transmittal (AOC → GSU)',
+            'AOC_FOR_GSU_REVIEW' => 'For GSU Head AOC Review',
+            'AOC_GSU_SIGNED' => 'For Transmittal (AOC → ASS)',
+            'AOC_FOR_ASS_REVIEW' => 'For ASS Head AOC Approval',
+            'AOC_APPROVED' => 'For Return to Procurement',
             'RFQ' => 'For Canvassing (RFQ)',
             'RFQ_SENT' => 'RFQ Issued',
-            'AWARDED' => 'Awarded',
-            'PO_RELEASED' => 'PO Released',
+            'AWARDED' => 'Awarded (Ready for ' . $this->order_document_type . ')',
+            'PO_RELEASED' => $this->order_document_type === 'JO' ? 'JO Released' : 'PO Released',
             'CANCELLED' => 'Cancelled',
             'CANCELLED_BY_USER' => 'Cancelled by Creator',
         ];
@@ -728,7 +777,11 @@ class ProcurementFolder extends Model
             'SUBMITTED_TO_GSU', 'READY_FOR_TRANSMITTAL', 'AWAITING_RFQS', 'AWARDED', 'PO_RELEASED' => 'GSU (Procurement)',
             'FOR_CU_RECEIVING', 'CU_PROCESSING', 'CU_STAMPED' => 'Comptrollership Unit',
             'BUDGET_SIGNED' => 'Budget Unit (CU)',
-            'FOR_CANVASSING', 'FOR_AOC', 'RFQ', 'RFQ_SENT' => 'GSU — Regional Canvasser',
+            'FOR_CANVASSING', 'FOR_AOC', 'AOC_FOR_GSU_TRANSMITTAL', 'RFQ', 'RFQ_SENT' => 'GSU — Regional Canvasser',
+            'AOC_FOR_GSU_REVIEW' => ($this->currentSignatory?->fullname ? "{$this->currentSignatory->fullname} · GSU" : 'GSU Head'),
+            'AOC_GSU_SIGNED' => 'General Services Unit (GSU)',
+            'AOC_FOR_ASS_REVIEW' => ($this->currentSignatory?->fullname ? "{$this->currentSignatory->fullname} · ASS" : 'Administrative Services Section'),
+            'AOC_APPROVED' => 'Administrative Services Section (ASS)',
             'APPROVED' => !is_null($this->returned_to_procurement_at)
                 ? 'GSU (Procurement)'
                 : ($this->approvedBy?->office_division ?: 'Approving Office'),
@@ -766,6 +819,80 @@ class ProcurementFolder extends Model
     public function requiresPoJo(): bool
     {
         return (bool) ($this->request_type_meta['requires_po'] ?? true);
+    }
+
+    public function applyAocSignature(int $employeeId): void
+    {
+        if ((int) $this->current_signatory_id !== $employeeId) {
+            throw new \Exception('Security Exception: You are not the active signatory for this Abstract of Canvass.');
+        }
+
+        if ($this->status === 'AOC_FOR_GSU_REVIEW') {
+            $this->update([
+                'aoc_gsu_signed_at' => now(),
+                'aoc_gsu_signed_by_id' => $employeeId,
+                'status' => 'AOC_GSU_SIGNED',
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->id,
+                'action' => 'AOC_GSU_SIGNED',
+                'actor_id' => $employeeId,
+                'remarks' => "Abstract of Canvass ({$this->aoc_number}) recommended/signed by GSU Head. Ready to forward to ASS Head via Transmittal.",
+                'created_at' => now(),
+            ]);
+        } elseif ($this->status === 'AOC_FOR_ASS_REVIEW') {
+            $this->update([
+                'aoc_ass_signed_at' => now(),
+                'aoc_ass_signed_by_id' => $employeeId,
+                'status' => 'AOC_APPROVED',
+                'rfq_status' => 'AOC_APPROVED',
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->id,
+                'action' => 'AOC_ASS_APPROVED',
+                'actor_id' => $employeeId,
+                'remarks' => "Abstract of Canvass ({$this->aoc_number}) approved by ASS Head. Ready to return to Procurement Officer for {$this->order_document_type} generation.",
+                'created_at' => now(),
+            ]);
+        } else {
+            throw new \RuntimeException('This Abstract of Canvass is not currently awaiting GSU Head or ASS Head approval.');
+        }
+
+        $freshFolder = $this->fresh([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'aocSignedBy',
+            'aocGsuSignedBy',
+            'aocAssSignedBy',
+        ]);
+
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $aocPath = "{$folderDir}/generated/AOC_{$freshFolder->id}.pdf";
+        Pdf::view('pdf.templates.abstract-of-canvass', ['folder' => $freshFolder])
+            ->landscape()
+            ->save($disk->path($aocPath));
+
+        $freshFolder->attachments()->updateOrCreate(
+            ['attachment_type' => 'SYSTEM_AOC'],
+            [
+                'file_path' => $aocPath,
+                'original_name' => "AOC_{$freshFolder->aoc_number}.pdf",
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($aocPath) ? $disk->size($aocPath) : 0,
+                'uploaded_by_employee_id' => $employeeId,
+            ]
+        );
+
+        app(TransmittalService::class)->notifyReadyToForward($freshFolder);
     }
 
     public function applySignature(int $employeeId): void

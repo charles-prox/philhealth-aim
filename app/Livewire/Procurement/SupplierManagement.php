@@ -60,6 +60,13 @@ class SupplierManagement extends Component
 
     public ?string $viewingLogsSupplierId = null;
 
+    // CSV Import Modal
+    public bool $showImportModal = false;
+
+    public $importCsvFile = null;
+
+    public array $importResults = [];
+
     public function mount(): void
     {
         if (!auth()->user()?->canManageSuppliers()) {
@@ -271,6 +278,152 @@ class SupplierManagement extends Component
     {
         $this->showLogsModal = false;
         $this->viewingLogsSupplierId = null;
+    }
+
+    public function openImportModal(): void
+    {
+        $this->resetErrorBag();
+        $this->importCsvFile = null;
+        $this->importResults = [];
+        $this->showImportModal = true;
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->showImportModal = false;
+        $this->importCsvFile = null;
+        $this->resetErrorBag();
+    }
+
+    public function importSuppliersCsv(): void
+    {
+        $this->validate([
+            'importCsvFile' => 'required|file|mimes:csv,txt|max:5120',
+        ], [
+            'importCsvFile.required' => 'Please select a CSV/TXT file to upload.',
+            'importCsvFile.mimes' => 'File must be a .csv or .txt file delimited by pipe (|) or tab.',
+        ]);
+
+        $rawContent = file_get_contents($this->importCsvFile->getRealPath());
+        if ($rawContent === false || trim($rawContent) === '') {
+            $this->addError('importCsvFile', 'The uploaded file is empty.');
+
+            return;
+        }
+
+        // Strip UTF-8 BOM if present
+        $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent);
+        $lines = preg_split("/\r\n|\n|\r/", $rawContent) ?: [];
+
+        $inserted = 0;
+        $updated = 0;
+        $skipped = [];
+        $user = auth()->user();
+
+        DB::transaction(function () use ($lines, &$inserted, &$updated, &$skipped, $user): void {
+            foreach ($lines as $index => $rawLine) {
+                $line = trim((string) $rawLine);
+                if ($line === '') {
+                    continue;
+                }
+
+                if (str_contains($line, "\t")) {
+                    $cols = explode("\t", $line);
+                } elseif (str_contains($line, '|')) {
+                    $cols = explode('|', $line);
+                } else {
+                    $skipped[] = 'Row ' . ($index + 1) . ': Invalid delimiter. Use pipe (|) or tab to separate columns (commas are not supported).';
+
+                    continue;
+                }
+
+                $cols = array_map('trim', $cols);
+
+                // Skip optional header row
+                $firstCol = mb_strtolower($cols[0] ?? '');
+                if ($index === 0 && in_array($firstCol, ['company name', 'company_name', 'name', 'supplier', 'supplier name'], true)) {
+                    continue;
+                }
+
+                if (count($cols) < 4) {
+                    $skipped[] = 'Row ' . ($index + 1) . ': Must have at least 4 columns (Company Name | Business Address | Contact Number | Contact Person).';
+
+                    continue;
+                }
+
+                $name = $cols[0];
+                $address = $cols[1];
+                $contactNumber = $cols[2];
+                $contactPerson = $cols[3];
+                $email = ($cols[4] ?? '') !== '' ? $cols[4] : null;
+                $philgepsNumber = ($cols[5] ?? '') !== '' ? $cols[5] : null;
+                $philhealthEmployerNumber = ($cols[6] ?? '') !== '' ? $cols[6] : null;
+
+                if ($name === '' || $address === '' || $contactNumber === '' || $contactPerson === '') {
+                    $skipped[] = 'Row ' . ($index + 1) . ': Company Name, Business Address, Contact Number, and Contact Person are required.';
+
+                    continue;
+                }
+
+                $existing = Supplier::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+
+                if ($existing) {
+                    $existing->update([
+                        'address' => $address,
+                        'contact_number' => $contactNumber,
+                        'contact_person' => $contactPerson,
+                        'email' => $email ?? $existing->email,
+                        'philgeps_number' => $philgepsNumber ?? $existing->philgeps_number,
+                        'philhealth_employer_number' => $philhealthEmployerNumber ?? $existing->philhealth_employer_number,
+                        'updated_by_id' => $user->id,
+                    ]);
+
+                    SupplierLog::create([
+                        'supplier_id' => $existing->id,
+                        'actor_user_id' => $user->id,
+                        'actor_employee_id' => $user->employee_id,
+                        'action' => 'UPDATED',
+                        'remarks' => "Updated supplier profile via bulk CSV import ({$existing->name}).",
+                        'created_at' => now(),
+                    ]);
+
+                    $updated++;
+                } else {
+                    $supplier = Supplier::create([
+                        'name' => $name,
+                        'address' => $address,
+                        'contact_number' => $contactNumber,
+                        'contact_person' => $contactPerson,
+                        'email' => $email,
+                        'philgeps_number' => $philgepsNumber,
+                        'philhealth_employer_number' => $philhealthEmployerNumber,
+                        'is_active' => true,
+                        'created_by_id' => $user->id,
+                        'updated_by_id' => $user->id,
+                    ]);
+
+                    SupplierLog::create([
+                        'supplier_id' => $supplier->id,
+                        'actor_user_id' => $user->id,
+                        'actor_employee_id' => $user->employee_id,
+                        'action' => 'CREATED',
+                        'remarks' => "Registered new supplier via bulk CSV import ({$supplier->name}).",
+                        'created_at' => now(),
+                    ]);
+
+                    $inserted++;
+                }
+            }
+        });
+
+        $this->importResults = [
+            'inserted' => $inserted,
+            'updated' => $updated,
+            'skipped' => $skipped,
+        ];
+        $this->importCsvFile = null;
+
+        $this->dispatch('toast', type: 'success', message: "Supplier CSV import finished: {$inserted} added, {$updated} updated" . (count($skipped) > 0 ? ', ' . count($skipped) . ' skipped.' : '.'));
     }
 
     protected function resetForm(): void

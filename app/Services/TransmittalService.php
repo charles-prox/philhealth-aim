@@ -210,6 +210,32 @@ class TransmittalService
         return $freshFolder;
     }
 
+    protected function resolveActiveGsuHeadId(): ?int
+    {
+        $gsuId = Office::where('acronym', 'GSU')->value('id');
+        if ($gsuId) {
+            $id = SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuId);
+            if ($id) {
+                return $id;
+            }
+        }
+
+        return SignatoryRegistry::getActiveSignatoryFor('GSU_HEAD');
+    }
+
+    protected function resolveActiveAssHeadId(): ?int
+    {
+        $assId = Office::where('acronym', 'ASS')->value('id');
+        if ($assId) {
+            $id = SignatoryRegistry::getActiveSignatoryFor('SECTION_HEAD', $assId);
+            if ($id) {
+                return $id;
+            }
+        }
+
+        return SignatoryRegistry::getActiveSignatoryFor('ASS_HEAD');
+    }
+
     protected function resolveActiveProcurementOfficer(): ?Employee
     {
         $user = User::role('Procurement Officer')
@@ -310,6 +336,47 @@ class TransmittalService
                         'group_key' => 'GSU_TO_REGIONAL_CANVASSER:' . ($regionalCanvasserId ?? 'CANVASS'),
                     ];
                 })(),
+            'AOC_FOR_GSU_TRANSMITTAL' => (function () {
+                $gsuHeadId = $this->resolveActiveGsuHeadId();
+                $gsuHead = $gsuHeadId ? Employee::find($gsuHeadId) : null;
+
+                return [
+                    'stage' => 'AOC_CANVASSER_TO_GSU_HEAD',
+                    'to_office' => $gsuHead
+                        ? ($gsuHead->fullname . ' (GSU Head — Recommending)')
+                        : 'GSU Head (Recommending Officer)',
+                    'to_employee_id' => $gsuHeadId,
+                    'to_role' => null,
+                    'group_key' => 'AOC_CANVASSER_TO_GSU_HEAD:' . ($gsuHeadId ?? '0'),
+                ];
+            })(),
+            'AOC_GSU_SIGNED' => (function () {
+                $assHeadId = $this->resolveActiveAssHeadId();
+                $assHead = $assHeadId ? Employee::find($assHeadId) : null;
+
+                return [
+                    'stage' => 'AOC_GSU_HEAD_TO_ASS_HEAD',
+                    'to_office' => $assHead
+                        ? ($assHead->fullname . ' (ASS Head — Approving)')
+                        : 'ASS Head (Approving Officer)',
+                    'to_employee_id' => $assHeadId,
+                    'to_role' => null,
+                    'group_key' => 'AOC_GSU_HEAD_TO_ASS_HEAD:' . ($assHeadId ?? '0'),
+                ];
+            })(),
+            'AOC_APPROVED' => (function () {
+                $procOfficer = $this->resolveActiveProcurementOfficer();
+
+                return [
+                    'stage' => 'AOC_ASS_HEAD_TO_PROCUREMENT',
+                    'to_office' => $procOfficer
+                        ? ($procOfficer->fullname . ' (Procurement Officer — GSU)')
+                        : 'Procurement Officer (GSU)',
+                    'to_employee_id' => $procOfficer?->id,
+                    'to_role' => 'Procurement Officer',
+                    'group_key' => 'AOC_ASS_HEAD_TO_PROCUREMENT:' . ($procOfficer?->id ?? 'GSU'),
+                ];
+            })(),
             default => null,
         };
     }
@@ -347,13 +414,17 @@ class TransmittalService
             $first = $folders->first();
             $budgetOfficerId = SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
             $budgetOfficer = $budgetOfficerId ? Employee::find($budgetOfficerId) : null;
-            $procOfficer = in_array($stage, ['RECOMMENDING_TO_GSU', 'APPROVING_TO_GSU'], true)
+            $procOfficer = in_array($stage, ['RECOMMENDING_TO_GSU', 'APPROVING_TO_GSU', 'AOC_ASS_HEAD_TO_PROCUREMENT'], true)
                 ? $this->resolveActiveProcurementOfficer()
                 : null;
             $regionalCanvasserId = $stage === 'GSU_TO_REGIONAL_CANVASSER'
                 ? SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null)
                 : null;
             $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
+            $gsuHeadId = $stage === 'AOC_CANVASSER_TO_GSU_HEAD' ? $this->resolveActiveGsuHeadId() : null;
+            $gsuHead = $gsuHeadId ? Employee::find($gsuHeadId) : null;
+            $assHeadId = $stage === 'AOC_GSU_HEAD_TO_ASS_HEAD' ? $this->resolveActiveAssHeadId() : null;
+            $assHead = $assHeadId ? Employee::find($assHeadId) : null;
 
             [$expectedStatus, $nextStatus, $requiresPrNumber, $fromOffice, $fromOfficeId, $toOffice, $toOfficeId, $toEmployeeId, $toRole, $logAction] = match ($stage) {
                 'CREATOR_TO_RECOMMENDING' => [
@@ -450,6 +521,44 @@ class TransmittalService
                     'Canvasser',
                     'FORWARDED_TO_CANVASSER',
                 ],
+                'AOC_CANVASSER_TO_GSU_HEAD' => [
+                    'AOC_FOR_GSU_TRANSMITTAL',
+                    'AOC_FOR_GSU_REVIEW',
+                    true,
+                    'GSU — Regional Office Canvasser',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $gsuHead ? ($gsuHead->fullname . ' (GSU Head)') : 'GSU Head',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $gsuHeadId,
+                    null,
+                    'AOC_FORWARDED_TO_GSU_HEAD',
+                ],
+                'AOC_GSU_HEAD_TO_ASS_HEAD' => [
+                    'AOC_GSU_SIGNED',
+                    'AOC_FOR_ASS_REVIEW',
+                    true,
+                    'General Services Unit (GSU Head)',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $assHead ? ($assHead->fullname . ' (ASS Head)') : 'ASS Head',
+                    Office::where('acronym', 'ASS')->value('id'),
+                    $assHeadId,
+                    null,
+                    'AOC_FORWARDED_TO_ASS_HEAD',
+                ],
+                'AOC_ASS_HEAD_TO_PROCUREMENT' => [
+                    'AOC_APPROVED',
+                    'AWARDED',
+                    true,
+                    'Administrative Services Section (ASS)',
+                    Office::where('acronym', 'ASS')->value('id'),
+                    $procOfficer
+                        ? ($procOfficer->fullname . ' (Procurement Officer)')
+                        : 'Procurement Officer',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $procOfficer?->id,
+                    'Procurement Officer',
+                    'AOC_RETURNED_TO_PROCUREMENT',
+                ],
                 default => throw new \InvalidArgumentException("Unsupported transmittal stage: {$stage}"),
             };
 
@@ -510,10 +619,15 @@ class TransmittalService
                     $updateFields['returned_to_procurement_at'] = $now;
                 } elseif ($stage === 'GSU_TO_REGIONAL_CANVASSER') {
                     $updateFields['rfq_status'] = $folderNextStatus === 'FOR_AOC' ? 'READY_FOR_AOC' : 'FOR_REGIONAL_CANVASS';
+                } elseif (in_array($stage, ['AOC_CANVASSER_TO_GSU_HEAD', 'AOC_GSU_HEAD_TO_ASS_HEAD'], true)) {
+                    $updateFields['current_signatory_id'] = $toEmployeeId;
+                } elseif ($stage === 'AOC_ASS_HEAD_TO_PROCUREMENT') {
+                    $updateFields['current_signatory_id'] = null;
+                    $updateFields['aoc_returned_to_procurement_at'] = $now;
                 }
                 $folder->update($updateFields);
 
-                if (in_array($stage, ['CREATOR_TO_RECOMMENDING', 'CU_TO_BUDGET', 'BUDGET_TO_APPROVING'], true) && $toEmployeeId) {
+                if (in_array($stage, ['CREATOR_TO_RECOMMENDING', 'CU_TO_BUDGET', 'BUDGET_TO_APPROVING', 'AOC_CANVASSER_TO_GSU_HEAD', 'AOC_GSU_HEAD_TO_ASS_HEAD'], true) && $toEmployeeId) {
                     ApprovalTask::where('document_type', ProcurementFolder::class)
                         ->where('document_id', $folder->id)
                         ->where('target_employee_id', $toEmployeeId)
@@ -751,6 +865,10 @@ class TransmittalService
                 } elseif ($transmittal->stage === 'APPROVING_TO_GSU' && is_null($folder->returned_to_procurement_at)) {
                     $folder->update([
                         'returned_to_procurement_at' => $now,
+                    ]);
+                } elseif ($transmittal->stage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
+                    $folder->update([
+                        'aoc_returned_to_procurement_at' => $now,
                     ]);
                 }
 
@@ -1082,6 +1200,30 @@ class TransmittalService
                     );
                 }
                 break;
+
+            case 'AOC_FOR_GSU_TRANSMITTAL':
+                if ($folder->aoc_signed_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->aoc_signed_by_id)->where('is_active', true)->get()
+                    );
+                }
+                break;
+
+            case 'AOC_GSU_SIGNED':
+                if ($folder->aoc_gsu_signed_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->aoc_gsu_signed_by_id)->where('is_active', true)->get()
+                    );
+                }
+                break;
+
+            case 'AOC_APPROVED':
+                if ($folder->aoc_ass_signed_by_id) {
+                    $recipients = $recipients->merge(
+                        User::where('employee_id', $folder->aoc_ass_signed_by_id)->where('is_active', true)->get()
+                    );
+                }
+                break;
         }
 
         foreach ($recipients->unique('id') as $user) {
@@ -1168,6 +1310,9 @@ class TransmittalService
                 'READY_FOR_TRANSMITTAL',
                 'CU_STAMPED',
                 'BUDGET_SIGNED',
+                'AOC_FOR_GSU_TRANSMITTAL',
+                'AOC_GSU_SIGNED',
+                'AOC_APPROVED',
             ])->orWhere(function ($approved): void {
                 $approved->where('status', 'APPROVED')
                     ->whereNull('returned_to_procurement_at');
@@ -1215,6 +1360,21 @@ class TransmittalService
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
                             ->where('approved_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_FOR_GSU_TRANSMITTAL')
+                            ->where('aoc_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_GSU_SIGNED')
+                            ->where('aoc_gsu_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_APPROVED')
+                            ->where('aoc_ass_signed_by_id', $empId);
                     });
                 }
             })

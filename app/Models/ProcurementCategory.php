@@ -24,11 +24,18 @@ class ProcurementCategory extends Model
         'tracking_type',
         'audit_requirement',
         'checklist_items',
+        'is_active',
     ];
 
     protected $casts = [
         'checklist_items' => 'array',
+        'is_active' => 'boolean',
     ];
+
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true);
+    }
 
     public function scopeSvpOnly($query)
     {
@@ -298,8 +305,9 @@ class ProcurementCategory extends Model
     {
         $grouped = [];
 
-        foreach (self::svpOnly()->get() as $cat) {
-            $groupHeader = self::SVP_GROUP_LABELS[$cat->svp_code] ?? $cat->svp_code;
+        foreach (self::svpOnly()->active()->get() as $cat) {
+            $groupHeader = self::SVP_GROUP_LABELS[$cat->svp_code]
+                ?? "{$cat->svp_code} — " . ($cat->mode_of_procurement ?: self::MODE_SVP);
             $grouped[$groupHeader][$cat->name] = $cat->name;
         }
 
