@@ -47,6 +47,8 @@ new #[Layout('layouts.app')] class extends Component
     // PO / JO Generation Modal State
     public bool $showPoJoModal = false;
     public ?string $poJoFolderId = null;
+    public string $poJoSupplierId = '';
+    public array $poJoWinningSuppliers = [];
     public string $poJoOrderType = 'PO';
     public string $poJoNumber = '';
     public string $poJoDeliveryPeriod = '15 Working days';
@@ -361,9 +363,9 @@ new #[Layout('layouts.app')] class extends Component
         $this->dispatch('sidebar-badges-updated');
     }
 
-    public function openPoJoModal(string $folderId): void
+    public function openPoJoModal(string $folderId, ?string $supplierId = null): void
     {
-        $folder = ProcurementFolder::with(['purchaseOrder', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
+        $folder = ProcurementFolder::with(['purchaseOrders', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
 
         if (!$folder->requiresPoJo()) {
             $this->errorMessage = 'This request type does not require a Purchase Order or Job Order.';
@@ -375,21 +377,59 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
+        $awards = $folder->winningSupplierAwards();
+        if ($awards->isEmpty()) {
+            $this->errorMessage = 'No winning supplier awards found on this Abstract of Canvass.';
+            return;
+        }
+
         $orderType = $folder->order_document_type;
         $this->poJoFolderId = $folder->id;
         $this->poJoOrderType = $orderType;
-        $this->poJoNumber = $folder->purchaseOrder?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($orderType);
-        $this->poJoDeliveryPeriod = $folder->purchaseOrder?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
-        $this->poJoTermOfPayment = $folder->purchaseOrder?->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
-        $this->poJoRemarks = (string) ($folder->purchaseOrder?->remarks ?? '');
+        $this->poJoWinningSuppliers = $awards->map(fn ($award, $supId) => [
+            'supplier_id' => (string) $supId,
+            'name' => $award['supplier']->name,
+            'item_count' => $award['items']->count(),
+            'total' => (float) $award['total'],
+            'existing_po_id' => $award['existing_order']?->id,
+            'existing_po_number' => $award['existing_order']?->po_number,
+        ])->values()->all();
+
+        $pendingFirst = collect($this->poJoWinningSuppliers)->first(fn ($s) => empty($s['existing_po_id']));
+        $chosenSupplierId = $supplierId
+            ?: ($pendingFirst['supplier_id'] ?? $this->poJoWinningSuppliers[0]['supplier_id']);
+
+        $this->selectPoJoSupplier($chosenSupplierId, $folder);
         $this->resetErrorBag();
         $this->showPoJoModal = true;
+    }
+
+    public function updatedPoJoSupplierId(string $value): void
+    {
+        if ($this->poJoFolderId && $value !== '') {
+            $folder = ProcurementFolder::with(['purchaseOrders'])->find($this->poJoFolderId);
+            if ($folder) {
+                $this->selectPoJoSupplier($value, $folder);
+            }
+        }
+    }
+
+    protected function selectPoJoSupplier(string $supplierId, ProcurementFolder $folder): void
+    {
+        $this->poJoSupplierId = $supplierId;
+        $existing = $folder->purchaseOrders->firstWhere('supplier_id', $supplierId);
+        $this->poJoNumber = $existing?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($this->poJoOrderType);
+        $this->poJoDeliveryPeriod = $existing?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
+        $this->poJoTermOfPayment = $existing?->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
+        $this->poJoRemarks = (string) ($existing?->remarks ?? '');
     }
 
     public function closePoJoModal(): void
     {
         $this->showPoJoModal = false;
         $this->poJoFolderId = null;
+        $this->poJoSupplierId = '';
+        $this->poJoWinningSuppliers = [];
         $this->resetErrorBag();
     }
 
@@ -404,10 +444,19 @@ new #[Layout('layouts.app')] class extends Component
             'prItems',
             'quotations.supplier',
             'quotations.items',
-            'purchaseOrder',
+            'purchaseOrders',
         ])->findOrFail($this->poJoFolderId);
 
-        $existingPoId = $folder->purchaseOrder?->id;
+        $awards = $folder->winningSupplierAwards();
+        $targetSupplierId = $this->poJoSupplierId ?: (string) $awards->keys()->first();
+        $award = $awards->get($targetSupplierId);
+
+        if (!$award) {
+            $this->addError('poJoNumber', 'Please select a valid winning supplier from this Abstract of Canvass.');
+            return;
+        }
+
+        $existingPoId = $award['existing_order']?->id;
 
         $this->validate([
             'poJoNumber' => 'required|string|max:100|unique:purchase_orders,po_number,' . ($existingPoId ?: 'NULL'),
@@ -419,46 +468,19 @@ new #[Layout('layouts.app')] class extends Component
             'poJoNumber.unique' => 'This Order Number already exists.',
         ]);
 
-        // Resolve winning supplier & awarded total from awarded quotation items
-        $awardedQuotations = collect();
-        $totalAmount = 0.0;
-
-        foreach ($folder->prItems as $item) {
-            $awardedQi = null;
-            foreach ($folder->quotations as $q) {
-                $match = $q->items->first(fn ($qi) => (string) $qi->pr_item_id === (string) $item->id && $qi->is_awarded);
-                if ($match) {
-                    $awardedQi = $match;
-                    $awardedQuotations->push($q);
-                    break;
-                }
-            }
-
-            if ($awardedQi) {
-                $totalAmount += (float) $awardedQi->total_price;
-            } else {
-                $totalAmount += ((float) ($item->quantity ?: 1)) * ((float) ($item->estimated_unit_cost ?? 0));
-            }
-        }
-
-        $winningSupplierId = $awardedQuotations->first()?->supplier_id
-            ?? $folder->quotations->first()?->supplier_id;
-
-        if (!$winningSupplierId) {
-            $this->addError('poJoNumber', 'No winning supplier found on this Abstract of Canvass.');
-            return;
-        }
-
+        $totalAmount = (float) $award['total'];
         $orderType = $folder->order_document_type;
         $actorEmpId = auth()->user()->employee_id;
 
-        $po = DB::transaction(function () use ($folder, $orderType, $winningSupplierId, $totalAmount, $actorEmpId) {
+        $po = DB::transaction(function () use ($folder, $orderType, $targetSupplierId, $totalAmount, $actorEmpId, $awards, $award) {
             $po = \App\Models\PurchaseOrder::updateOrCreate(
-                ['folder_id' => $folder->id],
+                [
+                    'folder_id' => $folder->id,
+                    'supplier_id' => $targetSupplierId,
+                ],
                 [
                     'po_number' => trim($this->poJoNumber),
                     'order_type' => $orderType,
-                    'supplier_id' => $winningSupplierId,
                     'total_amount' => round($totalAmount, 2),
                     'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
                     'delivery_period' => trim($this->poJoDeliveryPeriod),
@@ -468,15 +490,18 @@ new #[Layout('layouts.app')] class extends Component
                 ]
             );
 
-            $folder->update([
-                'status' => 'PO_RELEASED',
-            ]);
+            $generatedSupplierIds = $folder->purchaseOrders()->pluck('supplier_id')->map(fn ($id) => (string) $id)->all();
+            $allSuppliersCovered = $awards->keys()->every(fn ($supId) => in_array((string) $supId, $generatedSupplierIds, true));
+
+            if ($allSuppliersCovered) {
+                $folder->update(['status' => 'PO_RELEASED']);
+            }
 
             \App\Models\ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
                 'action' => $orderType === 'JO' ? 'JO_GENERATED' : 'PO_GENERATED',
                 'actor_id' => $actorEmpId,
-                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated by Procurement Officer.",
+                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated for {$award['supplier']->name}.",
             ]);
 
             return $po;
@@ -487,7 +512,7 @@ new #[Layout('layouts.app')] class extends Component
             'prItems',
             'quotations.supplier',
             'quotations.items',
-            'purchaseOrder.supplier',
+            'purchaseOrders.supplier',
         ]);
 
         $disk = \Illuminate\Support\Facades\Storage::disk('secure_procurement');
@@ -496,7 +521,8 @@ new #[Layout('layouts.app')] class extends Component
             $disk->makeDirectory("{$folderDir}/generated");
         }
 
-        $pdfPath = "{$folderDir}/generated/{$orderType}_{$freshFolder->id}.pdf";
+        $safeSup = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $targetSupplierId);
+        $pdfPath = "{$folderDir}/generated/{$orderType}_{$freshFolder->id}_{$safeSup}.pdf";
         \Spatie\LaravelPdf\Facades\Pdf::view('pdf.templates.purchase-or-job-order', [
             'folder' => $freshFolder,
             'po' => $po->fresh('supplier'),
@@ -505,10 +531,12 @@ new #[Layout('layouts.app')] class extends Component
         $po->update(['pdf_path' => $pdfPath]);
 
         $freshFolder->attachments()->updateOrCreate(
-            ['attachment_type' => $orderType === 'JO' ? 'SYSTEM_JO' : 'SYSTEM_PO'],
+            [
+                'attachment_type' => $orderType === 'JO' ? 'SYSTEM_JO' : 'SYSTEM_PO',
+                'original_name' => "{$orderType}_{$po->po_number}.pdf",
+            ],
             [
                 'file_path' => $pdfPath,
-                'original_name' => "{$orderType}_{$po->po_number}.pdf",
                 'mime_type' => 'application/pdf',
                 'file_size' => $disk->exists($pdfPath) ? $disk->size($pdfPath) : 0,
                 'uploaded_by_employee_id' => $actorEmpId,
@@ -517,9 +545,11 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->showPoJoModal = false;
         $this->poJoFolderId = null;
-        $this->successMessage = ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " {$po->po_number} generated successfully!";
+        $this->poJoSupplierId = '';
+        $this->poJoWinningSuppliers = [];
+        $this->successMessage = ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " {$po->po_number} generated for {$award['supplier']->name}!";
         $this->dispatch('sidebar-badges-updated');
-        $this->dispatch('open-pdf', url: route('procurement.po-jo.pdf', $freshFolder->id));
+        $this->dispatch('open-pdf', url: route('procurement.po-jo.pdf', ['folder' => $freshFolder->id, 'po' => $po->id]));
     }
 
     public function forwardToRegionalCanvasser(string $folderId, \App\Services\TransmittalService $service): void
@@ -820,6 +850,20 @@ new #[Layout('layouts.app')] class extends Component
                     </div>
 
                     <form wire:submit="generatePoOrJo" class="p-6 space-y-4">
+                        @if(count($poJoWinningSuppliers) > 0)
+                            <div>
+                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">
+                                    Winning Supplier ({{ count($poJoWinningSuppliers) }} {{ \Illuminate\Support\Str::plural('supplier', count($poJoWinningSuppliers)) }} on AOC) *
+                                </label>
+                                @php
+                                    $supplierSelectOpts = collect($poJoWinningSuppliers)->mapWithKeys(fn ($s) => [
+                                        $s['supplier_id'] => $s['name'] . ' — ' . $s['item_count'] . ' item(s) · ₱' . number_format($s['total'], 2) . ($s['existing_po_number'] ? " [{$s['existing_po_number']}]" : ' [Pending]'),
+                                    ])->all();
+                                @endphp
+                                <x-form-select wire:model.live="poJoSupplierId" :options="$supplierSelectOpts" size="sm" />
+                            </div>
+                        @endif
+
                         <div>
                             <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">
                                 {{ $poJoOrderType === 'JO' ? 'Job Order No. *' : 'Purchase Order No. *' }}

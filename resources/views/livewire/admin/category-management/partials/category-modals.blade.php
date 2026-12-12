@@ -144,7 +144,7 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Category Name *</label>
                             <input type="text"
@@ -159,6 +159,18 @@
                                    wire:model="modeOfProcurement"
                                    class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
                             @error('modeOfProcurement') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Generated Order Type *</label>
+                            <x-form-select
+                                wire:model="orderDocumentType"
+                                size="sm"
+                                :options="[
+                                    'PO' => 'PO — Purchase Order',
+                                    'JO' => 'JO — Job Order',
+                                ]"
+                            />
+                            @error('orderDocumentType') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
                         </div>
                     </div>
 

@@ -110,6 +110,22 @@
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
+                                @php
+                                    $docType = strtoupper((string) ($cat->order_document_type ?: 'PO')) === 'JO' ? 'JO' : 'PO';
+                                @endphp
+                                @if($isSystemAdmin)
+                                    <button type="button"
+                                            wire:click="toggleOrderDocumentType({{ $cat->id }})"
+                                            title="Click to switch between Purchase Order (PO) and Job Order (JO)"
+                                            class="aim-spring-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors {{ $docType === 'JO' ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' : 'bg-[#d5e3ff] text-[#001b3c] border-[#9cb7e8] hover:bg-[#c3d7ff]' }}">
+                                        <x-icon name="swap_horiz" class="text-[14px]" />
+                                        <span>{{ $docType }}</span>
+                                    </button>
+                                @else
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ $docType === 'JO' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-[#d5e3ff] text-[#001b3c] border-[#9cb7e8]' }}">
+                                        {{ $docType }}
+                                    </span>
+                                @endif
                                 <span class="px-2.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface text-[11px] font-bold" title="Linked Purchase Requests">
                                     {{ $prCount }} {{ \Illuminate\Support\Str::plural('PR', $prCount) }}
                                 </span>

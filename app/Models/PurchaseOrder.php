@@ -41,20 +41,22 @@ class PurchaseOrder extends Model
 
     public static function generateNextOrderNumber(string $orderType = 'PO'): string
     {
-        $prefix = strtoupper($orderType) === 'JO'
-            ? now()->format('ym') . 'JO-'
-            : now()->format('ym') . 'P-';
+        $year2 = substr(now()->format('y'), -2);
+        $month2 = now()->format('m');
+        $letter = strtoupper($orderType) === 'JO' ? 'J' : 'P';
+        $likePattern = $year2 . '__' . $letter . '-%';
 
-        $latest = self::where('po_number', 'like', $prefix . '%')
-            ->orderByDesc('po_number')
-            ->value('po_number');
+        $maxSeq = self::where('po_number', 'like', $likePattern)
+            ->get()
+            ->map(function ($po) {
+                $parts = explode('-', (string) $po->po_number);
+                $seq = end($parts);
 
-        $nextSeq = 1;
-        if ($latest && preg_match('/-(\d+)$/', $latest, $matches)) {
-            $nextSeq = ((int) $matches[1]) + 1;
-        }
+                return is_numeric($seq) ? (int) $seq : 0;
+            })
+            ->max() ?? 0;
 
-        return $prefix . str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
+        return $year2 . $month2 . $letter . '-' . str_pad((string) ($maxSeq + 1), 3, '0', STR_PAD_LEFT);
     }
 
     /**

@@ -95,6 +95,14 @@ Route::get('procurement/po-jo/{folder}/pdf', [ProcurementController::class, 'vie
     ->middleware(['auth'])
     ->name('procurement.po-jo.pdf');
 
+Route::get('procurement/apr/{folder}/blank-pdf', [ProcurementController::class, 'viewBlankAprPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.apr.blank.pdf');
+
+Route::get('procurement/apr/{folder}/pdf', [ProcurementController::class, 'viewFinalAprPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.apr.pdf');
+
 Route::get('procurement/cu-desk', CuProcessorDesk::class)
     ->middleware(['auth'])
     ->name('procurement.cu-desk');

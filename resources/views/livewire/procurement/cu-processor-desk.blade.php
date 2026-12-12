@@ -9,7 +9,7 @@
     @endif
 
     {{-- Compact Standard KPI Strip --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 aim-stagger">
         <x-kpi-card
             label="Pending Action"
             :value="number_format($stats['pending'])"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
 use App\Livewire\Procurement\SupplierManagement;
@@ -8,7 +9,9 @@ use App\Models\AppHeader;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\PrItem;
+use App\Models\ProcurementCategory;
 use App\Models\ProcurementFolder;
+use App\Models\PurchaseOrder;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\SignatoryRegistry;
@@ -768,4 +771,132 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     $joHtml = view('pdf.templates.purchase-or-job-order', ['folder' => $repFresh, 'po' => $repFresh->purchaseOrder])->render();
     expect($repFresh->purchaseOrder->order_type)->toBe('JO')
         ->and($joHtml)->toContain('JOB ORDER')->toContain('Non-Inventoriable Items');
+});
+
+it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-supplier POs per AOC, and Common-Use PS-DBM APR workflow', function () {
+    // 1. Category PO/JO switching
+    $sysAdmin = User::factory()->create(['is_active' => true]);
+    $sysAdmin->assignRole('System Admin');
+    $cat = ProcurementCategory::create([
+        'svp_code' => 'SVP1',
+        'name' => 'Custom Equipment Rental',
+        'mode_of_procurement' => ProcurementCategory::MODE_SVP,
+        'budget_class' => 'MOOE',
+        'tracking_type' => 'SERVICE',
+        'order_document_type' => 'PO',
+        'checklist_items' => [],
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($sysAdmin)
+        ->test(CategoryManagementPortal::class)
+        ->call('toggleOrderDocumentType', $cat->id);
+
+    expect($cat->fresh()->order_document_type)->toBe('JO');
+
+    // 2. PO / JO YYMMP-XXX / YYMMJ-XXX numbering & yearly reset
+    $yy = now()->format('ym');
+    $s1 = Supplier::create(['name' => 'Alpha Supplies', 'address' => 'CDO', 'is_active' => true]);
+    $s2 = Supplier::create(['name' => 'Beta Trading', 'address' => 'CDO', 'is_active' => true]);
+
+    $multiPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9401',
+        'pr_number' => '2612PR-9401',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'procurement_category' => 'Catering Services',
+        'procurement_method' => 'SVP1',
+        'status' => 'AWARDED',
+        'overall_purpose' => 'Multi-supplier award test',
+    ]);
+    $mItem1 = PrItem::create(['folder_id' => $multiPr->id, 'item_desc' => 'Item A', 'unit' => 'pc', 'total_qty' => 2, 'unit_cost' => 100]);
+    $mItem2 = PrItem::create(['folder_id' => $multiPr->id, 'item_desc' => 'Item B', 'unit' => 'pc', 'total_qty' => 3, 'unit_cost' => 200]);
+
+    $qA = Quotation::create(['folder_id' => $multiPr->id, 'supplier_id' => $s1->id, 'is_winning_bid' => true]);
+    QuotationItem::create(['quotation_id' => $qA->id, 'pr_item_id' => $mItem1->id, 'unit_price' => 90, 'total_price' => 180, 'is_awarded' => true]);
+
+    $qB = Quotation::create(['folder_id' => $multiPr->id, 'supplier_id' => $s2->id, 'is_winning_bid' => true]);
+    QuotationItem::create(['quotation_id' => $qB->id, 'pr_item_id' => $mItem2->id, 'unit_price' => 180, 'total_price' => 540, 'is_awarded' => true]);
+
+    expect(PurchaseOrder::generateNextOrderNumber('PO'))->toBe("{$yy}P-001")
+        ->and(PurchaseOrder::generateNextOrderNumber('JO'))->toBe("{$yy}J-001");
+
+    // Generate PO for Supplier 1 -> stays AWARDED until Supplier 2 also has a PO
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk')
+        ->call('openPoJoModal', $multiPr->id, $s1->id)
+        ->assertSet('poJoNumber', "{$yy}P-001")
+        ->call('generatePoOrJo')
+        ->assertHasNoErrors();
+
+    expect($multiPr->fresh()->status)->toBe('AWARDED');
+
+    // Generate PO for Supplier 2 -> now both suppliers covered -> PO_RELEASED
+    Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk')
+        ->call('openPoJoModal', $multiPr->id, $s2->id)
+        ->assertSet('poJoNumber', "{$yy}P-002")
+        ->call('generatePoOrJo')
+        ->assertHasNoErrors();
+
+    expect($multiPr->fresh()->status)->toBe('PO_RELEASED')
+        ->and($multiPr->purchaseOrders()->count())->toBe(2);
+
+    // 3. Common-Use Supplies (SVP4) PS-DBM APR workflow
+    $msdEmp = Employee::create(['id' => 691, 'emp_number' => 'EMP-691', 'fullname' => 'MARY MSD HEAD', 'designation' => 'OIC, MSD', 'employment_status' => 'PERMANENT', 'office_division' => 'MSD']);
+    $rvpEmp = Employee::create(['id' => 692, 'emp_number' => 'EMP-692', 'fullname' => 'HENRY RVP', 'designation' => 'ARVP PRO-10', 'employment_status' => 'PERMANENT', 'office_division' => 'ORVP']);
+    SignatoryRegistry::updateOrCreate(['position_code' => 'MSD_HEAD', 'office_id' => null], ['position_title' => 'MSD Head', 'primary_employee_id' => $msdEmp->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::updateOrCreate(['position_code' => 'BUDGET_OFFICER', 'office_id' => null], ['position_title' => 'Budget Officer', 'primary_employee_id' => $this->budgetEmp->id, 'active_holder' => 'PRIMARY']);
+    SignatoryRegistry::updateOrCreate(['position_code' => 'RVP', 'office_id' => null], ['position_title' => 'RVP', 'primary_employee_id' => $rvpEmp->id, 'active_holder' => 'PRIMARY']);
+
+    $csePr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9402',
+        'pr_number' => '2612PR-9402',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'procurement_category' => 'Common-Use Supplies and Equipment (CSE)',
+        'procurement_method' => 'SVP4',
+        'status' => 'FOR_CANVASSING',
+        'overall_purpose' => 'Quarterly Common-Use Office Supplies',
+    ]);
+    $cseQuoted = PrItem::create(['folder_id' => $csePr->id, 'item_description_override' => 'Bond Paper A4', 'unit' => 'ream', 'total_qty' => 20, 'unit_cost' => 220]);
+    $cseUnquoted = PrItem::create(['folder_id' => $csePr->id, 'item_description_override' => 'Specialty Marker', 'unit' => 'box', 'total_qty' => 5, 'unit_cost' => 300]);
+
+    // Blank APR includes ALL items with no prices
+    $blankHtml = view('pdf.templates.agency-procurement-request', ['folder' => $csePr->fresh('prItems'), 'isBlank' => true])->render();
+    expect($blankHtml)
+        ->toContain('AGENCY PROCUREMENT REQUEST')
+        ->toContain('Bond Paper A4')
+        ->toContain('Specialty Marker');
+
+    // Procurement Officer enters PS-DBM price ONLY for Bond Paper A4
+    Livewire::actingAs($this->procUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $csePr->id, 'activeTab' => 'apr'])
+        ->set("aprUnitPrices.{$cseQuoted->id}", '195.00')
+        ->set("aprUnitPrices.{$cseUnquoted->id}", '')
+        ->call('createFinalApr')
+        ->assertHasNoErrors();
+
+    $cseFresh = $csePr->fresh('prItems');
+    expect($cseFresh->apr_is_urgent)->toBeTrue()
+        ->and($cseFresh->request_type)->toBe('KALIWAAN')
+        ->and($cseFresh->apr_status)->toBe('FOR_MSD_REVIEW')
+        ->and($cseFresh->aprQuotedPrItems()->pluck('id')->all())->toBe([$cseQuoted->id])
+        ->and($cseFresh->nonAprPrItems()->pluck('id')->all())->toBe([$cseUnquoted->id]);
+
+    $finalAprHtml = view('pdf.templates.agency-procurement-request', ['folder' => $cseFresh, 'isBlank' => false])->render();
+    expect($finalAprHtml)
+        ->toContain('KALIWAAN')
+        ->toContain('Bond Paper A4')
+        ->not->toContain('Specialty Marker');
+
+    // Route APR through MSD Head -> Budget Officer -> RVP
+    $cseFresh->applyAprSignature($msdEmp->id);
+    expect($csePr->fresh()->apr_status)->toBe('FOR_BUDGET_REVIEW');
+    $csePr->fresh()->applyAprSignature($this->budgetEmp->id);
+    expect($csePr->fresh()->apr_status)->toBe('FOR_RVP_REVIEW');
+    $csePr->fresh()->applyAprSignature($rvpEmp->id);
+    expect($csePr->fresh()->apr_status)->toBe('APPROVED');
 });

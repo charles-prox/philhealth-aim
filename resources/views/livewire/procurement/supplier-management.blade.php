@@ -2,7 +2,7 @@
     @section('header_title', 'Suppliers Registry')
 
     {{-- Compact Standard KPI Strip --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 aim-stagger">
         <x-kpi-card
             label="Registered Suppliers"
             :value="number_format($stats['total'])"
@@ -24,13 +24,13 @@
     </div>
 
     {{-- Registry Table Card --}}
-    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
-        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
+    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden aim-fade-up">
+        <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] space-y-3">
             <div>
                 <h3 class="font-h2 text-h2 text-[#001e40]">Accredited &amp; Canvassed Suppliers</h3>
                 <p class="text-xs text-[#43474f] mt-1">Maintain company profiles, registration numbers, and required compliance PDF documents with full change logging.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-3 ml-auto">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="w-44">
                     <x-form-select
                         size="sm"
@@ -43,34 +43,39 @@
                         ]"
                     />
                 </div>
-                <div class="relative w-64">
-                    <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input type="text"
-                           wire:model.live.debounce.300ms="search"
-                           placeholder="Search supplier, contact, PhilGEPS..."
-                           class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
-                </div>
-                <div class="relative" x-data="{ openAddMenu: false }" @click.outside="openAddMenu = false">
-                    <x-primary-button type="button" @click="openAddMenu = !openAddMenu" icon="add">
-                        Add Supplier
-                    </x-primary-button>
-                    <div x-show="openAddMenu"
-                         x-cloak
-                         class="absolute right-0 mt-1.5 w-56 bg-white border border-[#c3c6d1] rounded-xl shadow-xl z-40 p-1.5 space-y-1">
-                        <button type="button"
-                                wire:click="openCreateModal"
-                                @click="openAddMenu = false"
-                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
-                            <x-icon name="edit_note" class="text-[18px] text-[#001e40]" />
-                            <span>Add Manually (Form)</span>
-                        </button>
-                        <button type="button"
-                                wire:click="openImportModal"
-                                @click="openAddMenu = false"
-                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
-                            <x-icon name="upload_file" class="text-[18px] text-emerald-700" />
-                            <span>Import CSV (Pipe | or Tab)</span>
-                        </button>
+                <div class="flex flex-wrap items-center gap-3 ml-auto">
+                    <div class="relative w-64">
+                        <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input type="text"
+                               wire:model.live.debounce.300ms="search"
+                               placeholder="Search supplier, contact, PhilGEPS..."
+                               class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
+                    </div>
+                    <div class="relative" x-data="{ openAddMenu: false }" @click.outside="openAddMenu = false">
+                        <x-primary-button type="button" @click="openAddMenu = !openAddMenu" icon="add">
+                            Add Supplier
+                        </x-primary-button>
+                        <div x-show="openAddMenu"
+                             x-cloak
+                             x-transition:enter="transition ease-[cubic-bezier(0.34,1.56,0.64,1)] duration-200"
+                             x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                             class="absolute right-0 mt-1.5 w-56 bg-white border border-[#c3c6d1] rounded-xl shadow-xl z-40 p-1.5 space-y-1">
+                            <button type="button"
+                                    wire:click="openCreateModal"
+                                    @click="openAddMenu = false"
+                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
+                                <x-icon name="edit_note" class="text-[18px] text-[#001e40]" />
+                                <span>Add Manually (Form)</span>
+                            </button>
+                            <button type="button"
+                                    wire:click="openImportModal"
+                                    @click="openAddMenu = false"
+                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg text-left transition-colors">
+                                <x-icon name="upload_file" class="text-[18px] text-emerald-700" />
+                                <span>Import CSV (Pipe | or Tab)</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -18,7 +18,7 @@
     };
 @endphp
 
-<div {{ $attributes->merge(['class' => 'bg-white border border-[#c3c6d1] rounded-xl px-4 py-3 shadow-xs flex items-center gap-3 min-w-0']) }}>
+<div {{ $attributes->merge(['class' => 'bg-white border border-[#c3c6d1] rounded-xl px-4 py-3 shadow-xs flex items-center gap-3 min-w-0 aim-spring-card aim-fade-up']) }}>
     <div class="w-9 h-9 rounded-lg {{ $palette['bg'] }} {{ $palette['icon'] }} flex items-center justify-center shrink-0">
         <x-icon :name="$icon" class="text-[20px]" />
     </div>

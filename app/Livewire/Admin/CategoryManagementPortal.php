@@ -33,6 +33,8 @@ class CategoryManagementPortal extends Component
 
     public string $trackingType = 'SERVICE';
 
+    public string $orderDocumentType = 'PO';
+
     public array $checklistRows = [];
 
     public function getSelectedCategoryProperty(): ?ProcurementCategory
@@ -70,6 +72,7 @@ class CategoryManagementPortal extends Component
         $this->categoryName = '';
         $this->modeOfProcurement = ProcurementCategory::MODE_SVP;
         $this->trackingType = 'SERVICE';
+        $this->orderDocumentType = strtoupper($code) === 'SVP2' ? 'JO' : 'PO';
         $this->checklistRows = $this->loadTemplateChecklistFor($code);
         $this->showFormModal = true;
     }
@@ -87,6 +90,7 @@ class CategoryManagementPortal extends Component
         $this->categoryName = $cat->name;
         $this->modeOfProcurement = $cat->mode_of_procurement ?: ProcurementCategory::MODE_SVP;
         $this->trackingType = $cat->tracking_type ?: 'SERVICE';
+        $this->orderDocumentType = strtoupper((string) ($cat->order_document_type ?: 'PO')) === 'JO' ? 'JO' : 'PO';
         $this->checklistRows = collect($cat->checklist_items ?? [])
             ->map(fn ($item, $idx) => [
                 'number' => (int) ($item['number'] ?? ($idx + 1)),
@@ -176,6 +180,7 @@ class CategoryManagementPortal extends Component
             ],
             'modeOfProcurement' => 'required|string|max:255',
             'trackingType' => 'required|in:SERVICE,CONSUMABLE',
+            'orderDocumentType' => 'required|in:PO,JO',
             'checklistRows' => 'required|array|min:1',
             'checklistRows.*.label' => 'required|string|max:500',
             'checklistRows.*.presentation' => 'required|string|max:100',
@@ -206,6 +211,7 @@ class CategoryManagementPortal extends Component
             'mode_of_procurement' => trim($this->modeOfProcurement),
             'budget_class' => 'MOOE',
             'tracking_type' => $this->trackingType,
+            'order_document_type' => $this->orderDocumentType,
             'audit_requirement' => "Custom / CM 2026-0001 — {$resolvedCode} Checklist (" . count($normalizedChecklist) . ' documents)',
             'checklist_items' => $normalizedChecklist,
         ];
@@ -236,6 +242,21 @@ class CategoryManagementPortal extends Component
             'toast',
             type: 'success',
             message: "Category \"{$category->name}\" " . ($nextActive ? 'activated.' : 'deactivated.')
+        );
+    }
+
+    public function toggleOrderDocumentType(int $id): void
+    {
+        $this->ensureSystemAdmin();
+
+        $category = ProcurementCategory::svpOnly()->findOrFail($id);
+        $nextType = strtoupper((string) ($category->order_document_type ?: 'PO')) === 'JO' ? 'PO' : 'JO';
+        $category->update(['order_document_type' => $nextType]);
+
+        $this->dispatch(
+            'toast',
+            type: 'success',
+            message: "Category \"{$category->name}\" switched to {$nextType} (" . ($nextType === 'JO' ? 'Job Order' : 'Purchase Order') . ').'
         );
     }
 

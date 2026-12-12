@@ -34,7 +34,7 @@
 @endif
 
 {{-- Compact KPI Strip --}}
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 aim-stagger">
     <x-kpi-card
         label="Active Requests"
         :value="number_format($totalActive)"

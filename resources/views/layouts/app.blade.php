@@ -285,7 +285,7 @@
                 </header>
 
                 <main class="flex-1 relative overflow-y-auto focus:outline-none">
-                    <div class="w-full">
+                    <div class="w-full aim-fade-up">
                         {{ $slot }}
                     </div>
                 </main>

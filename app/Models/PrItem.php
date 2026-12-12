@@ -22,12 +22,18 @@ class PrItem extends Model
         'estimated_unit_cost',
         'estimated_total_cost',
         'accountability_type',
+        'is_apr_quoted',
+        'apr_unit_price',
+        'apr_total_price',
     ];
 
     protected $casts = [
         'unit_cost' => 'decimal:2',
         'estimated_unit_cost' => 'decimal:2',
         'estimated_total_cost' => 'decimal:2',
+        'is_apr_quoted' => 'boolean',
+        'apr_unit_price' => 'decimal:2',
+        'apr_total_price' => 'decimal:2',
     ];
 
     // -------------------------------------------------------------------------
@@ -77,6 +83,11 @@ class PrItem extends Model
     public function getQuantityAttribute(): int
     {
         return $this->total_qty;
+    }
+
+    public function getItemDescAttribute(): string
+    {
+        return (string) ($this->item_description_override ?: ($this->appLineItem?->item_description ?? ''));
     }
 
     /**

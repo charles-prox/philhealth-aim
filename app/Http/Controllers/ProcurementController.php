@@ -276,7 +276,7 @@ class ProcurementController extends Controller
         ]);
     }
 
-    public function viewPoJoPdf(ProcurementFolder $folder)
+    public function viewPoJoPdf(Request $request, ProcurementFolder $folder)
     {
         $user = auth()->user();
 
@@ -289,18 +289,28 @@ class ProcurementController extends Controller
             'prItems',
             'quotations.supplier',
             'quotations.items',
+            'purchaseOrders.supplier',
             'purchaseOrder.supplier',
         ]);
 
-        if (!$folder->purchaseOrder) {
+        $poId = $request->query('po');
+        $supplierId = $request->query('supplier');
+
+        $po = $poId
+            ? $folder->purchaseOrders->firstWhere('id', $poId)
+            : ($supplierId
+                ? $folder->purchaseOrders->firstWhere('supplier_id', $supplierId)
+                : $folder->purchaseOrder);
+
+        if (!$po) {
             abort(404, 'No Purchase Order or Job Order has been generated for this request yet.');
         }
 
-        $po = $folder->purchaseOrder;
         $orderType = strtoupper($po->order_type ?: $folder->order_document_type);
         $secureDisk = Storage::disk('secure_procurement');
         $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
-        $pdfPath = $po->pdf_path ?: "{$folderDir}/generated/{$orderType}_{$folder->id}.pdf";
+        $safeSup = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $po->supplier_id);
+        $pdfPath = $po->pdf_path ?: "{$folderDir}/generated/{$orderType}_{$folder->id}_{$safeSup}.pdf";
 
         if (!$secureDisk->exists($pdfPath)) {
             if (!$secureDisk->exists("{$folderDir}/generated")) {
@@ -318,6 +328,78 @@ class ProcurementController extends Controller
         }
 
         $filename = $orderType . '_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $po->po_number) . '.pdf';
+
+        return $secureDisk->response($pdfPath, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function viewBlankAprPdf(ProcurementFolder $folder)
+    {
+        $user = auth()->user();
+
+        if (!$folder->canUserManageApr($user) && !$user->isOfficerViewer()) {
+            abort(403, 'Unauthorized access to this Agency Procurement Request.');
+        }
+
+        $folder->load(['office.parent', 'prItems', 'aprCreatedBy', 'aprMsdSignedBy', 'aprBudgetSignedBy', 'aprRvpSignedBy']);
+
+        $secureDisk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        if (!$secureDisk->exists("{$folderDir}/generated")) {
+            $secureDisk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $pdfPath = "{$folderDir}/generated/APR_BLANK_{$folder->id}.pdf";
+        Pdf::view('pdf.templates.agency-procurement-request', [
+            'folder' => $folder,
+            'isBlank' => true,
+        ])->format('a4')->save($secureDisk->path($pdfPath));
+
+        $filename = 'APR_BLANK_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) ($folder->pr_number ?: $folder->tracking_number)) . '.pdf';
+
+        return $secureDisk->response($pdfPath, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function viewFinalAprPdf(ProcurementFolder $folder)
+    {
+        $user = auth()->user();
+
+        if (!$folder->canUserManageApr($user) && !$user->isOfficerViewer()) {
+            abort(403, 'Unauthorized access to this Agency Procurement Request.');
+        }
+
+        if (!$folder->apr_created_at) {
+            abort(404, 'Final Agency Procurement Request has not been generated yet.');
+        }
+
+        $folder->load(['office.parent', 'prItems', 'aprCreatedBy', 'aprMsdSignedBy', 'aprBudgetSignedBy', 'aprRvpSignedBy']);
+
+        $secureDisk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        $pdfPath = "{$folderDir}/generated/APR_{$folder->id}.pdf";
+
+        if (!$secureDisk->exists($pdfPath)) {
+            if (!$secureDisk->exists("{$folderDir}/generated")) {
+                $secureDisk->makeDirectory("{$folderDir}/generated");
+            }
+            Pdf::view('pdf.templates.agency-procurement-request', [
+                'folder' => $folder,
+                'isBlank' => false,
+            ])->format('a4')->save($secureDisk->path($pdfPath));
+        }
+
+        $filename = 'APR_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) ($folder->apr_number ?: $folder->pr_number ?: $folder->tracking_number)) . '.pdf';
 
         return $secureDisk->response($pdfPath, null, [
             'Content-Type' => 'application/pdf',

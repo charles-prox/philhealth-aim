@@ -2,11 +2,13 @@
 
 namespace App\Livewire\Procurement;
 
+use App\Models\ApprovalTask;
 use App\Models\ProcurementAttachment;
 use App\Models\ProcurementFolder;
 use App\Models\ProcurementLog;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
+use App\Models\SignatoryRegistry;
 use App\Models\Supplier;
 use App\Services\TransmittalService;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +65,21 @@ class CanvassAndAocWorkspace extends Component
 
     public array $overrideReasons = [];
 
+    // PS-DBM Agency Procurement Request (APR) State (Common-Use Supplies & Equipment)
+    public string $aprControlNo = '';
+
+    public string $aprPsNo = '';
+
+    public string $aprAgencyAcctCode = '';
+
+    public string $aprDate = '';
+
+    public array $aprActions = ['issue_common_use'];
+
+    public string $aprOtherAction = '';
+
+    public array $aprUnitPrices = [];
+
     public function mount(string $folderId): void
     {
         $this->folder = ProcurementFolder::with([
@@ -86,24 +103,195 @@ class CanvassAndAocWorkspace extends Component
         }
 
         $canBuildAoc = $this->folder->canUserFinalizeAoc(auth()->user());
+        $canManageApr = $this->folder->canUserManageApr(auth()->user());
 
-        if (!in_array($this->activeTab, ['rfqs', 'aoc'], true)) {
-            $this->activeTab = ($canBuildAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true)) ? 'aoc' : 'rfqs';
+        if (!in_array($this->activeTab, ['rfqs', 'aoc', 'apr'], true)) {
+            $this->activeTab = ($canBuildAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true))
+                ? 'aoc'
+                : ($canManageApr && !$this->folder->apr_created_at ? 'apr' : 'rfqs');
         }
 
         // AOC Builder is exclusive to the Regional Canvasser and System Admin
-        if (!$canBuildAoc) {
+        if ($this->activeTab === 'aoc' && !$canBuildAoc) {
+            $this->activeTab = $canManageApr ? 'apr' : 'rfqs';
+        }
+
+        if ($this->activeTab === 'apr' && !$canManageApr) {
             $this->activeTab = 'rfqs';
         }
 
         $this->initBidInputs();
+        $this->initAprInputs();
         $this->syncAocStateFromFolder();
+    }
+
+    protected function initAprInputs(): void
+    {
+        $this->aprControlNo = $this->folder->apr_number ?: ProcurementFolder::generateNextAprNumber();
+        $this->aprPsNo = (string) ($this->folder->apr_ps_no ?? '');
+        $this->aprAgencyAcctCode = (string) ($this->folder->apr_agency_acct_code ?? '');
+        $this->aprDate = $this->folder->apr_date?->format('Y-m-d') ?? now()->format('Y-m-d');
+        $this->aprActions = !empty($this->folder->apr_actions) ? $this->folder->apr_actions : ['issue_common_use'];
+        $this->aprOtherAction = (string) ($this->folder->apr_other_action ?? '');
+
+        $this->aprUnitPrices = [];
+        foreach ($this->folder->prItems as $item) {
+            $this->aprUnitPrices[(string) $item->id] = $item->apr_unit_price !== null
+                ? number_format((float) $item->apr_unit_price, 2, '.', '')
+                : '';
+        }
+    }
+
+    public function createFinalApr(): void
+    {
+        $user = auth()->user();
+        if (!$this->folder->canUserManageApr($user)) {
+            abort(403, 'Access Denied: Only the Regional Canvasser, Procurement Officer, or System Admin may create an APR.');
+        }
+
+        if ($this->folder->apr_created_at) {
+            $this->dispatch('toast', type: 'error', message: 'Final APR has already been created for this Purchase Request.');
+
+            return;
+        }
+
+        $this->validate([
+            'aprControlNo' => 'required|string|max:100|unique:procurement_folders,apr_number,' . $this->folder->id,
+            'aprDate' => 'required|date',
+        ], [
+            'aprControlNo.required' => 'Agency Control No. is required.',
+            'aprControlNo.unique' => 'This APR Control No. already exists.',
+            'aprDate.required' => 'Date Prepared is required.',
+        ]);
+
+        $quotedEntries = [];
+        $aprTotal = 0.0;
+
+        foreach ($this->folder->prItems as $item) {
+            $raw = trim((string) ($this->aprUnitPrices[(string) $item->id] ?? ''));
+            $price = is_numeric($raw) ? (float) $raw : 0.0;
+            if ($price > 0) {
+                $qty = (float) ($item->quantity ?: $item->total_qty ?: 1);
+                $lineTotal = round($qty * $price, 2);
+                $quotedEntries[] = [
+                    'item' => $item,
+                    'unit_price' => round($price, 2),
+                    'total_price' => $lineTotal,
+                ];
+                $aprTotal += $lineTotal;
+            }
+        }
+
+        if (empty($quotedEntries)) {
+            $this->addError('aprControlNo', 'Enter at least one PS-DBM quoted unit price (> 0). Items left blank remain for regular RFQ/AOC.');
+
+            return;
+        }
+
+        $actorEmpId = $user->employee_id ?: ($this->folder->requested_by_id ?: 1);
+        $msdHeadId = SignatoryRegistry::getActiveSignatoryFor('MSD_HEAD');
+        $now = now();
+
+        DB::transaction(function () use ($quotedEntries, $aprTotal, $actorEmpId, $msdHeadId, $now): void {
+            foreach ($this->folder->prItems as $item) {
+                $item->update([
+                    'is_apr_quoted' => false,
+                    'apr_unit_price' => null,
+                    'apr_total_price' => null,
+                ]);
+            }
+
+            foreach ($quotedEntries as $entry) {
+                $entry['item']->update([
+                    'is_apr_quoted' => true,
+                    'apr_unit_price' => $entry['unit_price'],
+                    'apr_total_price' => $entry['total_price'],
+                ]);
+            }
+
+            $this->folder->update([
+                'apr_number' => trim($this->aprControlNo),
+                'apr_ps_no' => trim($this->aprPsNo) !== '' ? trim($this->aprPsNo) : null,
+                'apr_agency_acct_code' => trim($this->aprAgencyAcctCode) !== '' ? trim($this->aprAgencyAcctCode) : null,
+                'apr_date' => $this->aprDate,
+                'apr_total_amount' => round($aprTotal, 2),
+                'apr_is_urgent' => true,
+                'request_type' => 'KALIWAAN',
+                'apr_actions' => array_values($this->aprActions),
+                'apr_other_action' => trim($this->aprOtherAction) !== '' ? trim($this->aprOtherAction) : null,
+                'apr_created_at' => $now,
+                'apr_created_by_id' => $actorEmpId,
+                'apr_status' => $msdHeadId ? 'FOR_MSD_REVIEW' : 'APPROVED',
+                'apr_current_signatory_id' => $msdHeadId,
+            ]);
+
+            if ($msdHeadId) {
+                ApprovalTask::create([
+                    'target_employee_id' => $msdHeadId,
+                    'document_type' => ProcurementFolder::class,
+                    'document_id' => $this->folder->id,
+                    'tracking_number' => trim($this->aprControlNo),
+                    'document_label' => 'Agency Procurement Request (APR)',
+                    'originating_office' => $this->folder->requesting_unit ?? 'PRO X',
+                    'received_at' => $now,
+                    'received_by_employee_id' => $msdHeadId,
+                    'status' => 'PENDING',
+                ]);
+            }
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->folder->id,
+                'action' => 'APR_CREATED',
+                'actor_id' => $actorEmpId,
+                'remarks' => "Final APR ({$this->aprControlNo}) created for " . count($quotedEntries) . ' PS-DBM quoted item(s) — marked KALIWAAN (Urgent) and routed to MSD Head → Budget Officer → RVP.',
+            ]);
+        });
+
+        $freshFolder = $this->folder->fresh([
+            'office.parent',
+            'prItems',
+            'aprCreatedBy',
+            'aprMsdSignedBy',
+            'aprBudgetSignedBy',
+            'aprRvpSignedBy',
+        ]);
+
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $aprPath = "{$folderDir}/generated/APR_{$freshFolder->id}.pdf";
+        Pdf::view('pdf.templates.agency-procurement-request', [
+            'folder' => $freshFolder,
+            'isBlank' => false,
+        ])->format('a4')->save($disk->path($aprPath));
+
+        $freshFolder->attachments()->updateOrCreate(
+            ['attachment_type' => 'SYSTEM_APR'],
+            [
+                'file_path' => $aprPath,
+                'original_name' => "APR_{$freshFolder->apr_number}.pdf",
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($aprPath) ? $disk->size($aprPath) : 0,
+                'uploaded_by_employee_id' => $actorEmpId,
+            ]
+        );
+
+        $this->folder = $freshFolder;
+        $this->initAprInputs();
+        $this->initBidInputs();
+        $this->syncAocStateFromFolder();
+        $this->dispatch('sidebar-badges-updated');
+        $this->dispatch('open-pdf', url: route('procurement.apr.pdf', $freshFolder->id));
+        $this->dispatch('toast', type: 'success', message: "Final APR {$freshFolder->apr_number} created (Kaliwaan / Urgent) and routed to MSD Head → Budget Officer → RVP.");
     }
 
     protected function initBidInputs(): void
     {
         $this->bidUnitPrices = [];
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $this->bidUnitPrices[(string) $item->id] = '';
         }
     }
@@ -129,7 +317,7 @@ class CanvassAndAocWorkspace extends Component
         $this->selectedWinners = [];
         $this->overrideReasons = [];
 
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $awardedQi = null;
             foreach ($this->folder->quotations as $quotation) {
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
@@ -158,7 +346,7 @@ class CanvassAndAocWorkspace extends Component
     public function computeLowestQuotationMap(): array
     {
         $map = [];
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $best = null;
             foreach ($this->folder->quotations as $quotation) {
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
@@ -215,7 +403,7 @@ class CanvassAndAocWorkspace extends Component
         $this->scannedRfqFile = null;
 
         $this->bidUnitPrices = [];
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
             $this->bidUnitPrices[(string) $item->id] = $qi ? (string) $qi->unit_price : '';
         }
@@ -239,7 +427,7 @@ class CanvassAndAocWorkspace extends Component
             'scannedRfqFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ];
 
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $rules["bidUnitPrices.{$item->id}"] = 'required|numeric|min:0.01';
         }
 
@@ -309,7 +497,7 @@ class CanvassAndAocWorkspace extends Component
                 ]
             );
 
-            foreach ($this->folder->prItems as $item) {
+            foreach ($this->folder->nonAprPrItems() as $item) {
                 $unitPrice = round((float) ($this->bidUnitPrices[(string) $item->id] ?? 0), 2);
                 $qty = max(1, (int) $item->total_qty);
 
@@ -413,7 +601,7 @@ class CanvassAndAocWorkspace extends Component
         $lowestMap = $this->computeLowestQuotationMap();
         $overrideNotes = [];
 
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $chosenQuotationId = (string) ($this->selectedWinners[(string) $item->id] ?? '');
             if ($chosenQuotationId === '') {
                 $this->addError("selectedWinners.{$item->id}", 'Please select an awarded supplier for this item.');
@@ -502,7 +690,7 @@ class CanvassAndAocWorkspace extends Component
         $lowestMap = $this->computeLowestQuotationMap();
         $winningQuotationIds = [];
 
-        foreach ($this->folder->prItems as $item) {
+        foreach ($this->folder->nonAprPrItems() as $item) {
             $chosenQuotationId = (string) ($this->selectedWinners[(string) $item->id] ?? '');
             $lowest = $lowestMap[(string) $item->id] ?? null;
             $isOverridden = $lowest && $chosenQuotationId !== '' && $chosenQuotationId !== $lowest['quotation_id'];
@@ -567,6 +755,8 @@ class CanvassAndAocWorkspace extends Component
             'supplierOptions' => $supplierOptions,
             'lowestMap' => $this->computeLowestQuotationMap(),
             'canFinalizeAoc' => $this->folder->canUserFinalizeAoc(auth()->user()),
+            'canManageApr' => $this->folder->canUserManageApr(auth()->user()),
+            'canvassItems' => $this->folder->nonAprPrItems(),
         ]);
     }
 }

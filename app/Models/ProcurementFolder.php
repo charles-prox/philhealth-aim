@@ -7,6 +7,7 @@ use App\Services\TransmittalService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Spatie\LaravelPdf\Facades\Pdf;
 
@@ -239,6 +240,24 @@ class ProcurementFolder extends Model
         'aoc_ass_signed_at',
         'aoc_ass_signed_by_id',
         'aoc_returned_to_procurement_at',
+        'apr_number',
+        'apr_ps_no',
+        'apr_agency_acct_code',
+        'apr_date',
+        'apr_total_amount',
+        'apr_is_urgent',
+        'apr_actions',
+        'apr_other_action',
+        'apr_created_at',
+        'apr_created_by_id',
+        'apr_msd_signed_at',
+        'apr_msd_signed_by_id',
+        'apr_budget_signed_at',
+        'apr_budget_signed_by_id',
+        'apr_rvp_signed_at',
+        'apr_rvp_signed_by_id',
+        'apr_status',
+        'apr_current_signatory_id',
         'rfq_status',
         'returned_to_procurement_at',
     ];
@@ -265,6 +284,14 @@ class ProcurementFolder extends Model
         'aoc_gsu_signed_at' => 'datetime',
         'aoc_ass_signed_at' => 'datetime',
         'aoc_returned_to_procurement_at' => 'datetime',
+        'apr_date' => 'date',
+        'apr_total_amount' => 'decimal:2',
+        'apr_is_urgent' => 'boolean',
+        'apr_actions' => 'array',
+        'apr_created_at' => 'datetime',
+        'apr_msd_signed_at' => 'datetime',
+        'apr_budget_signed_at' => 'datetime',
+        'apr_rvp_signed_at' => 'datetime',
         'returned_to_procurement_at' => 'datetime',
     ];
 
@@ -507,7 +534,56 @@ class ProcurementFolder extends Model
 
     public function purchaseOrder()
     {
-        return $this->hasOne(PurchaseOrder::class, 'folder_id');
+        return $this->hasOne(PurchaseOrder::class, 'folder_id')->orderByDesc('created_at');
+    }
+
+    public function purchaseOrders()
+    {
+        return $this->hasMany(PurchaseOrder::class, 'folder_id')->orderBy('po_number');
+    }
+
+    /**
+     * Group awarded items on this PR by winning supplier (one supplier = one PO or JO).
+     *
+     * @return Collection<string, array{supplier: Supplier, items: Collection, total: float, existing_order: ?PurchaseOrder}>
+     */
+    public function winningSupplierAwards(): Collection
+    {
+        $this->loadMissing(['prItems', 'quotations.supplier', 'quotations.items', 'purchaseOrders']);
+
+        $grouped = [];
+        $ordersBySupplier = $this->purchaseOrders->keyBy('supplier_id');
+
+        foreach ($this->prItems as $prItem) {
+            foreach ($this->quotations as $quotation) {
+                $awardedQi = $quotation->items->first(
+                    fn ($qi) => (string) $qi->pr_item_id === (string) $prItem->id && $qi->is_awarded
+                );
+
+                if (!$awardedQi || !$quotation->supplier) {
+                    continue;
+                }
+
+                $supId = (string) $quotation->supplier_id;
+                if (!isset($grouped[$supId])) {
+                    $grouped[$supId] = [
+                        'supplier' => $quotation->supplier,
+                        'items' => collect(),
+                        'total' => 0.0,
+                        'existing_order' => $ordersBySupplier->get($supId),
+                    ];
+                }
+
+                $grouped[$supId]['items']->push([
+                    'pr_item' => $prItem,
+                    'quotation_item' => $awardedQi,
+                ]);
+                $grouped[$supId]['total'] += (float) $awardedQi->total_price;
+                break;
+            }
+        }
+
+        return collect($grouped);
     }
 
     public function requestedBy()
@@ -588,12 +664,206 @@ class ProcurementFolder extends Model
         return $this->belongsTo(Employee::class, 'aoc_ass_signed_by_id');
     }
 
+    public function aprCreatedBy()
+    {
+        return $this->belongsTo(Employee::class, 'apr_created_by_id');
+    }
+
+    public function aprMsdSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'apr_msd_signed_by_id');
+    }
+
+    public function aprBudgetSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'apr_budget_signed_by_id');
+    }
+
+    public function aprRvpSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'apr_rvp_signed_by_id');
+    }
+
+    public function isCommonUseSuppliesCategory(): bool
+    {
+        $category = mb_strtolower((string) ($this->procurement_category ?? $this->procurement_method ?? ''));
+        $svpCode = strtoupper((string) ($this->svp_code ?? ''));
+
+        return $svpCode === 'SVP4'
+            || str_contains($category, 'common-use')
+            || str_contains($category, 'common use');
+    }
+
+    public function canUserManageApr(?User $user): bool
+    {
+        if (!$user || !$this->isCommonUseSuppliesCategory()) {
+            return false;
+        }
+
+        return $user->hasAnyRole(['System Admin', 'Procurement Officer']) || $user->isRegionalCanvasser();
+    }
+
+    public function aprQuotedPrItems(): Collection
+    {
+        $this->loadMissing('prItems');
+
+        return $this->prItems->filter(fn ($item) => (bool) $item->is_apr_quoted)->values();
+    }
+
+    public function nonAprPrItems(): Collection
+    {
+        $this->loadMissing('prItems');
+
+        if (!$this->apr_created_at) {
+            return $this->prItems->values();
+        }
+
+        return $this->prItems->reject(fn ($item) => (bool) $item->is_apr_quoted)->values();
+    }
+
+    public static function generateNextAprNumber(): string
+    {
+        $year2 = substr(now()->format('y'), -2);
+        $month2 = now()->format('m');
+        $likePattern = $year2 . '__APR-%';
+
+        $maxSeq = self::where('apr_number', 'like', $likePattern)
+            ->get()
+            ->map(function ($folder) {
+                $parts = explode('-', (string) $folder->apr_number);
+                $seq = end($parts);
+
+                return is_numeric($seq) ? (int) $seq : 0;
+            })
+            ->max() ?? 0;
+
+        return $year2 . $month2 . 'APR-' . str_pad((string) ($maxSeq + 1), 3, '0', STR_PAD_LEFT);
+    }
+
+    public function applyAprSignature(int $employeeId): void
+    {
+        if ((int) $this->apr_current_signatory_id !== $employeeId) {
+            throw new \Exception('Security Exception: You are not the active signatory for this Agency Procurement Request.');
+        }
+
+        $now = now();
+        $nextTaskTarget = null;
+
+        if ($this->apr_status === 'FOR_MSD_REVIEW') {
+            $nextTarget = SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
+            $this->update([
+                'apr_msd_signed_at' => $now,
+                'apr_msd_signed_by_id' => $employeeId,
+                'apr_status' => 'FOR_BUDGET_REVIEW',
+                'apr_current_signatory_id' => $nextTarget,
+            ]);
+            $nextTaskTarget = $nextTarget;
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->id,
+                'action' => 'APR_MSD_SIGNED',
+                'actor_id' => $employeeId,
+                'remarks' => "APR ({$this->apr_number}) certified by MSD Head. Forwarded to Budget Officer.",
+                'created_at' => $now,
+            ]);
+        } elseif ($this->apr_status === 'FOR_BUDGET_REVIEW') {
+            $nextTarget = SignatoryRegistry::getActiveSignatoryFor('RVP');
+            $this->update([
+                'apr_budget_signed_at' => $now,
+                'apr_budget_signed_by_id' => $employeeId,
+                'apr_status' => 'FOR_RVP_REVIEW',
+                'apr_current_signatory_id' => $nextTarget,
+            ]);
+            $nextTaskTarget = $nextTarget;
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->id,
+                'action' => 'APR_BUDGET_SIGNED',
+                'actor_id' => $employeeId,
+                'remarks' => "APR ({$this->apr_number}) funds certified available by Budget Officer. Forwarded to RVP.",
+                'created_at' => $now,
+            ]);
+        } elseif ($this->apr_status === 'FOR_RVP_REVIEW') {
+            $this->update([
+                'apr_rvp_signed_at' => $now,
+                'apr_rvp_signed_by_id' => $employeeId,
+                'apr_status' => 'APPROVED',
+                'apr_current_signatory_id' => null,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $this->id,
+                'action' => 'APR_RVP_APPROVED',
+                'actor_id' => $employeeId,
+                'remarks' => "APR ({$this->apr_number}) approved by RVP (Kaliwaan / Urgent PS-DBM).",
+                'created_at' => $now,
+            ]);
+        } else {
+            throw new \RuntimeException('This Agency Procurement Request is not awaiting signature.');
+        }
+
+        if ($nextTaskTarget) {
+            ApprovalTask::create([
+                'target_employee_id' => $nextTaskTarget,
+                'document_type' => self::class,
+                'document_id' => $this->id,
+                'tracking_number' => $this->apr_number ?: ($this->pr_number ?: $this->tracking_number),
+                'document_label' => 'Agency Procurement Request (APR)',
+                'originating_office' => $this->requesting_unit ?? 'PRO X',
+                'received_at' => $now,
+                'received_by_employee_id' => $nextTaskTarget,
+                'status' => 'PENDING',
+            ]);
+        }
+
+        $fresh = $this->fresh([
+            'office.parent',
+            'prItems',
+            'aprCreatedBy',
+            'aprMsdSignedBy',
+            'aprBudgetSignedBy',
+            'aprRvpSignedBy',
+        ]);
+
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $fresh->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $aprPath = "{$folderDir}/generated/APR_{$fresh->id}.pdf";
+        Pdf::view('pdf.templates.agency-procurement-request', [
+            'folder' => $fresh,
+            'isBlank' => false,
+        ])->format('a4')->save($disk->path($aprPath));
+
+        $fresh->attachments()->updateOrCreate(
+            ['attachment_type' => 'SYSTEM_APR'],
+            [
+                'file_path' => $aprPath,
+                'original_name' => "APR_{$fresh->apr_number}.pdf",
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($aprPath) ? $disk->size($aprPath) : 0,
+                'uploaded_by_employee_id' => $employeeId,
+            ]
+        );
+    }
+
     /**
-     * Repairs and Maintenance (SVP2) generates a Job Order (JO);
-     * Supplies, Catering Services, and all other goods/services generate a Purchase Order (PO).
+     * Checks the category's configured order_document_type (PO vs JO),
+     * falling back to Repairs and Maintenance (SVP2) => JO when unset.
      */
     public function isJobOrderCategory(): bool
     {
+        if (!empty($this->procurement_category)) {
+            $configuredType = ProcurementCategory::where('name', $this->procurement_category)
+                ->value('order_document_type');
+
+            if (in_array(strtoupper((string) $configuredType), ['JO', 'PO'], true)) {
+                return strtoupper((string) $configuredType) === 'JO';
+            }
+        }
+
         $category = mb_strtolower((string) ($this->procurement_category ?? $this->procurement_method ?? ''));
         $svpCode = strtoupper((string) ($this->svp_code ?? ''));
 

@@ -1,7 +1,7 @@
 @props(['type' => 'button', 'variant' => 'primary', 'icon' => null])
 
 @php
-    $baseClasses = 'flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition-all active:scale-[0.98] shadow-sm disabled:opacity-50 disabled:pointer-events-none group';
+    $baseClasses = 'flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm aim-spring-btn shadow-sm disabled:opacity-50 disabled:pointer-events-none group';
     
     $variants = [
         'primary' => 'bg-[#001e40] text-white hover:bg-[#003366]',

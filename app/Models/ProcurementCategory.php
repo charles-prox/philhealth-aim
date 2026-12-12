@@ -22,6 +22,7 @@ class ProcurementCategory extends Model
         'uacs_code',
         'budget_class',
         'tracking_type',
+        'order_document_type',
         'audit_requirement',
         'checklist_items',
         'is_active',
@@ -290,6 +291,7 @@ class ProcurementCategory extends Model
                 'uacs_code' => null,
                 'budget_class' => 'MOOE',
                 'tracking_type' => $row['tracking_type'],
+                'order_document_type' => $code === 'SVP2' ? 'JO' : 'PO',
                 'audit_requirement' => "PhilHealth CM 2026-0001 — {$code} Checklist (" . count($items) . ' documents)',
                 'checklist_items' => $items,
             ];

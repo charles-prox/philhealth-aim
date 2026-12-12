@@ -145,18 +145,30 @@
                                                                     <span>Record RFQ / Canvass</span>
                                                                 </a>
                                                             @endif
+                                                            @if($folder->canUserManageApr(auth()->user()))
+                                                                <a href="{{ route('procurement.apr.blank.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="assignment" class="text-[18px]" />
+                                                                    <span>Print Blank APR (PS-DBM)</span>
+                                                                </a>
+                                                                @if($folder->apr_created_at)
+                                                                    <a href="{{ route('procurement.apr.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                        <x-icon name="print" class="text-[18px]" />
+                                                                        <span>Print Final APR ({{ $folder->apr_number }})</span>
+                                                                    </a>
+                                                                @endif
+                                                            @endif
                                                             @if($folder->requiresPoJo() && in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true))
                                                                 <button wire:click="openPoJoModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="receipt_long" class="text-[18px]" />
                                                                     <span>{{ $folder->purchaseOrder ? "Regenerate {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
                                                                 </button>
                                                             @endif
-                                                            @if($folder->purchaseOrder)
-                                                                <a href="{{ route('procurement.po-jo.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
+                                                            @foreach($folder->purchaseOrders as $orderItem)
+                                                                <a href="{{ route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $orderItem->id]) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="print" class="text-[18px]" />
-                                                                    <span>Print {{ $folder->purchaseOrder->order_type ?: $folder->order_document_type }} ({{ $folder->purchaseOrder->po_number }})</span>
+                                                                    <span>Print {{ $orderItem->order_type ?: $folder->order_document_type }} ({{ $orderItem->po_number }})</span>
                                                                 </a>
-                                                            @endif
+                                                            @endforeach
                                                         @endif
 
                                                         {{-- Audit Log History (Always Available) --}}

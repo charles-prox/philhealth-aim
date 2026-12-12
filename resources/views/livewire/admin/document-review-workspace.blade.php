@@ -46,7 +46,8 @@ new #[Layout('layouts.app')] class extends Component
             $this->hasOlderPending = true;
         }
 
-        $this->isBudgetOfficer = ($employeeId === \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'));
+        $this->isBudgetOfficer = ($employeeId === \App\Models\SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER'))
+            && $this->task->document_label !== 'Agency Procurement Request (APR)';
         $this->budgetConfirmed = false;
         if ($this->isBudgetOfficer) {
             $folder = $this->task->document;
@@ -69,12 +70,14 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
-        // Auto-select SYSTEM_AOC when reviewing an AOC task, else SYSTEM_PR
+        // Auto-select SYSTEM_APR / SYSTEM_AOC / SYSTEM_PR tab
         $sortedAttachments = $this->reviewAttachments;
         $doc = $this->task->document;
-        $preferredType = ($doc instanceof \App\Models\ProcurementFolder && in_array($doc->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true))
-            ? 'SYSTEM_AOC'
-            : 'SYSTEM_PR';
+        $preferredType = $this->task->document_label === 'Agency Procurement Request (APR)'
+            ? 'SYSTEM_APR'
+            : (($doc instanceof \App\Models\ProcurementFolder && in_array($doc->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true))
+                ? 'SYSTEM_AOC'
+                : 'SYSTEM_PR');
 
         foreach ($sortedAttachments as $index => $attach) {
             if ($attach->attachment_type === $preferredType) {
@@ -95,7 +98,8 @@ new #[Layout('layouts.app')] class extends Component
     public function reviewAttachments()
     {
         $document = $this->task->document;
-        $isAocReview = $document instanceof \App\Models\ProcurementFolder
+        $isAprReview = $this->task->document_label === 'Agency Procurement Request (APR)';
+        $isAocReview = !$isAprReview && $document instanceof \App\Models\ProcurementFolder
             && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true);
         $hideCoverLetter = $document instanceof \App\Models\ProcurementFolder
             && !empty($document->gsu_accepted_at);
@@ -112,7 +116,16 @@ new #[Layout('layouts.app')] class extends Component
 
                 return false;
             })
-            ->sortBy(function ($attach) use ($isAocReview) {
+            ->sortBy(function ($attach) use ($isAprReview, $isAocReview) {
+                if ($isAprReview) {
+                    return match ($attach->attachment_type) {
+                        'SYSTEM_APR' => 0,
+                        'SYSTEM_PR' => 1,
+                        'SYSTEM_ABC' => 2,
+                        default => 5,
+                    };
+                }
+
                 if ($isAocReview) {
                     return match ($attach->attachment_type) {
                         'SYSTEM_AOC' => 0,
@@ -244,8 +257,10 @@ new #[Layout('layouts.app')] class extends Component
                 $document->refresh();
             }
 
-            // Execute the model's signature footprint (AOC review vs PR approval)
-            if ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
+            // Execute the model's signature footprint (APR review vs AOC review vs PR approval)
+            if ($this->task->document_label === 'Agency Procurement Request (APR)' && $document instanceof \App\Models\ProcurementFolder) {
+                $document->applyAprSignature(auth()->user()->employee_id);
+            } elseif ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
                 $document->applyAocSignature(auth()->user()->employee_id);
             } else {
                 $document->applySignature(auth()->user()->employee_id);

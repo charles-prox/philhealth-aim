@@ -186,6 +186,10 @@
         }
     }
 
+    $itemsForOrder = $awardedQuotItems->isNotEmpty()
+        ? $folder->prItems->filter(fn ($prItem) => $awardedQuotItems->has((string) $prItem->id))->values()
+        : $folder->prItems;
+
     $officeName = $folder->office?->acronym ?: ($folder->office?->name ?: ($folder->requesting_unit ?: 'PRO X'));
     $deliveryPeriod = $po->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
     $termOfPayment = $po->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
@@ -312,7 +316,7 @@
             </thead>
             <tbody>
                 @php $grandTotal = 0.0; @endphp
-                @foreach ($folder->prItems as $idx => $item)
+                @foreach ($itemsForOrder as $idx => $item)
                     @php
                         $awardedQi = $awardedQuotItems->get((string) $item->id);
                         $qty = (float) ($item->quantity ?: 1);

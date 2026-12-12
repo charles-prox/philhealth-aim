@@ -28,7 +28,7 @@
     @endif
 
     {{-- Compact Standard KPI Strip --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 aim-stagger">
         <x-kpi-card
             label="Pending Receipt"
             :value="number_format($pendingIncomingCount)"
