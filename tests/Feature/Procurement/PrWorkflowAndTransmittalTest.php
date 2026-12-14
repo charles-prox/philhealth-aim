@@ -614,8 +614,10 @@ it('scopes document tables by office for custodians, allows office filtering for
     // 1. Document Custodian only sees their own PR and NEVER sees End-User / Office column or All Offices filter
     $this->actingAs($this->creatorUser);
     Volt::test('procurement.custodian-portal')
-        ->assertSee('TRK-SCOPE-MINE')
-        ->assertDontSee('TRK-SCOPE-OTHER')
+        ->assertSee('2612PR-801')
+        ->assertDontSee('2612PR-802')
+        ->assertDontSee('Tracking Number')
+        ->assertSee('Request Type / Category')
         ->assertDontSee('End-User / Office')
         ->assertDontSee('All Offices');
 

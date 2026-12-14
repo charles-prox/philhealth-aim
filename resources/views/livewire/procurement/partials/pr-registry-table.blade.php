@@ -60,13 +60,13 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking Number</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
                                 @if($showEndUserColumn ?? false)
                                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                                 @endif
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Requested</th>
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Request Type / Category</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
                             </tr>
@@ -74,20 +74,7 @@
                         <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                             @forelse($folders as $folder)
                                 <tr class="hover:bg-[#f4f3f8] transition-colors">
-                                    <td class="p-table-cell-padding">
-                                        <div class="font-bold text-[#43474f] font-mono text-xs">{{ $folder->tracking_number }}</div>
-                                        <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
-                                            {{ $folder->request_type_short }}
-                                        </span>
-                                    </td>
-                                    <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $folder->pr_number ?? '—' }}</td>
-                                    @if($showEndUserColumn ?? false)
-                                        <td class="p-table-cell-padding">
-                                            <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
-                                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
-                                        </td>
-                                    @endif
-                                    <td class="p-table-cell-padding text-[#1a1c1f]">{{ $folder->created_at->format('M d, Y') }}</td>
+                                    <td class="p-table-cell-padding font-bold text-[#001e40] whitespace-nowrap">{{ $folder->pr_number ?? '—' }}</td>
                                     @php
                                         $purposeLines = explode("\n", trim($folder->overall_purpose ?: 'No purpose specified'));
                                         $firstLine = trim($purposeLines[0] ?? '');
@@ -102,6 +89,21 @@
                                             <!-- Custom Hover Tooltip (Scrollable) -->
                                             <div class="absolute left-0 top-full mt-1 hidden group-hover:block w-80 max-h-32 overflow-y-auto bg-white text-[#43474f] text-[12px] leading-relaxed p-3 rounded-lg shadow-lg border border-[#c3c6d1] z-50 whitespace-pre-line custom-scrollbar">{{ trim($folder->overall_purpose) ?: 'No purpose specified' }}</div>
                                         @endif
+                                    </td>
+                                    @if($showEndUserColumn ?? false)
+                                        <td class="p-table-cell-padding">
+                                            <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
+                                            <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
+                                        </td>
+                                    @endif
+                                    <td class="p-table-cell-padding text-[#1a1c1f] whitespace-nowrap">{{ $folder->created_at->format('M d, Y') }}</td>
+                                    <td class="p-table-cell-padding">
+                                        <div class="font-bold text-[#001e40] leading-snug">
+                                            {{ $folder->request_type_label }}
+                                        </div>
+                                        <div class="text-[11px] text-[#43474f] mt-0.5 leading-snug max-w-xs truncate" title="{{ $folder->procurement_category ?: '—' }}">
+                                            {{ $folder->procurement_category ?: '—' }}
+                                        </div>
                                     </td>
                                     <td class="p-table-cell-padding">
                                         @php
