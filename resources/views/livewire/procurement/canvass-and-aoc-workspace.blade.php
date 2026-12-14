@@ -368,7 +368,19 @@
 
                 {{-- Right: Recorded Bids List --}}
                 <div class="lg:col-span-7 space-y-4">
-                    <h4 class="text-sm font-bold text-[#001e40]">Recorded Supplier Quotations</h4>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-sm font-bold text-[#001e40]">Recorded Supplier Quotations</h4>
+                        @if ($canFinalizeAoc)
+                            <x-primary-button
+                                type="button"
+                                wire:click="$set('activeTab', 'aoc')"
+                                :disabled="$folder->quotations->count() < 3"
+                                title="{{ $folder->quotations->count() < 3 ? 'At least 3 RFQs are required before proceeding to AOC' : 'Proceed to Abstract of Canvass Builder' }}"
+                                icon="arrow_forward">
+                                Next
+                            </x-primary-button>
+                        @endif
+                    </div>
 
                     @forelse ($folder->quotations as $idx => $quotation)
                         <div class="border border-[#c3c6d1] rounded-xl overflow-hidden bg-white">
@@ -440,21 +452,13 @@
                         </div>
                     @endforelse
 
-                    {{-- Step Navigation Footer --}}
-                    <div class="pt-3 border-t border-[#eeedf2] flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            @if ($canManageApr)
-                                <x-secondary-button type="button" wire:click="$set('activeTab', 'apr')" icon="arrow_back">
-                                    Back: PS-DBM APR
-                                </x-secondary-button>
-                            @endif
+                    @if ($canManageApr)
+                        <div class="pt-3 border-t border-[#eeedf2] flex items-center justify-start">
+                            <x-secondary-button type="button" wire:click="$set('activeTab', 'apr')" icon="arrow_back">
+                                Back: PS-DBM APR
+                            </x-secondary-button>
                         </div>
-                        @if ($canFinalizeAoc)
-                            <x-primary-button type="button" wire:click="$set('activeTab', 'aoc')" icon="arrow_forward">
-                                Next: Abstract of Canvass (AOC) Builder
-                            </x-primary-button>
-                        @endif
-                    </div>
+                    @endif
                 </div>
             </div>
         @else

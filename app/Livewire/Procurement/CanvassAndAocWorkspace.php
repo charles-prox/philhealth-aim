@@ -512,13 +512,6 @@ class CanvassAndAocWorkspace extends Component
                     ]
                 );
             }
-
-            ProcurementLog::create([
-                'procurement_folder_id' => $this->folder->id,
-                'action' => 'RFQ_RECORDED',
-                'actor_id' => $user->employee_id ?: ($this->folder->requested_by_id ?: 1),
-                'remarks' => "Recorded supplier RFQ bid from {$supplier->name}" . ($this->scannedRfqFile ? ' (with scanned RFQ copy saved inside PR folder).' : '.'),
-            ]);
         });
 
         $this->folder->refresh();
