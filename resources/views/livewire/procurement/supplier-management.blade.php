@@ -233,8 +233,8 @@
                         </div>
 
                         <div>
-                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Contact Person <span class="text-[#ba1a1a]">*</span></label>
-                            <input type="text" wire:model="contactPerson" required
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Contact Person (Optional)</label>
+                            <input type="text" wire:model="contactPerson"
                                    class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none" />
                             @error('contactPerson') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
                         </div>
@@ -384,7 +384,7 @@
                             Required Column Order (Pipe <code>|</code> or Tab Separated)
                         </p>
                         <p class="font-mono bg-white p-2.5 rounded-lg border border-blue-100 text-[11px] break-all">
-                            Company Name | Business Address | Contact Number | Contact Person | Email (Opt.) | PhilGEPS No. (Opt.) | PhilHealth ER No. (Opt.)
+                            Company Name | Business Address | Contact Number | Contact Person (Opt.) | Email (Opt.) | PhilGEPS No. (Opt.) | PhilHealth ER No. (Opt.)
                         </p>
                         <p class="text-[11px] text-[#43474f] leading-relaxed">
                             Example: <code>BLUE MOLAVE PAZFOOD CORP. | 13-15th St. Nazareth, Cagayan de Oro City | 09756675715 | Juan Dela Cruz | sales@bluemolave.ph | 489988 | 1234567890</code>

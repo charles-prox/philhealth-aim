@@ -122,7 +122,7 @@ class SupplierManagement extends Component
             'name' => 'required|string|max:255',
             'address' => 'required|string|max:500',
             'contactNumber' => 'required|string|max:100',
-            'contactPerson' => 'required|string|max:255',
+            'contactPerson' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255',
             'philgepsNumber' => 'nullable|string|max:120',
             'philhealthEmployerNumber' => 'nullable|string|max:120',
@@ -135,7 +135,6 @@ class SupplierManagement extends Component
             'name.required' => 'Company Name is required.',
             'address.required' => 'Business Address is required.',
             'contactNumber.required' => 'Contact Number is required.',
-            'contactPerson.required' => 'Contact Person is required.',
         ]);
 
         $user = auth()->user();
@@ -145,7 +144,7 @@ class SupplierManagement extends Component
             'name' => trim($this->name),
             'address' => trim($this->address),
             'contact_number' => trim($this->contactNumber),
-            'contact_person' => trim($this->contactPerson),
+            'contact_person' => trim($this->contactPerson) !== '' ? trim($this->contactPerson) : null,
             'email' => trim($this->email) !== '' ? trim($this->email) : null,
             'philgeps_number' => trim($this->philgepsNumber) !== '' ? trim($this->philgepsNumber) : null,
             'philhealth_employer_number' => trim($this->philhealthEmployerNumber) !== '' ? trim($this->philhealthEmployerNumber) : null,
@@ -345,8 +344,8 @@ class SupplierManagement extends Component
                     continue;
                 }
 
-                if (count($cols) < 4) {
-                    $skipped[] = 'Row ' . ($index + 1) . ': Must have at least 4 columns (Company Name | Business Address | Contact Number | Contact Person).';
+                if (count($cols) < 3) {
+                    $skipped[] = 'Row ' . ($index + 1) . ': Must have at least 3 columns (Company Name | Business Address | Contact Number).';
 
                     continue;
                 }
@@ -354,13 +353,13 @@ class SupplierManagement extends Component
                 $name = $cols[0];
                 $address = $cols[1];
                 $contactNumber = $cols[2];
-                $contactPerson = $cols[3];
+                $contactPerson = ($cols[3] ?? '') !== '' ? $cols[3] : null;
                 $email = ($cols[4] ?? '') !== '' ? $cols[4] : null;
                 $philgepsNumber = ($cols[5] ?? '') !== '' ? $cols[5] : null;
                 $philhealthEmployerNumber = ($cols[6] ?? '') !== '' ? $cols[6] : null;
 
-                if ($name === '' || $address === '' || $contactNumber === '' || $contactPerson === '') {
-                    $skipped[] = 'Row ' . ($index + 1) . ': Company Name, Business Address, Contact Number, and Contact Person are required.';
+                if ($name === '' || $address === '' || $contactNumber === '') {
+                    $skipped[] = 'Row ' . ($index + 1) . ': Company Name, Business Address, and Contact Number are required.';
 
                     continue;
                 }
@@ -371,7 +370,7 @@ class SupplierManagement extends Component
                     $existing->update([
                         'address' => $address,
                         'contact_number' => $contactNumber,
-                        'contact_person' => $contactPerson,
+                        'contact_person' => $contactPerson ?? $existing->contact_person,
                         'email' => $email ?? $existing->email,
                         'philgeps_number' => $philgepsNumber ?? $existing->philgeps_number,
                         'philhealth_employer_number' => $philhealthEmployerNumber ?? $existing->philhealth_employer_number,
