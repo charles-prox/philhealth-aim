@@ -1,10 +1,14 @@
 {{-- Folder Details Modal --}}
+@teleport('body')
+<div>
 @if($this->viewingFolder)
     @php
         $vf = $this->viewingFolder;
     @endphp
-    <div class="fixed inset-0 bg-[#001e40]/40 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-[#f1f3f6] border border-[#eeedf2] rounded-xl max-w-4xl w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200 relative flex flex-col my-8 h-[80vh]">
+    <div class="fixed inset-0 bg-[#001e40]/40 backdrop-blur-md z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+         wire:click.self="closeDetails"
+         @keydown.escape.window="$wire.closeDetails()">
+        <div class="bg-[#f1f3f6] border border-[#eeedf2] rounded-xl max-w-4xl w-full shadow-2xl aim-scale-in relative flex flex-col my-8 h-[80vh]">
             <!-- Modal Header -->
             <div class="bg-white px-6 py-4 flex justify-between items-center border-b border-[#eeedf2] rounded-t-xl flex-shrink-0">
                 <div class="flex items-center gap-3">
@@ -197,3 +201,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

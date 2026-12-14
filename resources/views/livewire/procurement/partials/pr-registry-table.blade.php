@@ -35,7 +35,7 @@
                                    class="pl-9 pr-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-sm focus:ring-2 focus:ring-[#001e40] outline-none transition-all w-56 placeholder-[#43474f]/40"/>
                         </div>
                         @if($appGateCleared && !$isReadOnly)
-                            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')" class="shrink-0">
+                            <x-primary-button icon="add" wire:click="openNewPr" class="shrink-0">
                                 New PR
                             </x-primary-button>
                         @elseif($isReadOnly)

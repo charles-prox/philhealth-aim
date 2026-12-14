@@ -1,11 +1,13 @@
 <div>
+@teleport('body')
+<div>
     @if($showChecklistModal && $this->selectedCategory)
         @php
             $cat = $this->selectedCategory;
             $items = $cat->checklist_items ?? [];
         @endphp
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div class="w-full max-w-3xl bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div class="w-full max-w-3xl bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] aim-scale-in">
                 <div class="px-6 py-4 bg-[#f9f9fe] border-b border-outline-variant flex items-start justify-between gap-4">
                     <div class="space-y-1">
                         <div class="flex items-center gap-2">
@@ -84,10 +86,10 @@
 
     {{-- Create / Edit Category & SVP Checklist Modal (System Admin) --}}
     @if($showFormModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
              wire:click.self="closeFormModal"
              @keydown.escape.window="$wire.closeFormModal()">
-            <div class="w-full max-w-4xl bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="w-full max-w-4xl bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] aim-scale-in">
                 <div class="px-6 py-4 bg-[#f9f9fe] border-b border-outline-variant flex items-center justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-[#001e40]">
@@ -234,4 +236,6 @@
             </div>
         </div>
     @endif
+</div>
+@endteleport
 </div>

@@ -1,8 +1,10 @@
+@teleport('body')
+<div>
 @if ($activeEvent)
-    <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
          wire:click.self="closeEventDetail"
          @keydown.escape.window="$wire.closeEventDetail()">
-        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh] aim-scale-in">
             {{-- Modal Header --}}
             <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3 min-w-0">
@@ -116,3 +118,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

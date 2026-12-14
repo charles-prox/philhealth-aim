@@ -1,7 +1,9 @@
 {{-- Edit Slot Modal --}}
+@teleport('body')
+<div>
 @if($showEditModal)
-    <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+    <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-[9999] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden max-h-[92vh] aim-scale-in">
 
             {{-- Modal Header --}}
             <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex-shrink-0">
@@ -140,3 +142,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

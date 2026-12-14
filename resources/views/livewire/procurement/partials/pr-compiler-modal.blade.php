@@ -1,7 +1,11 @@
 {{-- PR Compiler Workspace Modal --}}
+@teleport('body')
+<div>
 @if($isCreatingPr)
-    <div class="fixed inset-0 bg-[#001e40]/40 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-[#f1f3f6] border border-[#eeedf2] rounded-xl max-w-7xl w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200 relative flex flex-col my-8 h-[90vh]">
+    <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-md z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+         wire:click.self="$set('isCreatingPr', false)"
+         @keydown.escape.window="$wire.set('isCreatingPr', false)">
+        <div class="bg-[#f1f3f6] border border-[#eeedf2] rounded-xl max-w-7xl w-full shadow-2xl aim-scale-in relative flex flex-col my-4 h-[90vh]">
             <!-- Modal Header -->
             <div class="bg-white px-6 py-4 flex justify-between items-center border-b border-[#eeedf2] rounded-t-xl flex-shrink-0">
                 @php
@@ -16,7 +20,7 @@
                 @else
                     <h3 class="text-sm font-bold text-[#001e40] uppercase tracking-wider">Purchase Request Compilation Wizard</h3>
                 @endif
-                <button x-on:click="$dispatch('close-pr-creation')" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
+                <button type="button" wire:click="$set('isCreatingPr', false)" class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all">
                     <x-icon name="close" class="text-[20px] font-bold" />
                 </button>
             </div>
@@ -28,3 +32,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

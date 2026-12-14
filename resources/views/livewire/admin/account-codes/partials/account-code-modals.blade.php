@@ -1,10 +1,12 @@
 <div>
+@teleport('body')
+<div>
     {{-- 1. Create / Edit Account Code Modal --}}
     @if($showFormModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
              wire:click.self="closeFormModal"
              @keydown.escape.window="$wire.closeFormModal()">
-            <div class="w-full max-w-lg bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden">
+            <div class="w-full max-w-lg bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden aim-scale-in">
                 <div class="px-6 py-4 bg-[#f9f9fe] border-b border-outline-variant flex items-center justify-between">
                     <h3 class="text-sm font-bold text-[#001e40]">
                         {{ $editingId ? 'Edit Account Code' : 'Add Account Code' }}
@@ -89,9 +91,9 @@
 
     {{-- 2. Carry Over Active Accounts to Another Year Modal --}}
     @if($showCarryOverModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
              wire:click.self="$set('showCarryOverModal', false)">
-            <div class="w-full max-w-md bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden">
+            <div class="w-full max-w-md bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden aim-scale-in">
                 <div class="px-6 py-4 bg-[#f9f9fe] border-b border-outline-variant flex items-center justify-between">
                     <h3 class="text-sm font-bold text-[#001e40]">Carry Over Active Account Codes</h3>
                     <x-icon-button wire:click="$set('showCarryOverModal', false)" icon="close" variant="tertiary" size="sm" tooltip="Close" />
@@ -125,10 +127,10 @@
 
     {{-- 3. Soft-Remove / Restore Confirmation Modal --}}
     @if($showConfirmModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#001e40]/50 backdrop-blur-sm"
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#001e40]/50 backdrop-blur-sm"
              wire:click.self="cancelConfirmModal"
              @keydown.escape.window="$wire.cancelConfirmModal()">
-            <div class="w-full max-w-md bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden">
+            <div class="w-full max-w-md bg-white border border-outline-variant rounded-2xl shadow-2xl overflow-hidden aim-scale-in">
                 <div class="p-6 text-center space-y-3">
                     <div class="w-14 h-14 rounded-full mx-auto flex items-center justify-center {{ $confirmAction === 'restore' ? 'bg-blue-50 text-[#001e40]' : 'bg-red-50 text-[#ba1a1a]' }}">
                         <x-icon :name="$confirmAction === 'restore' ? 'restore_from_trash' : 'delete'" class="text-[28px]" />
@@ -157,4 +159,6 @@
             </div>
         </div>
     @endif
+</div>
+@endteleport
 </div>

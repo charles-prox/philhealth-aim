@@ -197,11 +197,13 @@
     </div>
 
     {{-- Add / Edit Supplier Modal --}}
-    @if ($showFormModal)
-        <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-             wire:click.self="closeFormModal"
-             @keydown.escape.window="$wire.closeFormModal()">
-            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
+    @teleport('body')
+        <div>
+            @if ($showFormModal)
+                <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+                     wire:click.self="closeFormModal"
+                     @keydown.escape.window="$wire.closeFormModal()">
+                    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col aim-scale-in">
                 <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-[#001e40]">
@@ -317,14 +319,18 @@
                 </form>
             </div>
         </div>
-    @endif
+            @endif
+        </div>
+    @endteleport
 
     {{-- Supplier Audit Log Modal --}}
-    @if ($showLogsModal && $viewingLogsSupplier)
-        <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-             wire:click.self="closeLogsModal"
-             @keydown.escape.window="$wire.closeLogsModal()">
-            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
+    @teleport('body')
+        <div>
+            @if ($showLogsModal && $viewingLogsSupplier)
+                <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+                     wire:click.self="closeLogsModal"
+                     @keydown.escape.window="$wire.closeLogsModal()">
+                    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col aim-scale-in">
                 <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-[#001e40]">Supplier Audit Trail — {{ $viewingLogsSupplier->name }}</h3>
@@ -351,14 +357,18 @@
                 </div>
             </div>
         </div>
-    @endif
+            @endif
+        </div>
+    @endteleport
 
     {{-- Supplier CSV Import Modal (Pipe | or Tab Delimited) --}}
-    @if ($showImportModal)
-        <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-             wire:click.self="closeImportModal"
-             @keydown.escape.window="$wire.closeImportModal()">
-            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    @teleport('body')
+        <div>
+            @if ($showImportModal)
+                <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+                     wire:click.self="closeImportModal"
+                     @keydown.escape.window="$wire.closeImportModal()">
+                    <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] aim-scale-in">
                 <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-[#001e40]">Import Suppliers via CSV</h3>
@@ -419,5 +429,7 @@
                 </form>
             </div>
         </div>
-    @endif
+            @endif
+        </div>
+    @endteleport
 </div>

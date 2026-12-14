@@ -1,11 +1,15 @@
 {{-- Interactive Receive Transmittal Checklist Modal --}}
+@teleport('body')
+<div>
 @if ($showReceiveModal && $receivingTransmittal)
     @php
         $pendingItems = $receivingTransmittal->items->filter(fn ($item) => !$item->isReceived());
         $allPendingChecked = $pendingItems->isNotEmpty() && count($checkedReceiveFolders) === $pendingItems->count();
     @endphp
-    <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-white border border-[#c3c6d1] rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+         wire:click.self="closeReceiveModal"
+         @keydown.escape.window="$wire.closeReceiveModal()">
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh] aim-scale-in">
             {{-- Header --}}
             <div class="p-5 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                 <div>
@@ -101,3 +105,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

@@ -1,10 +1,14 @@
 {{-- Audit Trail History Modal --}}
+@teleport('body')
+<div>
 @if($viewingHistoryFolderId)
     @php
         $historyFolder = \App\Models\ProcurementFolder::with('logs.actor')->find($viewingHistoryFolderId);
     @endphp
-    <div class="fixed inset-0 bg-[#001e40]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
-        <div class="bg-white border border-[#eeedf2] rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+    <div class="fixed inset-0 bg-[#001e40]/40 backdrop-blur-md z-[9999] flex items-center justify-center p-4"
+         wire:click.self="closeHistory"
+         @keydown.escape.window="$wire.closeHistory()">
+        <div class="bg-white border border-[#eeedf2] rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 aim-scale-in">
             <div class="flex justify-between items-center border-b border-[#eeedf2] pb-4">
                 <h4 class="text-base font-bold text-[#001e40] flex items-center gap-2">
                     <x-icon name="history" class="text-[24px]" />
@@ -79,3 +83,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

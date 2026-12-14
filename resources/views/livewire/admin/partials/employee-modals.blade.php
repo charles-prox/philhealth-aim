@@ -1,7 +1,9 @@
 {{-- Single Employee Modal (Create & Edit) --}}
+@teleport('body')
+<div>
 @if($showEmployeeModal)
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" wire:click.self="$set('showEmployeeModal', false)">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-visible animate-in fade-in zoom-in duration-200">
+    <div class="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4" wire:click.self="$set('showEmployeeModal', false)">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-visible aim-scale-in">
 
             {{-- Modal Header --}}
             <div class="flex items-center justify-between px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] rounded-t-2xl">
@@ -90,8 +92,8 @@
 
 {{-- Bulk Import Modal --}}
 @if($showBulkModal)
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" wire:click.self="$set('showBulkModal', false)">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
+    <div class="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4" wire:click.self="$set('showBulkModal', false)">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl flex flex-col overflow-hidden aim-scale-in">
 
             {{-- Modal Header --}}
             <div class="flex items-center justify-between px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe]">
@@ -170,3 +172,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

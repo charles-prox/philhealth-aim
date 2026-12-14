@@ -1,7 +1,9 @@
 {{-- Unified User Modal (Create & Edit) --}}
+@teleport('body')
+<div>
 @if($showUserModal)
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" wire:click.self="$set('showUserModal', false)">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
+    <div class="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4" wire:click.self="$set('showUserModal', false)">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden aim-scale-in">
 
             {{-- Modal Header --}}
             <div class="flex items-center justify-between px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe]">
@@ -264,3 +266,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

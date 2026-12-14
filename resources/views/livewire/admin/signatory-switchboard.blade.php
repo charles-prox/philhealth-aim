@@ -562,11 +562,13 @@ new #[Layout('layouts.app')] class extends Component
     @include('livewire.admin.partials.signatory-edit-modal')
 
     {{-- Office Address Edit Modal --}}
+    @teleport('body')
+    <div>
     @if($showAddressModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+        <div class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
              x-data
              x-on:keydown.escape.window="$wire.closeAddressEdit()">
-            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden aim-scale-in">
                 <div class="px-6 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] flex items-center justify-between">
                     <div class="flex items-center gap-2.5 text-white">
                         <x-icon name="location_on" class="text-[20px]" />
@@ -631,5 +633,7 @@ new #[Layout('layouts.app')] class extends Component
             </div>
         </div>
     @endif
+    </div>
+    @endteleport
 
 </div>

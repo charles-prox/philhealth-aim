@@ -1,11 +1,13 @@
+@teleport('body')
+<div>
 @if ($showStampModal && $stampingFolder)
     @php
         $prAttachment = $stampingFolder->attachments->firstWhere('attachment_type', 'SYSTEM_PR');
     @endphp
-    <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
          wire:click.self="closeStampModal"
          @keydown.escape.window="$wire.closeStampModal()">
-        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col aim-scale-in">
             {{-- Header --}}
             <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                 <div>
@@ -103,3 +105,5 @@
         </div>
     </div>
 @endif
+</div>
+@endteleport

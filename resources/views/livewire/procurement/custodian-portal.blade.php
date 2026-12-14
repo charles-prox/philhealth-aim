@@ -420,12 +420,12 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr') }">
+<div>
     @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'Procurement Portal')
 
     @push('header_actions')
         @if($isCreatingPr)
-            <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
+            <x-primary-button variant="secondary" icon="arrow_back" wire:click="$set('isCreatingPr', false)">Back to Registry</x-primary-button>
         @elseif($isReadOnly)
             <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9c4]/80 border border-[#fbc02d]/30 text-[#f57f17] rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm">
                 <x-icon name="visibility" class="text-[14px]" />
@@ -434,23 +434,18 @@ new #[Layout('layouts.app')] class extends Component
         @endif
     @endpush
 
-    <div class="p-container-padding bg-background flex flex-col gap-6" 
-         x-on:open-pdf.window="window.open($event.detail.url, '_blank')"
-         x-on:open-new-pr.window="$wire.openNewPr()">
+    <div class="p-container-padding bg-background flex flex-col gap-6"
+         x-on:open-pdf.window="window.open($event.detail.url, '_blank')">
 
         {{-- PR Registry Workspace --}}
-        <div x-show="!isCreatingPr"
-             x-transition:enter="transition ease-out duration-300"
-             x-transition:enter-start="opacity-0 translate-y-4"
-             x-transition:enter-end="opacity-100 translate-y-0"
-             class="flex flex-col gap-6">
+        <div class="flex flex-col gap-6">
 
             @include('livewire.procurement.partials.pr-portal-header')
 
             @include('livewire.procurement.partials.pr-registry-table')
 
-        </div> {{-- Close x-show="!isCreatingPr" --}}
-    </div> {{-- Close p-container-padding --}}
+        </div>
+    </div>
 
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')

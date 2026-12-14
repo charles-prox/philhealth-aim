@@ -90,7 +90,7 @@
         </div>
 
         @if ($canCreatePr && $appGateCleared)
-            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')" class="shrink-0">New PR</x-primary-button>
+            <x-primary-button icon="add" wire:click="openNewPr" class="shrink-0">New PR</x-primary-button>
         @endif
     </div>
 

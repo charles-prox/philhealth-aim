@@ -74,7 +74,7 @@ class TransmittalsPortal extends Component
     {
         $user = auth()->user();
 
-        return $user && $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate']);
+        return $user && $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Regional Canvasser']);
     }
 
     public function openNewPr(): void

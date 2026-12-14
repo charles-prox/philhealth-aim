@@ -832,11 +832,13 @@ new #[Layout('layouts.app')] class extends Component
         @include('livewire.procurement.partials.folder-details-modal')
 
         {{-- PO / JO Generation Modal --}}
+        @teleport('body')
+        <div>
         @if($showPoJoModal)
-            <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
                  wire:click.self="closePoJoModal"
                  @keydown.escape.window="$wire.closePoJoModal()">
-                <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+                <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden aim-scale-in">
                     <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
                         <div>
                             <h3 class="text-base font-bold text-[#001e40]">
@@ -900,5 +902,7 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
             </div>
         @endif
+        </div>
+        @endteleport
 
 </div>

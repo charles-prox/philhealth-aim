@@ -52,19 +52,20 @@
 @confirm.window="open($event.detail, true)"
 @alert.window="open($event.detail, false)"
 @keydown.escape.window="if (show) close()"
-class="relative z-[300]"
+class="relative"
 x-cloak>
-
-    {{-- Backdrop --}}
-    <div x-show="show"
-         @click="close()"
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 bg-[#001e40]/60 backdrop-blur-sm"></div>
+    <template x-teleport="body">
+        <div x-show="show" class="fixed inset-0 z-[9999]" style="display: none;">
+            {{-- Backdrop --}}
+            <div x-show="show"
+                 @click="close()"
+                 x-transition:enter="transition ease-out duration-200"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"
+                 class="fixed inset-0 bg-[#001e40]/60 backdrop-blur-sm"></div>
 
     {{-- Dialog Surface --}}
     <div x-show="show"
@@ -125,5 +126,7 @@ x-cloak>
                 </button>
             </div>
         </div>
-    </div>
+        </div>
+        </div>
+    </template>
 </div>
