@@ -573,6 +573,12 @@ class CanvassAndAocWorkspace extends Component
             return;
         }
 
+        if (!$this->folder->isPrApprovedForAoc()) {
+            $this->addError('aocNumber', 'This Abstract of Canvass cannot be finalized until the Purchase Request has been approved.');
+
+            return;
+        }
+
         $this->folder->loadMissing(['office.parent', 'prItems', 'quotations.supplier', 'quotations.items']);
         $rfqCount = $this->folder->quotations->count();
 
@@ -751,12 +757,23 @@ class CanvassAndAocWorkspace extends Component
             ])
             ->all();
 
+        $disabledSupplierIds = $this->folder->quotations
+            ->when($this->editingQuotationId, fn ($col) => $col->where('id', '!=', $this->editingQuotationId))
+            ->pluck('supplier_id')
+            ->filter()
+            ->map(fn ($id) => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
+
         return view('livewire.procurement.canvass-and-aoc-workspace', [
             'supplierOptions' => $supplierOptions,
+            'disabledSupplierIds' => $disabledSupplierIds,
             'lowestMap' => $this->computeLowestQuotationMap(),
             'canFinalizeAoc' => $this->folder->canUserFinalizeAoc(auth()->user()),
             'canManageApr' => $this->folder->canUserManageApr(auth()->user()),
             'canvassItems' => $this->folder->nonAprPrItems(),
+            'isPrApproved' => $this->folder->isPrApprovedForAoc(),
         ]);
     }
 }

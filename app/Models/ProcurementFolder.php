@@ -919,6 +919,30 @@ class ProcurementFolder extends Model
         return $user->canBuildAoc();
     }
 
+    /**
+     * Pending AOCs cannot be finalized until the underlying Purchase Request has been approved.
+     */
+    public function isPrApprovedForAoc(): bool
+    {
+        if (!is_null($this->approved_signed_at)) {
+            return true;
+        }
+
+        return in_array($this->status, [
+            'APPROVED',
+            'AWAITING_RFQS',
+            'FOR_CANVASSING',
+            'FOR_AOC',
+            'AOC_FOR_GSU_TRANSMITTAL',
+            'AOC_FOR_GSU_REVIEW',
+            'AOC_GSU_SIGNED',
+            'AOC_FOR_ASS_REVIEW',
+            'AOC_APPROVED',
+            'AWARDED',
+            'PO_RELEASED',
+        ], true);
+    }
+
     public static function generateNextAocNumber(): string
     {
         $datePrefix = 'AOC-' . now()->format('m-d-Y');

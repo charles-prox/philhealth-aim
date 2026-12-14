@@ -68,29 +68,65 @@
             @endif
         </div>
 
-        <div class="flex flex-wrap border-b border-[#eeedf2] bg-[#f9f9fe] px-6 py-2 gap-2">
-            @if ($canManageApr)
-                <button type="button" wire:click="$set('activeTab', 'apr')"
-                        class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'apr' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                    <x-icon name="assignment" class="text-[16px]" />
-                    <span>PS-DBM APR (Common-Use)</span>
-                    @if ($folder->apr_created_at)
-                        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">KALIWAAN</span>
-                    @endif
-                </button>
-            @endif
-            <button type="button" wire:click="$set('activeTab', 'rfqs')"
-                    class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'rfqs' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                <x-icon name="receipt_long" class="text-[16px]" />
-                <span>RFQ Bids &amp; Scanned Copies ({{ $folder->quotations->count() }})</span>
-            </button>
-            @if ($canFinalizeAoc)
-                <button type="button" wire:click="$set('activeTab', 'aoc')"
-                        class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'aoc' ? 'bg-[#001e40] text-white shadow-sm' : 'hover:bg-[#eeedf2] text-[#43474f] hover:text-[#001e40]' }}">
-                    <x-icon name="gavel" class="text-[16px]" />
-                    <span>Abstract of Canvass (AOC) Builder</span>
-                </button>
-            @endif
+        {{-- Step-by-Step Canvassing Wizard Stepper --}}
+        @php
+            $wizardSteps = [];
+            if ($canManageApr) {
+                $wizardSteps[] = [
+                    'key' => 'apr',
+                    'label' => 'PS-DBM APR (Common-Use)',
+                    'sub' => $folder->apr_created_at ? 'Final APR Created (Kaliwaan)' : 'Blank APR & PS-DBM prices',
+                    'done' => (bool) $folder->apr_created_at,
+                ];
+            }
+            $wizardSteps[] = [
+                'key' => 'rfqs',
+                'label' => 'Record RFQ Bids & Scans',
+                'sub' => $folder->quotations->count() . ' quotation(s) recorded',
+                'done' => $folder->quotations->count() >= ($folder->isFromLhio() ? 3 : 1),
+            ];
+            if ($canFinalizeAoc) {
+                $wizardSteps[] = [
+                    'key' => 'aoc',
+                    'label' => 'Abstract of Canvass (AOC) Builder',
+                    'sub' => $folder->aoc_signed_at ? 'Signed (' . $folder->aoc_number . ')' : 'Award winners & finalize AOC',
+                    'done' => (bool) $folder->aoc_signed_at,
+                ];
+            }
+        @endphp
+        <div class="border-b border-[#eeedf2] bg-[#f9f9fe] px-6 py-3">
+            <ol class="flex flex-wrap items-center gap-3">
+                @foreach ($wizardSteps as $stepIdx => $step)
+                    @php
+                        $isCurrent = $activeTab === $step['key'];
+                    @endphp
+                    <li class="flex items-center gap-2.5">
+                        <button type="button"
+                                wire:click="$set('activeTab', '{{ $step['key'] }}')"
+                                class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-left transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-[#001e40]' }}">
+                            <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 {{ $isCurrent ? 'bg-white text-[#001e40]' : ($step['done'] ? 'bg-emerald-100 text-emerald-800' : 'bg-[#eeedf2] text-[#43474f]') }}">
+                                @if ($step['done'] && !$isCurrent)
+                                    <x-icon name="check" class="text-[14px]" />
+                                @else
+                                    {{ $stepIdx + 1 }}
+                                @endif
+                            </span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold leading-tight flex items-center gap-1.5">
+                                    <span>Step {{ $stepIdx + 1 }}: {{ $step['label'] }}</span>
+                                    @if ($step['key'] === 'apr' && $folder->apr_created_at)
+                                        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">KALIWAAN</span>
+                                    @endif
+                                </div>
+                                <div class="text-[10px] {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }} mt-0.5">{{ $step['sub'] }}</div>
+                            </div>
+                        </button>
+                        @if (!$loop->last)
+                            <x-icon name="chevron_right" class="text-[#c3c6d1] text-[18px] hidden sm:inline-block" />
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
         </div>
 
         @if ($activeTab === 'apr' && $canManageApr)
@@ -218,13 +254,19 @@
                         </table>
                     </div>
 
-                    @if (!$folder->apr_created_at)
-                        <div class="flex items-center justify-end">
-                            <x-primary-button type="submit" icon="send">
-                                Create Final APR (Kaliwaan / Urgent) &amp; Route to MSD Head → Budget → RVP
-                            </x-primary-button>
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#eeedf2]">
+                        <div></div>
+                        <div class="flex items-center gap-2">
+                            @if (!$folder->apr_created_at)
+                                <x-primary-button type="submit" icon="send">
+                                    Create Final APR (Kaliwaan / Urgent) &amp; Route to MSD Head → Budget → RVP
+                                </x-primary-button>
+                            @endif
+                            <x-secondary-button type="button" wire:click="$set('activeTab', 'rfqs')" icon="arrow_forward">
+                                Next: Record RFQ Bids
+                            </x-secondary-button>
                         </div>
-                    @endif
+                    </div>
                 </form>
             </div>
         @elseif ($activeTab === 'rfqs' || !$canFinalizeAoc)
@@ -254,6 +296,8 @@
                                     searchable
                                     wire:model="selectedSupplierId"
                                     :options="$supplierOptions"
+                                    :disabledOptions="$disabledSupplierIds"
+                                    disabledHint="Already quoted"
                                     :error="$errors->first('selectedSupplierId')"
                                 />
                             </div>
@@ -328,27 +372,32 @@
 
                     @forelse ($folder->quotations as $idx => $quotation)
                         <div class="border border-[#c3c6d1] rounded-xl overflow-hidden bg-white">
-                            <div class="px-4 py-3 bg-[#f9f9fe] border-b border-[#eeedf2] flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="px-2 py-0.5 rounded bg-[#001e40] text-white text-[10px] font-bold">RFQ #{{ $idx + 1 }}</span>
-                                        <span class="font-bold text-sm text-[#001e40]">{{ $quotation->supplier?->name ?? 'Supplier' }}</span>
+                            <div class="px-4 py-3 bg-[#f9f9fe] border-b border-[#eeedf2] flex items-start justify-between gap-3">
+                                <div class="min-w-0 flex-1 space-y-0.5">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded bg-[#001e40] text-white text-[10px] font-bold shrink-0">RFQ #{{ $idx + 1 }}</span>
+                                        <span class="font-bold text-sm text-[#001e40] break-words">{{ $quotation->supplier?->name ?? 'Supplier' }}</span>
                                         @if ($quotation->is_winning_bid)
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">Awarded</span>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Awarded</span>
                                         @endif
                                     </div>
-                                    <p class="text-[11px] text-[#43474f] mt-0.5">
-                                        {{ $quotation->supplier?->address ?: 'No address recorded' }} ·
-                                        Total Bid: <strong class="text-[#001e40]">₱{{ number_format($quotation->total_bid_amount, 2) }}</strong>
+                                    <p class="text-[11px] text-[#43474f] leading-snug">
+                                        {{ $quotation->supplier?->address ?: 'No address recorded' }}
+                                    </p>
+                                    <p class="text-xs text-[#43474f]">
+                                        Total Bid: <strong class="font-mono text-[#001e40]">₱{{ number_format($quotation->total_bid_amount, 2) }}</strong>
                                     </p>
                                 </div>
-                                <div class="flex items-center gap-1.5">
+                                <div class="flex items-center justify-end gap-1.5 shrink-0 ml-auto">
                                     @if ($quotation->scannedRfqAttachment)
-                                        <a href="{{ route('admin.file-stream', $quotation->scannedRfqAttachment->id) }}" target="_blank"
-                                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100">
-                                            <x-icon name="description" class="text-[14px]" />
-                                            <span>View Scanned RFQ</span>
-                                        </a>
+                                        <x-icon-button
+                                            :href="route('admin.file-stream', $quotation->scannedRfqAttachment->id)"
+                                            target="_blank"
+                                            icon="description"
+                                            variant="primary"
+                                            size="sm"
+                                            tooltip="View Scanned RFQ"
+                                        />
                                     @endif
                                     @if (!$folder->aoc_signed_at)
                                         <x-icon-button wire:click="editQuotation('{{ $quotation->id }}')" icon="edit" variant="secondary" size="sm" tooltip="Edit RFQ Bid" />
@@ -390,12 +439,34 @@
                             <p class="mt-1">Add supplier bids on the left to compile pricing and upload scanned signed RFQ sheets.</p>
                         </div>
                     @endforelse
+
+                    {{-- Step Navigation Footer --}}
+                    <div class="pt-3 border-t border-[#eeedf2] flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            @if ($canManageApr)
+                                <x-secondary-button type="button" wire:click="$set('activeTab', 'apr')" icon="arrow_back">
+                                    Back: PS-DBM APR
+                                </x-secondary-button>
+                            @endif
+                        </div>
+                        @if ($canFinalizeAoc)
+                            <x-primary-button type="button" wire:click="$set('activeTab', 'aoc')" icon="arrow_forward">
+                                Next: Abstract of Canvass (AOC) Builder
+                            </x-primary-button>
+                        @endif
+                    </div>
                 </div>
             </div>
         @else
-            {{-- Interactive AOC Builder Tab --}}
+            {{-- Interactive AOC Builder Step --}}
             <div class="p-6 space-y-6">
                 @error('aocNumber') <x-alert type="error">{{ $message }}</x-alert> @enderror
+
+                @if (!$isPrApproved && !$folder->aoc_signed_at)
+                    <x-alert type="warning">
+                        <strong>PR Approval Required:</strong> This Purchase Request is currently <strong>{{ $folder->status_label }}</strong>. You may prepare and save AOC draft selections, but finalizing and signing the AOC is locked until the PR is approved.
+                    </x-alert>
+                @endif
 
                 {{-- AOC Metadata Header --}}
                 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 p-4 rounded-xl bg-[#f9f9fe] border border-[#c3c6d1]">
@@ -451,7 +522,7 @@
                                             <div class="text-[10px] font-normal text-white/75">{{ $q->supplier?->address }}</div>
                                         </th>
                                     @endforeach
-                                    <th rowspan="2" class="p-2.5 min-w-[240px] text-center">AWARDED TO &amp; JUSTIFICATION</th>
+                                    <th rowspan="2" class="p-2.5 min-w-[240px] text-center">AWARDED TO</th>
                                 </tr>
                                 <tr class="bg-[#003366] text-white text-[10px]">
                                     @foreach ($folder->quotations as $q)
@@ -502,15 +573,15 @@
                                             @error("selectedWinners.{$item->id}") <p class="text-[10px] text-[#ba1a1a] font-bold">{{ $message }}</p> @enderror
 
                                             @if ($isOverride)
-                                                <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 space-y-1">
+                                                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1.5">
                                                     <p class="text-[10px] font-bold text-amber-900 uppercase">
-                                                        Override Explanation Required (Not Lowest Bid)
+                                                        Justification Required (Not Lowest Bid)
                                                     </p>
-                                                    <textarea rows="2"
+                                                    <textarea rows="4"
                                                               wire:model="overrideReasons.{{ $item->id }}"
                                                               @disabled(!is_null($folder->aoc_signed_at))
-                                                              placeholder="Explain why lowest bidder ({{ $lowest['supplier_name'] }}) was not selected..."
-                                                              class="w-full px-2 py-1 text-[11px] bg-white border border-amber-300 rounded outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                                                              placeholder="Provide detailed justification why the lowest bidder ({{ $lowest['supplier_name'] }}) was not awarded this item..."
+                                                              class="w-full px-2.5 py-2 text-xs bg-white border border-amber-300 rounded-lg outline-none focus:ring-2 focus:ring-amber-500 leading-relaxed"></textarea>
                                                     @error("overrideReasons.{$item->id}") <p class="text-[10px] text-[#ba1a1a] font-bold">{{ $message }}</p> @enderror
                                                 </div>
                                             @endif
@@ -523,14 +594,21 @@
 
                     {{-- Footer Action Buttons --}}
                     <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#eeedf2]">
-                        <div class="text-xs text-[#43474f]">
-                            @if ($folder->aoc_signed_at)
-                                Finalized &amp; Signed by <strong>{{ $folder->aocSignedBy?->fullname ?? 'Regional Canvasser' }}</strong> on {{ $folder->aoc_signed_at->format('M d, Y h:i A') }}.
-                            @elseif (!$canFinalizeAoc)
-                                Only the Regional Office Canvasser may finalize and digitally sign the Abstract of Canvass.
-                            @else
-                                Review winning bids above (lowest bid is auto-selected; overriding requires justification), then sign to generate the official AOC PDF.
-                            @endif
+                        <div class="flex items-center gap-3">
+                            <x-secondary-button type="button" wire:click="$set('activeTab', 'rfqs')" icon="arrow_back">
+                                Back: RFQ Bids
+                            </x-secondary-button>
+                            <div class="text-xs text-[#43474f]">
+                                @if ($folder->aoc_signed_at)
+                                    Finalized &amp; Signed by <strong>{{ $folder->aocSignedBy?->fullname ?? 'Regional Canvasser' }}</strong> on {{ $folder->aoc_signed_at->format('M d, Y h:i A') }}.
+                                @elseif (!$isPrApproved)
+                                    Waiting for Purchase Request approval before AOC can be finalized.
+                                @elseif (!$canFinalizeAoc)
+                                    Only the Regional Office Canvasser may finalize and digitally sign the Abstract of Canvass.
+                                @else
+                                    Review winning bids above (lowest bid is auto-selected; overriding requires justification), then sign to generate the official AOC PDF.
+                                @endif
+                            </div>
                         </div>
 
                         @if (!$folder->aoc_signed_at)
@@ -539,7 +617,7 @@
                                     Save Draft Selections
                                 </x-secondary-button>
                                 @if ($canFinalizeAoc)
-                                    <x-primary-button type="button" wire:click="finalizeAndSignAoc" wire:loading.attr="disabled" icon="verified_user">
+                                    <x-primary-button type="button" wire:click="finalizeAndSignAoc" wire:loading.attr="disabled" :disabled="!$isPrApproved" icon="verified_user">
                                         Sign &amp; Finalize AOC
                                     </x-primary-button>
                                 @endif

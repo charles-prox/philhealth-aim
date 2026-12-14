@@ -8,7 +8,7 @@
 
         @page {
             size: A4 landscape;
-            margin: 10mm 12mm 22mm 12mm;
+            margin: 5mm 10mm 20mm 10mm;
         }
 
         * {
@@ -30,15 +30,16 @@
         }
 
         .header-table {
-            width: 100%;
+            width: auto;
+            margin: 0 auto 4px auto;
             border-collapse: collapse;
-            margin-bottom: 6px;
         }
 
         .header-table td {
             border: none;
-            padding: 0;
+            padding: 0 10px;
             vertical-align: middle;
+            text-align: center;
         }
 
         .logo-philhealth {
@@ -89,14 +90,17 @@
         .aoc-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
             font-size: 8.5px;
         }
 
         .aoc-table th,
         .aoc-table td {
             border: 1px solid #000;
-            padding: 3px 5px;
+            padding: 5px 6px;
+            line-height: 1.35;
             vertical-align: middle;
+            word-wrap: break-word;
         }
 
         .aoc-table th {
@@ -193,9 +197,13 @@
     $unitLabel = $divisionLabel . ($officeModel?->name ?? $folder->requesting_unit ?? 'PRO X');
 
     $quotations = $folder->quotations;
+    $supplierCount = max(1, $quotations->count());
+    $subColWidth = round(52 / ($supplierCount * 2), 2);
+    $supplierColWidth = round($subColWidth * 2, 2);
 
-    $canvasserId = $folder->aoc_signed_by_id
-        ?: \App\Models\SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+    // Always display the designated Regional Office Canvasser in the first signatory box
+    $regionalCanvasserId = \App\Models\SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+    $canvasserId = $regionalCanvasserId ?: $folder->aoc_signed_by_id;
     $canvasserEmp = $canvasserId ? \App\Models\Employee::find($canvasserId) : $folder->aocSignedBy;
 
     $gsuOfficeId = \App\Models\Office::where('acronym', 'GSU')->value('id');
@@ -216,17 +224,17 @@
             <td>
                 <table class="header-table">
                     <tr>
-                        <td style="width: 30%; text-align: left;">
+                        <td>
                             @if($philhealthLogo)
                                 <img src="data:image/png;base64,{{ $philhealthLogo }}" class="logo-philhealth" alt="PhilHealth">
                             @endif
                         </td>
-                        <td style="width: 30%; text-align: right; padding-right: 16px;">
+                        <td>
                             @if($bagongLogo)
                                 <img src="data:image/png;base64,{{ $bagongLogo }}" class="logo-pilipinas" alt="Bagong Pilipinas">
                             @endif
                         </td>
-                        <td style="width: 40%; text-align: right;">
+                        <td style="text-align: left;">
                             <div class="vline"></div>
                             @if($addressLogo)
                                 <img src="data:image/png;base64,{{ $addressLogo }}" class="logo-address" alt="PhilHealth PRO X">
@@ -243,7 +251,7 @@
                 <div class="title-center">ABSTRACT OF CANVASS</div>
                 <div class="office-center">OFFICE/SECTION/UNIT: <strong>{{ $unitLabel }}</strong></div>
                 <div class="aoc-no-row">
-                    <span style="text-decoration: underline;">{{ $folder->aoc_number ?: \App\Models\ProcurementFolder::generateNextAocNumber() }}</span>
+                    Control No.: <span style="text-decoration: underline;">{{ $folder->aoc_number ?: \App\Models\ProcurementFolder::generateNextAocNumber() }}</span>
                 </div>
 
                 <table class="aoc-table">
@@ -253,13 +261,13 @@
                             <th rowspan="3" style="width: 5%;">UNIT</th>
                             <th rowspan="3" style="width: 25%;">ITEM DESCRIPTION</th>
                             @foreach($quotations as $q)
-                                <th colspan="2">SUPPLIER</th>
+                                <th colspan="2" style="width: {{ $supplierColWidth }}%;">SUPPLIER</th>
                             @endforeach
                             <th rowspan="3" style="width: 14%;">AWARDED TO</th>
                         </tr>
                         <tr>
                             @foreach($quotations as $q)
-                                <th colspan="2" style="font-weight: bold;">
+                                <th colspan="2" style="width: {{ $supplierColWidth }}%; font-weight: bold;">
                                     <div>{{ $q->supplier?->name }}</div>
                                     <div style="font-weight: normal; font-size: 7.5px;">{{ $q->supplier?->address }}</div>
                                 </th>
@@ -267,8 +275,8 @@
                         </tr>
                         <tr>
                             @foreach($quotations as $q)
-                                <th style="font-size: 7.5px;">UNIT PRICE</th>
-                                <th style="font-size: 7.5px;">TOTAL PRICE</th>
+                                <th style="width: {{ $subColWidth }}%; font-size: 7.5px;">UNIT PRICE</th>
+                                <th style="width: {{ $subColWidth }}%; font-size: 7.5px;">TOTAL PRICE</th>
                             @endforeach
                         </tr>
                     </thead>
@@ -316,88 +324,89 @@
 
                 <table class="meta-table">
                     <tr>
-                        <td style="width: 14%; text-align: right;"><strong>Other info:</strong></td>
-                        <td style="width: 46%;"></td>
-                        <td style="width: 16%; text-align: right;"><strong>Requesting Unit:</strong></td>
-                        <td style="width: 24%; border-bottom: 1px solid #000;">{{ $unitLabel }}</td>
-                    </tr>
-                    <tr>
-                        <td style="text-align: right;">Delivery Period:</td>
-                        <td style="border-bottom: 1px solid #000;">{{ $folder->aoc_delivery_period ?: '' }}</td>
-                        <td style="text-align: right;"><strong>PR No.:</strong></td>
-                        <td style="border-bottom: 1px solid #000;"><strong>{{ $folder->pr_number ?: $folder->tracking_number }}</strong></td>
-                    </tr>
-                    <tr>
-                        <td style="text-align: right;">Warranty:</td>
-                        <td style="border-bottom: 1px solid #000;">{{ $folder->aoc_warranty ?: '' }}</td>
-                        <td colspan="2" rowspan="3" style="padding-left: 12px; font-size: 7.5px;">
+                        <td style="width: 14%; text-align: right; padding-top: 4px;"><strong>Other info:</strong></td>
+                        <td style="width: 46%; border-bottom: 1px solid #000; padding-top: 4px; font-size: 8px; line-height: 1.3;">
                             @if($folder->aoc_override_justification)
-                                <strong>Lowest-Bid Override Justification:</strong><br>
                                 {!! nl2br(e($folder->aoc_override_justification)) !!}
                             @endif
                         </td>
+                        <td style="width: 16%; text-align: right; padding-top: 4px;"><strong>Requesting Unit:</strong></td>
+                        <td style="width: 24%; border-bottom: 1px solid #000; padding-top: 4px;">{{ $unitLabel }}</td>
                     </tr>
                     <tr>
-                        <td style="text-align: right;">Price Validity:</td>
-                        <td style="border-bottom: 1px solid #000;">{{ $folder->aoc_price_validity ?: '' }}</td>
+                        <td style="text-align: right; padding-top: 4px;">Delivery Period:</td>
+                        <td style="border-bottom: 1px solid #000; padding-top: 4px;">{{ $folder->aoc_delivery_period ?: '' }}</td>
+                        <td style="text-align: right; padding-top: 4px;"><strong>PR No.:</strong></td>
+                        <td style="border-bottom: 1px solid #000; padding-top: 4px;"><strong>{{ $folder->pr_number ?: $folder->tracking_number }}</strong></td>
                     </tr>
                     <tr>
-                        <td style="text-align: right;">Terms of Payment:</td>
-                        <td style="border-bottom: 1px solid #000;">{{ $folder->aoc_terms_of_payment ?: '' }}</td>
+                        <td style="text-align: right; padding-top: 4px;">Warranty:</td>
+                        <td style="border-bottom: 1px solid #000; padding-top: 4px;">{{ $folder->aoc_warranty ?: '' }}</td>
+                        <td colspan="2" rowspan="3"></td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding-top: 4px;">Price Validity:</td>
+                        <td style="border-bottom: 1px solid #000; padding-top: 4px;">{{ $folder->aoc_price_validity ?: '' }}</td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding-top: 4px;">Terms of Payment:</td>
+                        <td style="border-bottom: 1px solid #000; padding-top: 4px;">{{ $folder->aoc_terms_of_payment ?: '' }}</td>
                     </tr>
                 </table>
 
                 <table class="sig-table">
                     <tr>
-                        <td style="width: 34%;">
-                            <div style="font-style: italic; font-size: 8px; line-height: 1.25;">
+                        <td style="width: 34%; border-bottom: none; padding-bottom: 4px;">
+                            <div style="font-style: italic; font-size: 8px; line-height: 1.3;">
                                 I certify that the items above have been canvassed through local shopping, that suppliers are qualified and have quoted the lowest price they can offer as of:
                             </div>
-                            <div style="margin-top: 4px; font-size: 8px;">
-                                From: <strong>{{ $folder->aoc_canvass_date?->format('M d, Y') }}</strong>
+                            <div style="margin-top: 5px; font-size: 8px;">
+                                From: <span style="display: inline-block; border-bottom: 1px solid #000; width: 140px;">&nbsp;</span>
                             </div>
                             @if($folder->aoc_signed_at)
-                                <div style="margin-top: 6px; text-align: center;">
+                                <div style="margin-top: 8px; text-align: center;">
                                     <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 3px 6px; display: inline-block;">
                                         <strong>DIGITALLY SIGNED</strong><br>
                                         {{ $folder->aoc_signed_at->format('M d, Y h:i A') }}
                                     </div>
                                 </div>
                             @endif
-                            <div class="text-center">
-                                <span class="sig-name">{{ $canvasserEmp?->fullname ?? 'Official Canvasser' }}</span>
-                                <span class="sig-title">Canvasser</span>
-                            </div>
                         </td>
-                        <td style="width: 33%; text-align: center;">
+                        <td style="width: 33%; border-bottom: none; padding-bottom: 4px; text-align: center;">
                             <div class="text-left" style="font-weight: bold;">Recommending Approval:</div>
                             @if($folder->aoc_gsu_signed_at)
-                                <div style="margin-top: 10px; text-align: center;">
+                                <div style="margin-top: 14px; text-align: center;">
                                     <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 3px 6px; display: inline-block;">
                                         <strong>DIGITALLY SIGNED</strong><br>
                                         {{ $folder->aoc_gsu_signed_at->format('M d, Y h:i A') }}
                                     </div>
                                 </div>
                             @endif
-                            <div style="margin-top: {{ $folder->aoc_gsu_signed_at ? '8px' : '38px' }};">
-                                <span class="sig-name">{{ $folder->aocGsuSignedBy?->fullname ?? $gsuHeadEmp?->fullname ?? 'Head, General Services Unit' }}</span>
-                                <span class="sig-title">Head, General Services Unit</span>
-                            </div>
                         </td>
-                        <td style="width: 33%; text-align: center;">
+                        <td style="width: 33%; border-bottom: none; padding-bottom: 4px; text-align: center;">
                             <div class="text-left" style="font-weight: bold;">Approved by:</div>
                             @if($folder->aoc_ass_signed_at)
-                                <div style="margin-top: 10px; text-align: center;">
+                                <div style="margin-top: 14px; text-align: center;">
                                     <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 3px 6px; display: inline-block;">
                                         <strong>DIGITALLY SIGNED</strong><br>
                                         {{ $folder->aoc_ass_signed_at->format('M d, Y h:i A') }}
                                     </div>
                                 </div>
                             @endif
-                            <div style="margin-top: {{ $folder->aoc_ass_signed_at ? '8px' : '38px' }};">
-                                <span class="sig-name">{{ $folder->aocAssSignedBy?->fullname ?? $assHeadEmp?->fullname ?? 'Head, Administrative Services Section' }}</span>
-                                <span class="sig-title">Head, Administrative Services Section</span>
-                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="border-top: none; padding-top: 10px; text-align: center; vertical-align: bottom;">
+                            <span class="sig-name" style="margin-top: 0;">{{ $canvasserEmp?->fullname ?? 'Official Canvasser' }}</span>
+                            <span class="sig-title">Canvasser</span>
+                        </td>
+                        <td style="border-top: none; padding-top: 10px; text-align: center; vertical-align: bottom;">
+                            <span class="sig-name" style="margin-top: 0;">{{ $folder->aocGsuSignedBy?->fullname ?? $gsuHeadEmp?->fullname ?? 'Head, General Services Unit' }}</span>
+                            <span class="sig-title">Head, General Services Unit</span>
+                        </td>
+                        <td style="border-top: none; padding-top: 10px; text-align: center; vertical-align: bottom;">
+                            <span class="sig-name" style="margin-top: 0;">{{ $folder->aocAssSignedBy?->fullname ?? $assHeadEmp?->fullname ?? 'Head, Administrative Services Section' }}</span>
+                            <span class="sig-title">Head, Administrative Services Section</span>
                         </td>
                     </tr>
                 </table>

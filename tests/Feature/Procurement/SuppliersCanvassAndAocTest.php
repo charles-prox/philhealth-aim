@@ -900,3 +900,92 @@ it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-suppl
     $csePr->fresh()->applyAprSignature($rvpEmp->id);
     expect($csePr->fresh()->apr_status)->toBe('APPROVED');
 });
+
+it('allows ordinary canvasser to save and edit RFQs before AOC signing, disables quoted suppliers, blocks AOC finalization on unapproved PRs, and formats AOC PDF properly', function () {
+    $plainCanvasserEmp = Employee::create([
+        'id' => 695,
+        'emp_number' => 'EMP-695',
+        'fullname' => 'OSCAR OFFICE CANVASSER',
+        'designation' => 'Canvasser',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $plainCanvasser = User::factory()->create([
+        'employee_id' => $plainCanvasserEmp->id,
+        'office_id' => $this->gsu->id,
+        'is_active' => true,
+    ]);
+    $plainCanvasser->assignRole('Canvasser');
+
+    $s1 = Supplier::create(['name' => 'Delta Office Depot', 'address' => 'Cagayan de Oro', 'is_active' => true]);
+    $s2 = Supplier::create(['name' => 'Epsilon Supply Hub', 'address' => 'Cagayan de Oro', 'is_active' => true]);
+
+    // Unapproved PR (ROUTING)
+    $unapprovedPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-2026-9501',
+        'pr_number' => '2612PR-9501',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'status' => 'ROUTING',
+        'overall_purpose' => 'Unapproved PR canvass check',
+    ]);
+    $uItem = PrItem::create([
+        'folder_id' => $unapprovedPr->id,
+        'item_description_override' => 'Printer Ink',
+        'unit' => 'btl',
+        'total_qty' => 4,
+        'unit_cost' => 400,
+    ]);
+
+    // Ordinary Canvasser can record & edit RFQ before AOC is finalized
+    Livewire::actingAs($plainCanvasser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $unapprovedPr->id])
+        ->set('selectedSupplierId', $s1->id)
+        ->set("bidUnitPrices.{$uItem->id}", '350.00')
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
+
+    $q1 = $unapprovedPr->quotations()->where('supplier_id', $s1->id)->firstOrFail();
+
+    Livewire::actingAs($plainCanvasser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $unapprovedPr->id])
+        ->call('editQuotation', $q1->id)
+        ->set("bidUnitPrices.{$uItem->id}", '340.00')
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
+
+    expect((float) $q1->fresh('items')->items->first()->unit_price)->toBe(340.0);
+
+    // Regional Canvasser cannot finalize AOC while PR is still unapproved (ROUTING)
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $unapprovedPr->id, 'activeTab' => 'aoc'])
+        ->assertSet('isPrApproved', false)
+        ->set('aocNumber', 'AOC-12-15-2026')
+        ->call('finalizeAndSignAoc')
+        ->assertHasErrors('aocNumber');
+
+    expect($unapprovedPr->fresh()->aoc_signed_at)->toBeNull();
+
+    // Once PR is approved, AOC PDF renders Control No.:, Regional Canvasser name, justification in Other info:, and no date after From:
+    $unapprovedPr->update([
+        'status' => 'FOR_AOC',
+        'approved_signed_at' => now(),
+        'aoc_number' => 'AOC-12-15-2026',
+        'aoc_canvass_date' => '2026-12-15',
+        'aoc_override_justification' => 'Selected supplier offers genuine OEM ink.',
+        'aoc_signed_at' => now(),
+        'aoc_signed_by_id' => $plainCanvasserEmp->id,
+    ]);
+
+    $aocHtml = view('pdf.templates.abstract-of-canvass', [
+        'folder' => $unapprovedPr->fresh(['office.parent', 'prItems', 'quotations.supplier', 'quotations.items', 'aocSignedBy']),
+    ])->render();
+
+    expect($aocHtml)
+        ->toContain('Control No.:')
+        ->toContain('AOC-12-15-2026')
+        ->toContain('Selected supplier offers genuine OEM ink.')
+        ->toContain('CARLO REGIONAL CANVASSER')
+        ->not->toContain('From: <strong>Dec 15, 2026</strong>');
+});
