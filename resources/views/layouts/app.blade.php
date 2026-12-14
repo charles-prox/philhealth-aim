@@ -59,6 +59,7 @@
                 this.sidebarCollapsed = !this.sidebarCollapsed;
                 localStorage.setItem('sidebar_collapsed', this.sidebarCollapsed);
                 document.documentElement.classList.toggle('sidebar-collapsed', this.sidebarCollapsed);
+                window.dispatchEvent(new CustomEvent('aim-sidebar-toggle', { detail: { collapsed: this.sidebarCollapsed } }));
             }
           }"
           x-init="document.documentElement.classList.toggle('sidebar-collapsed', sidebarCollapsed)"
@@ -79,7 +80,7 @@
                         <button @click="toggleSidebar()" class="p-2 active:scale-95 transition-transform hover:bg-gray-100 rounded-lg">
                             <x-icon name="menu" class="text-[#001e40]" />
                         </button>
-                        <h1 class="text-xl font-bold text-[#001e40] tracking-tight" x-show="!sidebarCollapsed" x-transition>
+                        <h1 class="text-xl font-bold text-[#001e40] tracking-tight">
                             @yield('header_title', 'Dashboard')
                         </h1>
                     </div>
