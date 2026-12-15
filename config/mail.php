@@ -37,6 +37,15 @@ return [
 
     'mailers' => [
 
+        'microsoft_graph' => [
+            'transport' => 'microsoft_graph',
+            'tenant_id' => env('MS_GRAPH_TENANT_ID', ''),
+            'client_id' => env('MS_GRAPH_CLIENT_ID', ''),
+            'client_secret' => env('MS_GRAPH_CLIENT_SECRET', ''),
+            'sender_email' => env('MS_GRAPH_SENDER_EMAIL', env('MAIL_FROM_ADDRESS', '')),
+            'save_to_sent_items' => (bool) env('MS_GRAPH_SAVE_TO_SENT_ITEMS', false),
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),
@@ -114,5 +123,15 @@ return [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Procurement Email Notification Controls
+    |--------------------------------------------------------------------------
+    */
+
+    'notifications_enabled' => (bool) env('MAIL_NOTIFICATIONS_ENABLED', false),
+    'stale_days_threshold' => (int) env('MAIL_STALE_DAYS_THRESHOLD', 2),
+    'pending_receipt_days_threshold' => (int) env('MAIL_PENDING_RECEIPT_DAYS_THRESHOLD', 1),
 
 ];
