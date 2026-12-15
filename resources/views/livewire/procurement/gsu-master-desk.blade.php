@@ -694,8 +694,13 @@ new #[Layout('layouts.app')] class extends Component
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
 
         // Post-Approval PRs grouped by Request Type & Origin (LHIO vs Regional Office)
+        // Exclude Reimbursement / Petty Cash and Cash Advance (they skip RFQ/AOC and return to Creator)
         $approvedAll = ProcurementFolder::with(['office.parent', 'prItems', 'requestedBy', 'creator.employee', 'quotations.supplier', 'aocSignedBy', 'purchaseOrders', 'transmittals'])
             ->whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC', 'AWARDED'])
+            ->where(function ($q) {
+                $q->whereNull('request_type')
+                    ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+            })
             ->orderByDesc('updated_at')
             ->get();
 

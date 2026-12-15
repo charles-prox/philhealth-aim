@@ -1,8 +1,13 @@
 <?php
 
+use App\Models\Employee;
+use App\Models\Office;
 use App\Models\ProcurementFolder;
+use App\Models\ProcurementLog;
 use App\Models\Transmittal;
+use App\Models\User;
 use App\Services\DocumentAgingService;
+use App\Services\TransmittalService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
@@ -167,7 +172,12 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     expect($deskAging['label'])->toBe('2d');
     expect($deskAging['tone'])->toBe('amber');
 
-    // 3. Forwarded to next officer today (Tue Dec 15) -> Clock resets to Pending Receipt 0d (slate)
+    // 3. Forwarded to Budget Officer today (Tue Dec 15) -> Clock resets to Pending Receipt 0d (slate)
+    $folder->update([
+        'status' => 'ROUTING',
+        'recommended_signed_at' => Carbon::parse('2026-12-09 10:00:00', $tz),
+        'budget_signed_at' => null,
+    ]);
     $trm2 = Transmittal::create([
         'transmittal_number' => 'TRM-2026-9002',
         'stage' => 'CU_TO_BUDGET',
@@ -192,4 +202,186 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     expect($rendered)
         ->toContain('Wait 0d')
         ->toContain('Pending Receipt');
+});
+
+test('stage-aware aging never bleeds old MSD transmittals into AOC stages and computes audit trail bottlenecks', function () {
+    $tz = 'Asia/Manila';
+    $now = Carbon::parse('2026-12-15 15:00:00', $tz);
+
+    $msdHead = Employee::create([
+        'id' => 9101,
+        'emp_number' => 'EMP-9101',
+        'fullname' => 'Mary Kay Uy',
+        'designation' => 'MSD Head',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'MSD',
+    ]);
+    $canvasser = Employee::create([
+        'id' => 9102,
+        'emp_number' => 'EMP-9102',
+        'fullname' => 'Carlos Canvasser',
+        'designation' => 'Regional Canvasser',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-STAGE-001',
+            'pr_number' => '2612PR-701',
+            'status' => 'FOR_AOC',
+            'approved_by_id' => $msdHead->id,
+            'approved_signed_at' => Carbon::parse('2026-12-08 10:00:00', $tz),
+            'overall_purpose' => 'Stage-Aware Aging Check',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    // Older transmittal to MSD Head (Mary Kay Uy) from 5 working days ago
+    $oldTrm = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-9101',
+        'stage' => 'BUDGET_TO_APPROVING',
+        'from_office' => 'Budget Unit',
+        'to_office' => 'Mary Kay Uy (MSD Head)',
+        'to_employee_id' => $msdHead->id,
+        'forwarded_at' => Carbon::parse('2026-12-07 09:00:00', $tz),
+        'received_at' => Carbon::parse('2026-12-07 10:00:00', $tz),
+        'status' => 'RECEIVED',
+    ]);
+    $oldTrm->folders()->attach($folder->id, [
+        'receive_status' => 'RECEIVED',
+        'received_at' => Carbon::parse('2026-12-07 10:00:00', $tz),
+        'received_by_id' => $msdHead->id,
+    ]);
+
+    // Current stage transmittal to Regional Canvasser received yesterday (Mon Dec 14 -> 1 working day)
+    $canvassTrm = Transmittal::create([
+        'transmittal_number' => 'TRM-2026-9102',
+        'stage' => 'GSU_TO_REGIONAL_CANVASSER',
+        'from_office' => 'GSU',
+        'to_office' => 'Carlos Canvasser (Regional Office Canvasser)',
+        'to_employee_id' => $canvasser->id,
+        'forwarded_at' => Carbon::parse('2026-12-14 08:00:00', $tz),
+        'received_at' => Carbon::parse('2026-12-14 09:00:00', $tz),
+        'status' => 'RECEIVED',
+    ]);
+    $canvassTrm->folders()->attach($folder->id, [
+        'receive_status' => 'RECEIVED',
+        'received_at' => Carbon::parse('2026-12-14 09:00:00', $tz),
+        'received_by_id' => $canvasser->id,
+    ]);
+
+    $folder->load(['transmittals', 'approvedBy']);
+
+    $aging = DocumentAgingService::forFolder($folder, $now);
+    expect($aging['holder'])->toContain('Carlos Canvasser');
+    expect($aging['holder'])->not->toContain('Mary Kay Uy');
+    expect($aging['working_days'])->toBe(1);
+    expect($folder->isReceivedByRegionalCanvasser())->toBeTrue();
+
+    // Audit trail aging & bottleneck summary
+    $log1 = ProcurementLog::create([
+        'procurement_folder_id' => $folder->id,
+        'action' => 'DOCUMENT_RECEIVED',
+        'actor_id' => $msdHead->id,
+        'remarks' => 'Received by MSD Head',
+        'created_at' => Carbon::parse('2026-12-07 10:00:00', $tz),
+    ]);
+    $log2 = ProcurementLog::create([
+        'procurement_folder_id' => $folder->id,
+        'action' => 'APPROVED',
+        'actor_id' => $msdHead->id,
+        'remarks' => 'Approved by MSD Head',
+        'created_at' => Carbon::parse('2026-12-11 10:00:00', $tz), // 4 working days later
+    ]);
+    $log3 = ProcurementLog::create([
+        'procurement_folder_id' => $folder->id,
+        'action' => 'CANVASSER_RECEIVED',
+        'actor_id' => $canvasser->id,
+        'remarks' => 'Received by Regional Canvasser',
+        'created_at' => Carbon::parse('2026-12-14 09:00:00', $tz), // 1 working day later
+    ]);
+
+    $folder->load('logs.actor');
+    $audit = DocumentAgingService::buildAuditTrailAging($folder, $now);
+    expect($audit['total_working_days'])->toBe(6);
+    expect($audit['log_deltas'][$log2->id]['working_days'])->toBe(4);
+    expect($audit['log_deltas'][$log2->id]['is_longest'])->toBeTrue();
+    expect($audit['log_deltas'][$log3->id]['working_days'])->toBe(1);
+    expect($audit['longest_stage']['actor'])->toBe('Mary Kay Uy');
+});
+
+test('reimbursement and cash advance skip RFQ and AOC and return directly to the PR creator for payment processing', function () {
+    $office = Office::create(['name' => 'Planning Unit', 'acronym' => 'PLAN', 'type' => 'UNIT']);
+
+    $creatorEmp = Employee::create([
+        'id' => 9201,
+        'emp_number' => 'EMP-9201',
+        'fullname' => 'Elena Creator',
+        'designation' => 'Admin Designate',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'PLAN',
+    ]);
+    $requestedByEmp = Employee::create([
+        'id' => 9202,
+        'emp_number' => 'EMP-9202',
+        'fullname' => 'Chief Prepared',
+        'designation' => 'Division Chief',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'PLAN',
+    ]);
+    $approverEmp = Employee::create([
+        'id' => 9203,
+        'emp_number' => 'EMP-9203',
+        'fullname' => 'RVP Approver',
+        'designation' => 'RVP',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'ORVP',
+    ]);
+
+    $creatorUser = User::factory()->create([
+        'employee_id' => $creatorEmp->id,
+        'office_id' => $office->id,
+        'is_active' => true,
+    ]);
+
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-REIMB-001',
+            'pr_number' => '2612PR-888',
+            'request_type' => 'REIMBURSEMENT_PETTY_CASH',
+            'status' => 'APPROVED',
+            'office_id' => $office->id,
+            'created_by_id' => $creatorUser->id,
+            'requested_by_id' => $requestedByEmp->id,
+            'approved_by_id' => $approverEmp->id,
+            'approved_signed_at' => now(),
+            'overall_purpose' => 'Petty Cash Fuel Reimbursement',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    // Cannot print RFQ or manage Canvass/AOC
+    expect($folder->canUserManageCanvass($creatorUser))->toBeFalse();
+    expect($folder->canUserPrintRfq($creatorUser))->toBeFalse();
+    expect($folder->isPrApprovedForAoc())->toBeFalse();
+
+    // Workflow forward meta routes directly to Creator (Elena Creator), NOT Requested By (Chief Prepared)
+    $service = app(TransmittalService::class);
+    $meta = $service->resolveWorkflowForwardMeta($folder);
+    expect($meta['stage'])->toBe('APPROVING_TO_CREATOR');
+    expect($meta['to_employee_id'])->toBe($creatorEmp->id);
+
+    // Approving officer forwards to Creator -> Creator receives -> FOR_PAYMENT_PROCESSING
+    $trm = $service->createBulkTransmittal([$folder->id], 'APPROVING_TO_CREATOR', $approverEmp->id);
+    expect($trm->to_employee_id)->toBe($creatorEmp->id);
+
+    $service->receiveTransmittal($trm, $creatorEmp->id, $creatorUser->id);
+    $folder->refresh();
+    expect($folder->status)->toBe('FOR_PAYMENT_PROCESSING');
+    expect($folder->status_badges[0]['label'])->toBe('Payment');
 });

@@ -50,6 +50,8 @@ class ProcurementLog extends Model
             'DOCUMENT_RECEIVED' => 'Document Received',
             'GSU_RECEIVED' => 'Received by GSU',
             'CU_RECEIVED' => 'Received by CU Admin Officer',
+            'CANVASSER_RECEIVED' => 'Received by Regional Canvasser',
+            'RETURNED_TO_CREATOR' => 'Returned to Creator for Payment',
             'FORWARDED_TO_RECOMMENDING' => 'Forwarded to Recommending Officer',
             'FORWARDED_TO_GSU' => 'Forwarded to GSU',
             'TRANSMITTED_TO_CU' => 'Forwarded to CU Admin Officer',

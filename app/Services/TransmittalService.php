@@ -255,7 +255,7 @@ class TransmittalService
      */
     public function resolveWorkflowForwardMeta(ProcurementFolder $folder): ?array
     {
-        $folder->loadMissing(['recommendedBy', 'approvedBy']);
+        $folder->loadMissing(['recommendedBy', 'approvedBy', 'creator.employee', 'office']);
 
         return match ($folder->status) {
             'CREATOR_SIGNED' => [
@@ -308,34 +308,49 @@ class TransmittalService
                 'to_role' => null,
                 'group_key' => 'BUDGET_TO_APPROVING:' . ($folder->approved_by_id ?? '0'),
             ],
-            'APPROVED' => is_null($folder->returned_to_procurement_at)
-                ? (function () {
-                    $procOfficer = $this->resolveActiveProcurementOfficer();
+            'APPROVED' => !$folder->requiresPoJo()
+                ? (function () use ($folder) {
+                    $creatorEmp = $folder->creator?->employee;
+                    $officeLabel = $folder->office_display_label !== '—' ? $folder->office_display_label : 'Requesting Office';
 
                     return [
-                        'stage' => 'APPROVING_TO_GSU',
-                        'to_office' => $procOfficer
-                            ? ($procOfficer->fullname . ' (' . ($procOfficer->designation ?: 'Procurement Officer') . ')')
-                            : 'Procurement Officer (GSU)',
-                        'to_employee_id' => $procOfficer?->id,
-                        'to_role' => 'Procurement Officer',
-                        'group_key' => 'APPROVING_TO_GSU:' . ($procOfficer?->id ?? 'GSU'),
+                        'stage' => 'APPROVING_TO_CREATOR',
+                        'to_office' => $creatorEmp
+                            ? ($creatorEmp->fullname . " ({$officeLabel} — End-User / Creator)")
+                            : "End-User / Creator ({$officeLabel})",
+                        'to_employee_id' => $creatorEmp?->id,
+                        'to_role' => null,
+                        'group_key' => 'APPROVING_TO_CREATOR:' . ($creatorEmp?->id ?? $folder->created_by_id ?? '0'),
                     ];
                 })()
-                : (function () {
-                    $regionalCanvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
-                    $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
+                : (is_null($folder->returned_to_procurement_at)
+                    ? (function () {
+                        $procOfficer = $this->resolveActiveProcurementOfficer();
 
-                    return [
-                        'stage' => 'GSU_TO_REGIONAL_CANVASSER',
-                        'to_office' => $regionalCanvasser
-                            ? ($regionalCanvasser->fullname . ' (Regional Office Canvasser)')
-                            : 'Regional Office Canvasser',
-                        'to_employee_id' => $regionalCanvasserId,
-                        'to_role' => 'Canvasser',
-                        'group_key' => 'GSU_TO_REGIONAL_CANVASSER:' . ($regionalCanvasserId ?? 'CANVASS'),
-                    ];
-                })(),
+                        return [
+                            'stage' => 'APPROVING_TO_GSU',
+                            'to_office' => $procOfficer
+                                ? ($procOfficer->fullname . ' (' . ($procOfficer->designation ?: 'Procurement Officer') . ')')
+                                : 'Procurement Officer (GSU)',
+                            'to_employee_id' => $procOfficer?->id,
+                            'to_role' => 'Procurement Officer',
+                            'group_key' => 'APPROVING_TO_GSU:' . ($procOfficer?->id ?? 'GSU'),
+                        ];
+                    })()
+                    : (function () {
+                        $regionalCanvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+                        $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
+
+                        return [
+                            'stage' => 'GSU_TO_REGIONAL_CANVASSER',
+                            'to_office' => $regionalCanvasser
+                                ? ($regionalCanvasser->fullname . ' (Regional Office Canvasser)')
+                                : 'Regional Office Canvasser',
+                            'to_employee_id' => $regionalCanvasserId,
+                            'to_role' => 'Regional Canvasser',
+                            'group_key' => 'GSU_TO_REGIONAL_CANVASSER:' . ($regionalCanvasserId ?? 'CANVASS'),
+                        ];
+                    })()),
             'AOC_FOR_GSU_TRANSMITTAL' => (function () {
                 $gsuHeadId = $this->resolveActiveGsuHeadId();
                 $gsuHead = $gsuHeadId ? Employee::find($gsuHeadId) : null;
@@ -400,7 +415,7 @@ class TransmittalService
         $actorUserId = auth()->id();
 
         $transmittal = DB::transaction(function () use ($folderIds, $stage, $actor, $actorEmployeeId, $actorUserId, $remarks) {
-            $folders = ProcurementFolder::with(['office.parent', 'recommendedBy', 'approvedBy', 'quotations'])
+            $folders = ProcurementFolder::with(['office.parent', 'recommendedBy', 'approvedBy', 'quotations', 'creator.employee'])
                 ->whereIn('id', $folderIds)
                 ->lockForUpdate()
                 ->get()
@@ -507,6 +522,20 @@ class TransmittalService
                     'Procurement Officer',
                     'FORWARDED_TO_GSU',
                 ],
+                'APPROVING_TO_CREATOR' => [
+                    'APPROVED',
+                    'APPROVED',
+                    true,
+                    $actor ? ($actor->fullname . ' (' . ($actor->designation ?: 'Approving Officer') . ')') : 'Approving Officer',
+                    null,
+                    $first->creator?->employee
+                        ? ($first->creator->employee->fullname . ' (' . ($first->office_display_label !== '—' ? $first->office_display_label : 'End-User') . ' — Creator)')
+                        : 'End-User / Creator',
+                    $first->office_id,
+                    $first->creator?->employee_id,
+                    null,
+                    'RETURNED_TO_CREATOR',
+                ],
                 'GSU_TO_REGIONAL_CANVASSER' => [
                     ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC'],
                     'FOR_CANVASSING',
@@ -518,7 +547,7 @@ class TransmittalService
                         : 'Regional Office Canvasser',
                     null,
                     $regionalCanvasserId,
-                    'Canvasser',
+                    'Regional Canvasser',
                     'FORWARDED_TO_CANVASSER',
                 ],
                 'AOC_CANVASSER_TO_GSU_HEAD' => [
@@ -577,6 +606,9 @@ class TransmittalService
                 }
                 if ($stage === 'BUDGET_TO_APPROVING' && $folder->approved_by_id !== $toEmployeeId) {
                     throw new \RuntimeException('Selected Purchase Requests have different Approving Officers. Please select PRs with the same next recipient.');
+                }
+                if ($stage === 'GSU_TO_REGIONAL_CANVASSER' && !$folder->requiresPoJo()) {
+                    throw new \RuntimeException("PR {$ref} ({$folder->request_type_label}) does not require RFQs or an Abstract of Canvass and should be returned to the creator for payment processing.");
                 }
                 if ($stage === 'GSU_TO_REGIONAL_CANVASSER' && $folder->isFromLhio() && $folder->quotations->count() < 3) {
                     $rfqCount = $folder->quotations->count();
@@ -866,6 +898,15 @@ class TransmittalService
                     $folder->update([
                         'returned_to_procurement_at' => $now,
                     ]);
+                } elseif ($transmittal->stage === 'APPROVING_TO_CREATOR') {
+                    $folder->update([
+                        'status' => 'FOR_PAYMENT_PROCESSING',
+                        'returned_to_procurement_at' => $now,
+                    ]);
+                } elseif ($transmittal->stage === 'GSU_TO_REGIONAL_CANVASSER') {
+                    if ($folder->status === 'FOR_CANVASSING' && $folder->quotations()->count() >= 3) {
+                        $folder->update(['status' => 'FOR_AOC']);
+                    }
                 } elseif ($transmittal->stage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
                     $folder->update([
                         'aoc_returned_to_procurement_at' => $now,
@@ -903,6 +944,8 @@ class TransmittalService
                 $logAction = match ($transmittal->stage) {
                     'GSU_TO_CU' => 'CU_RECEIVED',
                     'RECOMMENDING_TO_GSU' => 'GSU_RECEIVED',
+                    'GSU_TO_REGIONAL_CANVASSER' => 'CANVASSER_RECEIVED',
+                    'APPROVING_TO_CREATOR' => 'RETURNED_TO_CREATOR',
                     default => 'DOCUMENT_RECEIVED',
                 };
 
@@ -1359,7 +1402,10 @@ class TransmittalService
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
-                            ->where('approved_by_id', $empId);
+                            ->where('approved_by_id', $empId)
+                            ->whereDoesntHave('transmittals', function ($t) {
+                                $t->whereIn('stage', ['APPROVING_TO_GSU', 'APPROVING_TO_CREATOR']);
+                            });
                     });
 
                     $q->orWhere(function ($sub) use ($empId) {

@@ -380,7 +380,7 @@ class TransmittalsPortal extends Component
         $user = auth()->user();
         $empId = $user->employee_id;
 
-        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee', 'recommendedBy', 'approvedBy'])
+        $query = ProcurementFolder::with(['office', 'prItems', 'requestedBy', 'creator.employee', 'recommendedBy', 'approvedBy', 'transmittals'])
             ->where(function ($root): void {
                 $root->whereIn('status', [
                     'CREATOR_SIGNED',
@@ -439,11 +439,14 @@ class TransmittalsPortal extends Component
                             ->where('budget_signed_by_id', $empId);
                     });
 
-                    // Approving Officer who personally gave final approval (before return to GSU)
+                    // Approving Officer who personally gave final approval (before return to GSU or Creator)
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'APPROVED')
                             ->whereNull('returned_to_procurement_at')
-                            ->where('approved_by_id', $empId);
+                            ->where('approved_by_id', $empId)
+                            ->whereDoesntHave('transmittals', function ($t) {
+                                $t->whereIn('stage', ['APPROVING_TO_GSU', 'APPROVING_TO_CREATOR']);
+                            });
                     });
 
                     // Regional Canvasser who signed the AOC (forward to GSU Head)

@@ -890,7 +890,7 @@ class ProcurementFolder extends Model
 
     public function canUserManageCanvass(?User $user): bool
     {
-        if (!$user) {
+        if (!$user || !$this->requiresPoJo()) {
             return false;
         }
 
@@ -921,10 +921,15 @@ class ProcurementFolder extends Model
     }
 
     /**
-     * Pending AOCs cannot be finalized until the underlying Purchase Request has been approved.
+     * Pending AOCs cannot be finalized until the underlying Purchase Request has been approved
+     * and requires a PO/JO (Standard Procurement or Kaliwaan).
      */
     public function isPrApprovedForAoc(): bool
     {
+        if (!$this->requiresPoJo()) {
+            return false;
+        }
+
         if (!is_null($this->approved_signed_at)) {
             return true;
         }
@@ -942,6 +947,38 @@ class ProcurementFolder extends Model
             'AWARDED',
             'PO_RELEASED',
         ], true);
+    }
+
+    /**
+     * Enforce Receive-First Policy for AOC creation: the Regional Canvasser must physically
+     * receive the Approved PR via Transmittal (GSU_TO_REGIONAL_CANVASSER) before creating an AOC.
+     */
+    public function isReceivedByRegionalCanvasser(): bool
+    {
+        if (!is_null($this->aoc_signed_at)) {
+            return true;
+        }
+
+        if ($this->relationLoaded('transmittals')) {
+            return $this->transmittals->contains(function (Transmittal $trm) {
+                if ($trm->stage !== 'GSU_TO_REGIONAL_CANVASSER') {
+                    return false;
+                }
+
+                return !is_null($trm->pivot?->received_at)
+                    || ($trm->pivot?->receive_status === 'RECEIVED')
+                    || $trm->isFullyReceived();
+            });
+        }
+
+        return $this->transmittals()
+            ->where('transmittals.stage', 'GSU_TO_REGIONAL_CANVASSER')
+            ->where(function ($q) {
+                $q->whereNotNull('transmittal_items.received_at')
+                    ->orWhere('transmittal_items.receive_status', 'RECEIVED')
+                    ->orWhereNotNull('transmittals.received_at');
+            })
+            ->exists();
     }
 
     public static function generateNextAocNumber(): string
@@ -978,7 +1015,7 @@ class ProcurementFolder extends Model
 
     public function canUserPrintRfq(?User $user): bool
     {
-        if (!$user) {
+        if (!$user || !$this->requiresPoJo()) {
             return false;
         }
 
@@ -1024,6 +1061,7 @@ class ProcurementFolder extends Model
             'RETURNED_FOR_EDIT' => 'Returned for Edit',
             'RETURNED_FOR_COMPLIANCE' => 'Returned for Compliance',
             'APPROVED' => 'Approved PR',
+            'FOR_PAYMENT_PROCESSING' => 'For Payment Processing',
             'AWAITING_RFQS' => 'Awaiting RFQs',
             'FOR_CANVASSING' => 'For Regional Canvass',
             'FOR_AOC' => 'For AOC Creation',
@@ -1078,8 +1116,11 @@ class ProcurementFolder extends Model
             'AOC_FOR_ASS_REVIEW' => ($this->currentSignatory?->fullname ? "{$this->currentSignatory->fullname} · ASS" : 'Administrative Services Section'),
             'AOC_APPROVED' => 'Administrative Services Section (ASS)',
             'APPROVED' => !is_null($this->returned_to_procurement_at)
-                ? 'GSU (Procurement)'
-                : ($this->approvedBy?->office_division ?: 'Approving Office'),
+                ? ($this->requiresPoJo() ? 'GSU (Procurement)' : ($this->creator?->employee?->fullname ?? $this->office_display_label))
+                : ($this->approvedBy?->fullname ? "{$this->approvedBy->fullname} · " . ($this->approvedBy->office_division ?: 'Approving Office') : ($this->approvedBy?->office_division ?: 'Approving Office')),
+            'FOR_PAYMENT_PROCESSING' => $this->creator?->employee?->fullname
+                ? "{$this->creator->employee->fullname} · {$this->office_display_label}"
+                : $this->office_display_label,
             default => $this->office_display_label !== '—' ? $this->office_display_label : null,
         };
     }
@@ -1170,13 +1211,37 @@ class ProcurementFolder extends Model
             ];
         } elseif ($status === 'APPROVED') {
             $returned = !is_null($this->returned_to_procurement_at);
+            if (!$this->requiresPoJo()) {
+                $badges[] = [
+                    'doc' => 'PR',
+                    'label' => $returned ? 'Payment' : 'Appr. → User',
+                    'icon' => $returned ? 'payments' : 'check_circle',
+                    'tone' => 'emerald',
+                    'tooltip_title' => $returned
+                        ? 'PR — Returned to Creator for Payment Processing'
+                        : 'PR — Approved (For Return to Creator)',
+                    'tooltip_detail' => $this->request_type_label . ' does not require RFQ/AOC. ' . ($subtext ? "Parked with: {$subtext}" : 'Return to End-User/Creator for payment processing.'),
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ];
+            } else {
+                $badges[] = [
+                    'doc' => 'PR',
+                    'label' => $returned ? 'Approved' : 'Appr. → GSU',
+                    'icon' => 'check_circle',
+                    'tone' => 'emerald',
+                    'tooltip_title' => $returned ? 'PR — Approved (At GSU Procurement)' : 'PR — Approved (For Return to GSU)',
+                    'tooltip_detail' => $subtext ? "Currently parked with: {$subtext}" : 'Purchase Request approved.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ];
+            }
+        } elseif ($status === 'FOR_PAYMENT_PROCESSING') {
             $badges[] = [
                 'doc' => 'PR',
-                'label' => $returned ? 'Approved' : 'Appr. → GSU',
-                'icon' => 'check_circle',
+                'label' => 'Payment',
+                'icon' => 'payments',
                 'tone' => 'emerald',
-                'tooltip_title' => $returned ? 'PR — Approved (At GSU Procurement)' : 'PR — Approved (For Return to GSU)',
-                'tooltip_detail' => $subtext ? "Currently parked at: {$subtext}" : 'Purchase Request approved.',
+                'tooltip_title' => 'PR — Returned to Creator for Payment Processing',
+                'tooltip_detail' => $this->request_type_label . ' approved and received by End-User/Creator for payment processing.',
                 'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
             ];
         } elseif (in_array($status, ['AWAITING_RFQS', 'FOR_CANVASSING', 'RFQ', 'RFQ_SENT'], true)) {

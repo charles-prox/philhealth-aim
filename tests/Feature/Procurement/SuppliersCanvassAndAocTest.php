@@ -406,6 +406,17 @@ it('supports early LHIO RFQ recording, GSU grouping by request type & origin, Aw
     $q1 = $lhioPr->quotations()->where('supplier_id', $s1->id)->firstOrFail();
     $q2 = $lhioPr->quotations()->where('supplier_id', $s2->id)->firstOrFail();
 
+    // Receive-First Policy: Regional Canvasser cannot create or finalize AOC until the GSU_TO_REGIONAL_CANVASSER transmittal is received
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $lhioPr->id, 'activeTab' => 'aoc'])
+        ->call('finalizeAndSignAoc')
+        ->assertHasErrors('aocNumber');
+
+    $canvassTrm = \App\Models\Transmittal::where('stage', 'GSU_TO_REGIONAL_CANVASSER')
+        ->whereHas('folders', fn ($q) => $q->where('procurement_folders.id', $lhioPr->id))
+        ->firstOrFail();
+    app(\App\Services\TransmittalService::class)->receiveTransmittal($canvassTrm, $this->canvasserUser->employee_id, $this->canvasserUser->id);
+
     // Lowest for item1 = q1 (85 * 5 = 425), lowest for item2 = q2 (200 * 20 = 4000).
     // Override item2 to q1 WITHOUT explanation -> blocked with validation error!
     Livewire::actingAs($this->canvasserUser)

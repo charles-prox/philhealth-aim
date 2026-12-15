@@ -471,7 +471,19 @@
 
                 @if (!$isPrApproved && !$folder->aoc_signed_at)
                     <x-alert type="warning">
-                        <strong>PR Approval Required:</strong> This Purchase Request is currently <strong>{{ $folder->status_label }}</strong>. You may prepare and save AOC draft selections, but finalizing and signing the AOC is locked until the PR is approved.
+                        <strong>PR Approval Required:</strong> This Purchase Request is currently <strong>{{ $folder->status_label }}</strong>. Finalizing and creating the AOC is locked until the PR is approved and received by the Regional Canvasser.
+                    </x-alert>
+                @elseif (!$isReceivedByRegionalCanvasser && !$folder->aoc_signed_at)
+                    <x-alert type="warning">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <span>
+                                <strong>Receive-First Required:</strong> The Regional Canvasser must receive the Approved Purchase Request via Transmittals before creating or finalizing the Abstract of Canvass.
+                            </span>
+                            <a href="{{ route('transmittals.index', ['tab' => 'incoming']) }}" wire:navigate class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#001e40] text-white text-[11px] font-bold hover:bg-[#003366] transition-colors shrink-0">
+                                <x-icon name="move_to_inbox" class="text-[14px]" />
+                                <span>Go to Incoming Transmittals</span>
+                            </a>
+                        </div>
                     </x-alert>
                 @endif
 
@@ -609,7 +621,9 @@
                                 @if ($folder->aoc_signed_at)
                                     Finalized &amp; Signed by <strong>{{ $folder->aocSignedBy?->fullname ?? 'Regional Canvasser' }}</strong> on {{ $folder->aoc_signed_at->format('M d, Y h:i A') }}.
                                 @elseif (!$isPrApproved)
-                                    Waiting for Purchase Request approval before AOC can be finalized.
+                                    Waiting for Purchase Request approval before AOC can be created.
+                                @elseif (!$isReceivedByRegionalCanvasser)
+                                    Receive the Approved PR via Transmittals before creating or finalizing the AOC.
                                 @elseif (!$canFinalizeAoc)
                                     Only the Regional Office Canvasser may finalize and digitally sign the Abstract of Canvass.
                                 @else
@@ -619,12 +633,13 @@
                         </div>
 
                         @if (!$folder->aoc_signed_at)
+                            @php $canProceedAoc = $isPrApproved && $isReceivedByRegionalCanvasser; @endphp
                             <div class="flex items-center gap-2">
-                                <x-secondary-button type="button" wire:click="saveAocDraft" wire:loading.attr="disabled">
+                                <x-secondary-button type="button" wire:click="saveAocDraft" wire:loading.attr="disabled" :disabled="!$canProceedAoc">
                                     Save Draft Selections
                                 </x-secondary-button>
                                 @if ($canFinalizeAoc)
-                                    <x-primary-button type="button" wire:click="finalizeAndSignAoc" wire:loading.attr="disabled" :disabled="!$isPrApproved" icon="verified_user">
+                                    <x-primary-button type="button" wire:click="finalizeAndSignAoc" wire:loading.attr="disabled" :disabled="!$canProceedAoc" icon="verified_user">
                                         Sign &amp; Finalize AOC
                                     </x-primary-button>
                                 @endif

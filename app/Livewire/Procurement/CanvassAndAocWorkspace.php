@@ -92,6 +92,7 @@ class CanvassAndAocWorkspace extends Component
             'requestedBy',
             'creator.employee',
             'aocSignedBy',
+            'transmittals',
         ])->findOrFail($folderId);
 
         if (!$this->folder->canUserManageCanvass(auth()->user())) {
@@ -304,6 +305,7 @@ class CanvassAndAocWorkspace extends Component
             'quotations.items',
             'quotations.scannedRfqAttachment',
             'aocSignedBy',
+            'transmittals',
         ]);
 
         $this->aocNumber = (string) ($this->folder->aoc_number ?: ProcurementFolder::generateNextAocNumber());
@@ -548,6 +550,18 @@ class CanvassAndAocWorkspace extends Component
             return;
         }
 
+        if (!$this->folder->isPrApprovedForAoc()) {
+            $this->addError('aocNumber', 'This Abstract of Canvass cannot be created until the Purchase Request has been approved.');
+
+            return;
+        }
+
+        if (!$this->folder->isReceivedByRegionalCanvasser()) {
+            $this->addError('aocNumber', 'Receive-First Policy: The Regional Canvasser must physically receive the Approved PR via Transmittals before creating an Abstract of Canvass.');
+
+            return;
+        }
+
         $this->persistAocSelectionsAndMetadata();
         $this->syncAocStateFromFolder();
         $this->dispatch('toast', type: 'success', message: 'Saved Abstract of Canvass draft selections and terms.');
@@ -568,6 +582,12 @@ class CanvassAndAocWorkspace extends Component
 
         if (!$this->folder->isPrApprovedForAoc()) {
             $this->addError('aocNumber', 'This Abstract of Canvass cannot be finalized until the Purchase Request has been approved.');
+
+            return;
+        }
+
+        if (!$this->folder->isReceivedByRegionalCanvasser()) {
+            $this->addError('aocNumber', 'Receive-First Policy: The Regional Canvasser must physically receive the Approved PR via Transmittals before finalizing the Abstract of Canvass.');
 
             return;
         }
@@ -740,6 +760,7 @@ class CanvassAndAocWorkspace extends Component
             'quotations.scannedRfqAttachment',
             'quotations.recordedByEmployee',
             'aocSignedBy',
+            'transmittals',
         ]);
 
         $supplierOptions = Supplier::active()
@@ -767,6 +788,7 @@ class CanvassAndAocWorkspace extends Component
             'canManageApr' => $this->folder->canUserManageApr(auth()->user()),
             'canvassItems' => $this->folder->nonAprPrItems(),
             'isPrApproved' => $this->folder->isPrApprovedForAoc(),
+            'isReceivedByRegionalCanvasser' => $this->folder->isReceivedByRegionalCanvasser(),
         ]);
     }
 }

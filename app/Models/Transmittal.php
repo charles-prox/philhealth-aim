@@ -105,6 +105,7 @@ class Transmittal extends Model
             'CU_TO_BUDGET' => 'Comptrollership Unit (CU Admin Officer) → Budget Officer',
             'BUDGET_TO_APPROVING' => 'Budget Officer → Approving Officer',
             'APPROVING_TO_GSU' => 'Approving Officer → GSU Procurement Officer',
+            'APPROVING_TO_CREATOR' => 'Approving Officer → End-User / Creator (Payment Processing)',
             'GSU_TO_REGIONAL_CANVASSER' => 'GSU Procurement → Regional Office Canvasser',
             'AOC_CANVASSER_TO_GSU_HEAD' => 'Regional Canvasser → GSU Head (AOC + PR + RFQs)',
             'AOC_GSU_HEAD_TO_ASS_HEAD' => 'GSU Head → ASS Head (AOC Approval)',
