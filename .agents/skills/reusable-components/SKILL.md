@@ -22,6 +22,7 @@ When building or editing any UI in `resources/views/`, **always** use the projec
 | **Date Pickers** | `<x-event-date-picker>`, `<x-date-range-picker>` | Use `<x-event-date-picker>` for single, range, or multiple non-consecutive dates. |
 | **Loading States** | `<x-skeleton>`, `<x-page-loader />` | Use `<x-skeleton>` on tables and sub-panels (`wire:loading`); global `<x-page-loader />` handles full page loads. |
 | **Dialogs & Toasts** | `<x-confirm-modal>`, `<x-modal>`, `<x-toast>`, `<x-alert>` | Never use browser `alert()`, `confirm()`, or `wire:confirm`. |
+| **Status Badges** | `<x-status-badges :folder="$folder" />` | Compact, document-color-coded pills (`PR`, `RFQ`, `AOC`, `APR`, `PO`/`JO`) with icons, office directions, multi-badge concurrent track support, and teleported hover tooltips. |
 | **Pagination** | `<x-pagination>` | Standard pagination bar with custom `<x-form-select>` per-page selector. |
 
 ## Verification Checklist

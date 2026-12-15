@@ -1083,6 +1083,412 @@ class ProcurementFolder extends Model
         };
     }
 
+    /**
+     * Build compact, document-color-coded status badges with rich tooltip details.
+     * Supports multiple concurrent badges when 2+ major tracks are active (e.g. PR + early RFQs,
+     * PR/Canvass + parallel PS-DBM APR, or AOC + PO/JO).
+     *
+     * @return array<int, array{doc: string, label: string, icon: string, tone: string, tooltip_title: string, tooltip_detail: ?string, tooltip_meta: ?string}>
+     */
+    public function getStatusBadgesAttribute(): array
+    {
+        $badges = [];
+        $status = (string) ($this->status ?? 'DRAFT');
+        $subtext = $this->status_subtext;
+        $orderType = $this->order_document_type; // 'PO' or 'JO'
+
+        $rfqCount = isset($this->quotations_count)
+            ? (int) $this->quotations_count
+            : ($this->relationLoaded('quotations') ? $this->quotations->count() : null);
+
+        $poCount = isset($this->purchase_orders_count)
+            ? (int) $this->purchase_orders_count
+            : ($this->relationLoaded('purchaseOrders') ? $this->purchaseOrders->count() : null);
+
+        $poNumbers = $this->relationLoaded('purchaseOrders')
+            ? $this->purchaseOrders->pluck('po_number')->filter()->implode(', ')
+            : null;
+
+        // 1. Primary lifecycle badge (PR, RFQ, AOC, or PO/JO)
+        if ($status === 'ROUTING') {
+            if (empty($this->recommended_signed_at)) {
+                $badges[] = [
+                    'doc' => 'PR',
+                    'label' => 'Recommender',
+                    'icon' => 'rate_review',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Recommending Review',
+                    'tooltip_detail' => $subtext ? "Active Signatory: {$subtext}" : 'Awaiting Recommending Officer review and signature.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ];
+            } elseif (empty($this->budget_signed_at)) {
+                $badges[] = [
+                    'doc' => 'PR',
+                    'label' => 'Budget',
+                    'icon' => 'fact_check',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Budget Officer Sign',
+                    'tooltip_detail' => $subtext ? "Active Signatory: {$subtext}" : 'Awaiting Budget Officer verification and signature.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ];
+            } else {
+                $badges[] = [
+                    'doc' => 'PR',
+                    'label' => 'Approver',
+                    'icon' => 'approval',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Final Approval',
+                    'tooltip_detail' => $subtext ? "Active Signatory: {$subtext}" : 'Awaiting Approving Officer final signature.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ];
+            }
+        } elseif ($status === 'SUBMITTED_TO_GSU') {
+            $received = !is_null($this->gsu_received_at);
+            $badges[] = [
+                'doc' => 'PR',
+                'label' => $received ? 'GSU Review' : 'Rec. → GSU',
+                'icon' => $received ? 'rate_review' : 'inbox',
+                'tone' => $received ? 'blue' : 'amber',
+                'tooltip_title' => $received ? 'PR — For GSU Head Review' : 'PR — Pending Receipt (GSU)',
+                'tooltip_detail' => $received
+                    ? 'Received by GSU (Procurement). Awaiting checklist verification and official PR numbering.'
+                    : 'Forwarded to GSU (Procurement). Pending physical receipt on Transmittals page.',
+                'tooltip_meta' => $received
+                    ? 'Received ' . $this->gsu_received_at->format('M d, Y h:i A')
+                    : ($this->pr_number ?: $this->tracking_number),
+            ];
+        } elseif ($status === 'APPROVED') {
+            $returned = !is_null($this->returned_to_procurement_at);
+            $badges[] = [
+                'doc' => 'PR',
+                'label' => $returned ? 'Approved' : 'Appr. → GSU',
+                'icon' => 'check_circle',
+                'tone' => 'emerald',
+                'tooltip_title' => $returned ? 'PR — Approved (At GSU Procurement)' : 'PR — Approved (For Return to GSU)',
+                'tooltip_detail' => $subtext ? "Currently parked at: {$subtext}" : 'Purchase Request approved.',
+                'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+            ];
+        } elseif (in_array($status, ['AWAITING_RFQS', 'FOR_CANVASSING', 'RFQ', 'RFQ_SENT'], true)) {
+            $rfqMeta = $rfqCount !== null
+                ? ($this->isFromLhio() ? "{$rfqCount} / 3 RFQs recorded" : "{$rfqCount} RFQ(s) recorded")
+                : ($this->pr_number ?: $this->tracking_number);
+
+            $badges[] = match ($status) {
+                'AWAITING_RFQS' => [
+                    'doc' => 'RFQ',
+                    'label' => 'Awaiting',
+                    'icon' => 'pending_actions',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'RFQ — Awaiting Quotations',
+                    'tooltip_detail' => 'Approved PR parked at GSU (Procurement) awaiting at least 3 LHIO supplier RFQs.',
+                    'tooltip_meta' => $rfqMeta,
+                ],
+                default => [
+                    'doc' => 'RFQ',
+                    'label' => 'Canvassing',
+                    'icon' => 'gavel',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'RFQ — ' . $this->status_label,
+                    'tooltip_detail' => $subtext ? "Parked at: {$subtext}" : 'Active supplier canvassing.',
+                    'tooltip_meta' => $rfqMeta,
+                ],
+            };
+        } elseif (in_array($status, ['FOR_AOC', 'AOC_FOR_GSU_TRANSMITTAL', 'AOC_FOR_GSU_REVIEW', 'AOC_GSU_SIGNED', 'AOC_FOR_ASS_REVIEW', 'AOC_APPROVED', 'AWARDED'], true)) {
+            $aocMeta = $this->aoc_number ?: ($this->pr_number ?: $this->tracking_number);
+            $badges[] = match ($status) {
+                'FOR_AOC' => [
+                    'doc' => 'AOC',
+                    'label' => 'Builder',
+                    'icon' => 'gavel',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — For Abstract of Canvass Creation',
+                    'tooltip_detail' => 'Parked at: GSU — Regional Canvasser. Ready to select winning bid(s) and sign AOC.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                'AOC_FOR_GSU_TRANSMITTAL' => [
+                    'doc' => 'AOC',
+                    'label' => 'Canv. → GSU',
+                    'icon' => 'send',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — For Transmittal to GSU Head',
+                    'tooltip_detail' => 'Signed by Regional Canvasser. Ready to forward to GSU Head for recommendation.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                'AOC_FOR_GSU_REVIEW' => [
+                    'doc' => 'AOC',
+                    'label' => 'GSU Review',
+                    'icon' => 'rate_review',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — For GSU Head Review',
+                    'tooltip_detail' => $subtext ? "Active Signatory: {$subtext}" : 'Awaiting GSU Head recommending signature on AOC.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                'AOC_GSU_SIGNED' => [
+                    'doc' => 'AOC',
+                    'label' => 'GSU → ASS',
+                    'icon' => 'send',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — For Transmittal to ASS Head',
+                    'tooltip_detail' => 'Recommended by GSU Head. Ready to forward to ASS Head for final approval.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                'AOC_FOR_ASS_REVIEW' => [
+                    'doc' => 'AOC',
+                    'label' => 'ASS Approval',
+                    'icon' => 'approval',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — For ASS Head Approval',
+                    'tooltip_detail' => $subtext ? "Active Signatory: {$subtext}" : 'Awaiting ASS Head final approval on AOC.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                'AOC_APPROVED' => [
+                    'doc' => 'AOC',
+                    'label' => 'ASS → GSU',
+                    'icon' => 'send',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — Approved (For Return to GSU)',
+                    'tooltip_detail' => 'Approved by ASS Head. Ready to return to Procurement Officer for ' . $orderType . ' generation.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+                default => [
+                    'doc' => 'AOC',
+                    'label' => 'Awarded',
+                    'icon' => 'verified',
+                    'tone' => 'purple',
+                    'tooltip_title' => 'AOC — Awarded (Ready for ' . $orderType . ')',
+                    'tooltip_detail' => 'Returned to GSU (Procurement). Ready to generate ' . ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . '.',
+                    'tooltip_meta' => $aocMeta,
+                ],
+            };
+        } elseif ($status === 'PO_RELEASED') {
+            $countLabel = ($poCount !== null && $poCount > 1) ? "{$poCount} Released" : 'Released';
+            $badges[] = [
+                'doc' => $orderType,
+                'label' => $countLabel,
+                'icon' => $orderType === 'JO' ? 'build' : 'receipt_long',
+                'tone' => 'emerald',
+                'tooltip_title' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . ' — Released',
+                'tooltip_detail' => 'Generated and released by GSU (Procurement).',
+                'tooltip_meta' => $poNumbers ?: ($this->pr_number ?: $this->tracking_number),
+            ];
+        } else {
+            $badges[] = match ($status) {
+                'DRAFT' => [
+                    'doc' => 'PR',
+                    'label' => 'Draft',
+                    'icon' => 'draft',
+                    'tone' => 'slate',
+                    'tooltip_title' => 'PR — Draft',
+                    'tooltip_detail' => $subtext ? "Originating Office: {$subtext}" : 'Saved as draft; not yet submitted.',
+                    'tooltip_meta' => $this->tracking_number,
+                ],
+                'CREATOR_SIGNED' => [
+                    'doc' => 'PR',
+                    'label' => 'User → Rec.',
+                    'icon' => 'send',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Transmittal to Recommender',
+                    'tooltip_detail' => $subtext ? "Parked at: {$subtext}. Ready to forward via Transmittal." : 'Ready to forward to Recommending Officer.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'RECOMMENDED_SIGNED' => [
+                    'doc' => 'PR',
+                    'label' => 'Rec. → GSU',
+                    'icon' => 'send',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Transmittal to GSU',
+                    'tooltip_detail' => $subtext ? "Parked at: {$subtext}. Ready to forward to GSU Procurement." : 'Recommended and ready to forward to GSU.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'READY_FOR_TRANSMITTAL' => [
+                    'doc' => 'PR',
+                    'label' => 'GSU → CU',
+                    'icon' => 'send',
+                    'tone' => 'blue',
+                    'tooltip_title' => 'PR — For Transmittal to CU',
+                    'tooltip_detail' => 'GSU verified & PR numbered. Ready to forward to Comptrollership Unit (CU).',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'FOR_CU_RECEIVING' => [
+                    'doc' => 'PR',
+                    'label' => 'CU Inbox',
+                    'icon' => 'inbox',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'PR — Pending Receipt (CU Admin)',
+                    'tooltip_detail' => 'Forwarded to Comptrollership Unit. Pending Receipt on Transmittals page.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'CU_PROCESSING' => [
+                    'doc' => 'PR',
+                    'label' => 'CU Stamp',
+                    'icon' => 'approval',
+                    'tone' => 'cyan',
+                    'tooltip_title' => 'PR — For CU Admin Stamping',
+                    'tooltip_detail' => 'Received by Comptrollership Unit. Awaiting account code stamping.',
+                    'tooltip_meta' => $this->cu_received_at
+                        ? 'Received ' . $this->cu_received_at->format('M d, Y h:i A')
+                        : ($this->pr_number ?: $this->tracking_number),
+                ],
+                'CU_STAMPED' => [
+                    'doc' => 'PR',
+                    'label' => 'CU → Budget',
+                    'icon' => 'send',
+                    'tone' => 'teal',
+                    'tooltip_title' => 'PR — For Transmittal to Budget Officer',
+                    'tooltip_detail' => 'Stamped by CU Admin Officer. Ready to forward to Budget Officer.',
+                    'tooltip_meta' => $this->cu_stamped_at
+                        ? 'Stamped ' . $this->cu_stamped_at->format('M d, Y h:i A')
+                        : ($this->pr_number ?: $this->tracking_number),
+                ],
+                'BUDGET_SIGNED' => [
+                    'doc' => 'PR',
+                    'label' => 'Budget → Appr.',
+                    'icon' => 'send',
+                    'tone' => 'indigo',
+                    'tooltip_title' => 'PR — For Transmittal to Approver',
+                    'tooltip_detail' => 'Budget certified and signed. Ready to forward to Approving Officer.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'RETURNED_FOR_EDIT' => [
+                    'doc' => 'PR',
+                    'label' => 'Returned',
+                    'icon' => 'assignment_return',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'PR — Returned for Edit',
+                    'tooltip_detail' => $subtext ? "Returned to: {$subtext}" : 'Returned to creator for corrections.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'RETURNED_FOR_COMPLIANCE' => [
+                    'doc' => 'PR',
+                    'label' => 'Compliance',
+                    'icon' => 'assignment_return',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'PR — Returned for Compliance',
+                    'tooltip_detail' => $subtext ? "Returned to: {$subtext}" : 'Returned to creator for missing compliance documents.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'CANCELLED', 'CANCELLED_BY_USER' => [
+                    'doc' => 'PR',
+                    'label' => 'Cancelled',
+                    'icon' => 'cancel',
+                    'tone' => 'red',
+                    'tooltip_title' => $status === 'CANCELLED_BY_USER' ? 'PR — Cancelled by Creator' : 'PR — Cancelled',
+                    'tooltip_detail' => 'This Purchase Request has been cancelled and archived.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                default => [
+                    'doc' => 'PR',
+                    'label' => $this->status_label,
+                    'icon' => 'description',
+                    'tone' => 'slate',
+                    'tooltip_title' => $this->status_label,
+                    'tooltip_detail' => $subtext,
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+            };
+        }
+
+        // 2. Concurrent early-RFQ badge (when RFQs are already recorded while PR is still routing/approved)
+        $isPreCanvassStatus = !in_array($status, [
+            'AWAITING_RFQS',
+            'FOR_CANVASSING',
+            'FOR_AOC',
+            'AOC_FOR_GSU_TRANSMITTAL',
+            'AOC_FOR_GSU_REVIEW',
+            'AOC_GSU_SIGNED',
+            'AOC_FOR_ASS_REVIEW',
+            'AOC_APPROVED',
+            'AWARDED',
+            'PO_RELEASED',
+            'RFQ',
+            'RFQ_SENT',
+            'CANCELLED',
+            'CANCELLED_BY_USER',
+        ], true);
+
+        if ($isPreCanvassStatus && $rfqCount !== null && $rfqCount > 0) {
+            $badges[] = [
+                'doc' => 'RFQ',
+                'label' => $rfqCount >= 3 ? "{$rfqCount} Ready" : "{$rfqCount}/3",
+                'icon' => 'gavel',
+                'tone' => 'amber',
+                'tooltip_title' => 'Concurrent Canvassing — Early RFQs Recorded',
+                'tooltip_detail' => "{$rfqCount} supplier quotation(s) already attached while PR is in progress.",
+                'tooltip_meta' => $rfqCount >= 3 ? 'Minimum 3 RFQs satisfied' : 'Needs ' . (3 - $rfqCount) . ' more RFQ(s) for AOC',
+            ];
+        }
+
+        // 3. Concurrent PS-DBM APR badge (can run alongside regular PR/RFQ/AOC for unquoted items)
+        if (!empty($this->apr_status)) {
+            $aprMeta = $this->apr_number
+                ? ($this->apr_is_urgent ? "{$this->apr_number} · Kaliwaan / Urgent" : $this->apr_number)
+                : 'PS-DBM Agency Procurement Request';
+
+            $badges[] = match ($this->apr_status) {
+                'FOR_MSD_REVIEW' => [
+                    'doc' => 'APR',
+                    'label' => 'MSD',
+                    'icon' => 'bolt',
+                    'tone' => 'rose',
+                    'tooltip_title' => 'APR — For MSD Head Review',
+                    'tooltip_detail' => 'PS-DBM Agency Procurement Request (Urgent / Kaliwaan) awaiting MSD Head signature.',
+                    'tooltip_meta' => $aprMeta,
+                ],
+                'FOR_BUDGET_REVIEW' => [
+                    'doc' => 'APR',
+                    'label' => 'Budget',
+                    'icon' => 'bolt',
+                    'tone' => 'rose',
+                    'tooltip_title' => 'APR — For Budget Officer Sign',
+                    'tooltip_detail' => 'PS-DBM Agency Procurement Request awaiting Budget Officer funds certification.',
+                    'tooltip_meta' => $aprMeta,
+                ],
+                'FOR_RVP_REVIEW' => [
+                    'doc' => 'APR',
+                    'label' => 'RVP',
+                    'icon' => 'bolt',
+                    'tone' => 'rose',
+                    'tooltip_title' => 'APR — For RVP Approval',
+                    'tooltip_detail' => 'PS-DBM Agency Procurement Request awaiting Regional Vice President final approval.',
+                    'tooltip_meta' => $aprMeta,
+                ],
+                'APPROVED' => [
+                    'doc' => 'APR',
+                    'label' => 'Approved',
+                    'icon' => 'check_circle',
+                    'tone' => 'rose',
+                    'tooltip_title' => 'APR — Approved (PS-DBM)',
+                    'tooltip_detail' => 'Agency Procurement Request approved by RVP (Kaliwaan / Urgent).',
+                    'tooltip_meta' => $aprMeta,
+                ],
+                default => [
+                    'doc' => 'APR',
+                    'label' => ucwords(strtolower(str_replace('_', ' ', (string) $this->apr_status))),
+                    'icon' => 'assignment',
+                    'tone' => 'rose',
+                    'tooltip_title' => 'Agency Procurement Request (APR)',
+                    'tooltip_detail' => 'PS-DBM procurement track active.',
+                    'tooltip_meta' => $aprMeta,
+                ],
+            };
+        }
+
+        // 4. Concurrent PO/JO badge if POs exist while status is still AWARDED (partial multi-supplier release)
+        if ($status === 'AWARDED' && $poCount !== null && $poCount > 0) {
+            $badges[] = [
+                'doc' => $orderType,
+                'label' => "{$poCount} Issued",
+                'icon' => $orderType === 'JO' ? 'build' : 'receipt_long',
+                'tone' => 'emerald',
+                'tooltip_title' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . ' — Issued',
+                'tooltip_detail' => "{$poCount} order(s) generated from this awarded AOC.",
+                'tooltip_meta' => $poNumbers ?: null,
+            ];
+        }
+
+        return $badges;
+    }
+
     public function getRequestTypeMetaAttribute(): array
     {
         $key = $this->request_type ?: 'STANDARD_PROCUREMENT';

@@ -615,7 +615,8 @@ new #[Layout('layouts.app')] class extends Component
         $isAdmin = $user->hasRole('System Admin');
         $isProcurementOfficer = $user->hasRole('Procurement Officer');
 
-        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office'])
+        $query = ProcurementFolder::with(['purchaseOrder', 'purchaseOrders', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office'])
+            ->withCount('quotations')
             ->where(function ($q) {
                 $q->where(function ($numbered) {
                     $numbered->whereNotNull('pr_number')
@@ -693,7 +694,7 @@ new #[Layout('layouts.app')] class extends Component
         $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
 
         // Post-Approval PRs grouped by Request Type & Origin (LHIO vs Regional Office)
-        $approvedAll = ProcurementFolder::with(['office.parent', 'prItems', 'requestedBy', 'creator.employee', 'quotations.supplier', 'aocSignedBy'])
+        $approvedAll = ProcurementFolder::with(['office.parent', 'prItems', 'requestedBy', 'creator.employee', 'quotations.supplier', 'aocSignedBy', 'purchaseOrders'])
             ->whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC', 'AWARDED'])
             ->orderByDesc('updated_at')
             ->get();

@@ -106,34 +106,7 @@
                                         </div>
                                     </td>
                                     <td class="p-table-cell-padding">
-                                        @php
-                                            $statusColors = [
-                                                'DRAFT' => 'bg-[#eeedf2] text-[#43474f]',
-                                                'CREATOR_SIGNED' => 'bg-blue-50 text-[#001e40] border border-blue-200',
-                                                'RECOMMENDED_SIGNED' => 'bg-sky-50 text-sky-800 border border-sky-200',
-                                                'SUBMITTED_TO_GSU' => 'bg-[#e0f7fa] text-[#006064] border border-[#00acc1]/20',
-                                                'READY_FOR_TRANSMITTAL' => 'bg-indigo-50 text-indigo-800 border border-indigo-200',
-                                                'FOR_CU_RECEIVING' => 'bg-cyan-50 text-cyan-800 border border-cyan-200',
-                                                'CU_PROCESSING' => 'bg-teal-50 text-teal-800 border border-teal-200',
-                                                'CU_STAMPED' => 'bg-emerald-50 text-emerald-800 border border-emerald-200',
-                                                'BUDGET_SIGNED' => 'bg-violet-50 text-violet-800 border border-violet-200',
-                                                'ROUTING' => 'bg-[#fff9c4] text-[#f57f17] border border-[#fbc02d]/30',
-                                                'APPROVED' => 'bg-green-50 text-green-800 border border-green-200',
-                                                'PR_PRINTED' => 'bg-[#ffdbca] text-[#341100]',
-                                                'RFQ_SENT' => 'bg-[#d8e1ea] text-[#5b646b]',
-                                                'AWARDED' => 'bg-green-100 text-green-800',
-                                                'PO_RELEASED' => 'bg-[#d5e3ff] text-[#001b3c]',
-                                                'CANCELLED' => 'bg-red-50 text-red-700 border border-red-200',
-                                                'CANCELLED_BY_USER' => 'bg-red-50 text-red-700 border border-red-200',
-                                                'RETURNED_FOR_EDIT' => 'bg-amber-50 text-amber-800 border border-amber-200',
-                                                'RETURNED_FOR_COMPLIANCE' => 'bg-purple-50 text-purple-800 border border-purple-200',
-                                            ];
-                                            $color = $statusColors[$folder->status] ?? 'bg-gray-100 text-gray-800';
-                                        @endphp
-                                        <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase {{ $color }}">{{ $folder->status_label }}</span>
-                                        @if($folder->status_subtext)
-                                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $folder->status_subtext }}</div>
-                                        @endif
+                                        <x-status-badges :folder="$folder" />
                                     </td>
                                     <td class="p-table-cell-padding text-right">
                                         <div class="relative inline-block text-left" x-data="{ open: false, coords: { top: 0, left: 0 } }">

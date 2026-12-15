@@ -111,7 +111,8 @@ class CuProcessorDesk extends Component
         $officeIdFilter = ($this->officeFilter !== 'all' && $this->officeFilter !== '') ? (int) $this->officeFilter : null;
 
         if ($tab === 'PENDING') {
-            $folders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuReceivedBy'])
+            $folders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuReceivedBy', 'purchaseOrders'])
+                ->withCount('quotations')
                 ->whereIn('status', ['FOR_CU_RECEIVING', 'CU_PROCESSING'])
                 ->when($officeIdFilter, fn ($q) => $q->where('office_id', $officeIdFilter))
                 ->orderByRaw("CASE WHEN status = 'CU_PROCESSING' THEN 0 ELSE 1 END")
@@ -119,7 +120,8 @@ class CuProcessorDesk extends Component
                 ->orderBy('created_at', 'asc')
                 ->get();
         } else {
-            $folders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuStampedBy', 'currentSignatory'])
+            $folders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuStampedBy', 'currentSignatory', 'purchaseOrders'])
+                ->withCount('quotations')
                 ->whereNotNull('cu_stamped_at')
                 ->when($officeIdFilter, fn ($q) => $q->where('office_id', $officeIdFilter))
                 ->orderByDesc('cu_stamped_at')

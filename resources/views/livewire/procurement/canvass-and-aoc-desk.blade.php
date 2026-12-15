@@ -98,12 +98,7 @@
                                 </span>
                             </td>
                             <td class="p-table-cell-padding">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#eeedf2] text-[#001e40]">
-                                    {{ $folder->status_label }}
-                                </span>
-                                @if ($folder->aoc_signed_at)
-                                    <div class="text-[10px] text-[#43474f] mt-0.5">Signed {{ $folder->aoc_signed_at->format('M d, Y h:i A') }}</div>
-                                @endif
+                                <x-status-badges :folder="$folder" />
                             </td>
                             <td class="p-table-cell-padding text-right">
                                 <div class="flex items-center justify-end gap-1">

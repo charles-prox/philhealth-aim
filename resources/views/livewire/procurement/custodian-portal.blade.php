@@ -328,7 +328,8 @@ new #[Layout('layouts.app')] class extends Component
         $canFilterOffices = $user->canViewAllOfficesInPrTracker();
         $showEndUserColumn = $user->isOfficerViewer();
 
-        $query = ProcurementFolder::with(['purchaseOrder', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office']);
+        $query = ProcurementFolder::with(['purchaseOrder', 'purchaseOrders', 'prItems', 'currentSignatory', 'requestedBy', 'creator.employee', 'office'])
+            ->withCount('quotations');
 
         // Enforce strict PR Tracker Scoping: ONLY Admin and Regional Canvasser can view all offices
         if ($canFilterOffices) {

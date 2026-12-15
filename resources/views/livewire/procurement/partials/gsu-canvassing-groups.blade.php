@@ -97,9 +97,7 @@
                                                     @endif
                                                 </td>
                                                 <td class="p-table-cell-padding">
-                                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#eeedf2] text-[#001e40]">
-                                                        {{ $folder->status_label }}
-                                                    </span>
+                                                    <x-status-badges :folder="$folder" />
                                                 </td>
                                                 <td class="p-table-cell-padding text-right">
                                                     <div class="flex items-center justify-end gap-1.5 flex-wrap">

@@ -83,7 +83,7 @@
                         <th class="p-table-cell-padding">End-User / Office</th>
                         <th class="p-table-cell-padding">Purpose</th>
                         <th class="p-table-cell-padding text-right">Amount</th>
-                        <th class="p-table-cell-padding">{{ $activeTab === 'HISTORY' ? 'Status & Timestamp' : 'Receipt Status' }}</th>
+                        <th class="p-table-cell-padding">Status</th>
                         <th class="p-table-cell-padding text-right">Actions</th>
                     </tr>
                 </thead>
@@ -105,31 +105,7 @@
                                 ₱{{ number_format($folder->prItems->sum('estimated_total_cost'), 2) }}
                             </td>
                             <td class="p-table-cell-padding">
-                                @if($activeTab === 'HISTORY')
-                                    <div>
-                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $folder->status === 'CU_STAMPED' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'bg-[#eeedf2] text-[#001e40]' }}">
-                                            {{ $folder->status_label }}
-                                        </span>
-                                        @if($folder->status_subtext)
-                                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $folder->status_subtext }}</div>
-                                        @endif
-                                        @if($folder->cu_stamped_at)
-                                            <div class="text-[10px] text-[#43474f]/70 mt-0.5">Stamped {{ $folder->cu_stamped_at->format('M d, Y h:i A') }}</div>
-                                        @endif
-                                    </div>
-                                @else
-                                    @if($folder->status === 'CU_PROCESSING')
-                                        <span class="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                                            Received {{ $folder->cu_received_at?->format('M d, h:i A') }}
-                                        </span>
-                                    @else
-                                        <span class="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                            Pending Receipt
-                                        </span>
-                                    @endif
-                                @endif
+                                <x-status-badges :folder="$folder" />
                             </td>
                             <td class="p-table-cell-padding text-right">
                                 <div class="flex items-center justify-end gap-1">

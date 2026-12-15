@@ -38,7 +38,7 @@ class CanvassAndAocDesk extends Component
             ? ['FOR_CANVASSING', 'FOR_AOC']
             : ['AOC_FOR_GSU_TRANSMITTAL', 'AOC_FOR_GSU_REVIEW', 'AOC_GSU_SIGNED', 'AOC_FOR_ASS_REVIEW', 'AOC_APPROVED', 'AWARDED', 'PO_RELEASED'];
 
-        $folders = ProcurementFolder::with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy'])
+        $folders = ProcurementFolder::with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy', 'currentSignatory', 'purchaseOrders'])
             ->whereIn('status', $statuses)
             ->when($officeId, fn ($q) => $q->where('office_id', $officeId))
             ->orderByDesc('updated_at')

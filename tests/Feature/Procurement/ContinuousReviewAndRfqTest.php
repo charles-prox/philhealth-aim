@@ -609,7 +609,8 @@ it('restricts CU Admin Officer Desk strictly to CU Admin Officer and matches App
         ->test(CuProcessorDesk::class)
         ->set('activeTab', 'HISTORY')
         ->assertSee('2612PR-8813')
-        ->assertSee('For Transmittal (Budget)');
+        ->assertSee('CU → Budget')
+        ->assertSee('PR — For Transmittal to Budget Officer');
 });
 
 it('renders personal and office-focused dashboards distinct from the Admin dashboard for Officers and Admin Designates', function () {

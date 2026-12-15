@@ -50,13 +50,16 @@
         <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
             <div>
                 <h3 class="font-h2 text-h2 text-[#001e40]">{{ $folder->overall_purpose ?: ($folder->project_title ?: 'Purchase Request Canvass') }}</h3>
-                <p class="text-xs text-[#43474f] mt-0.5">
-                    Status: <strong class="text-[#001e40]">{{ $folder->status_label }}</strong> ·
-                    Recorded Quotations:
-                    <strong class="{{ $folder->quotations->count() >= 3 ? 'text-emerald-700' : 'text-amber-700' }}">
-                        {{ $folder->quotations->count() }} {{ $folder->isFromLhio() ? '/ 3 minimum for LHIO' : 'recorded' }}
-                    </strong>
-                </p>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-[#43474f] mt-1">
+                    <x-status-badges :folder="$folder" />
+                    <span class="text-[#c3c6d1]">·</span>
+                    <span>
+                        Recorded Quotations:
+                        <strong class="{{ $folder->quotations->count() >= 3 ? 'text-emerald-700' : 'text-amber-700' }}">
+                            {{ $folder->quotations->count() }} {{ $folder->isFromLhio() ? '/ 3 minimum for LHIO' : 'recorded' }}
+                        </strong>
+                    </span>
+                </div>
             </div>
             @if ($folder->isFromLhio() && !$folder->aoc_signed_at)
                 <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}"

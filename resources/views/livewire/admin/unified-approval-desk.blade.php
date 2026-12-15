@@ -47,7 +47,8 @@ new #[Layout('layouts.app')] class extends Component
             ->values();
 
         $folders = $folderIds->isNotEmpty()
-            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office'])
+            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office', 'currentSignatory', 'purchaseOrders'])
+                ->withCount('quotations')
                 ->whereIn('id', $folderIds)
                 ->get()
                 ->keyBy('id')
@@ -187,7 +188,7 @@ new #[Layout('layouts.app')] class extends Component
             </button>
         </div>
 
-        <x-skeleton variant="table" :rows="5" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
+        <x-skeleton variant="table" :rows="5" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
         <div wire:loading.remove wire:target="activeTab, officeFilter" class="overflow-x-auto custom-scrollbar">
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
@@ -197,9 +198,7 @@ new #[Layout('layouts.app')] class extends Component
                         <th class="p-table-cell-padding">End-User / Office</th>
                         <th class="p-table-cell-padding">Transmittal &amp; Receipt</th>
                         <th class="p-table-cell-padding">Date Forwarded</th>
-                        @if($activeTab === 'HISTORY')
-                            <th class="p-table-cell-padding">Status</th>
-                        @endif
+                        <th class="p-table-cell-padding">Status</th>
                         <th class="p-table-cell-padding text-right">Actions</th>
                     </tr>
                 </thead>
@@ -236,14 +235,35 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                             </td>
                             <td class="p-table-cell-padding text-xs text-[#43474f]/70">{{ $task->created_at->format('M d, Y h:i A') }}</td>
-                            @if($activeTab === 'HISTORY')
-                                <td class="p-table-cell-padding">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider
-                                        {{ $task->status === 'SIGNED' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200' }}">
-                                        {{ $task->status }}
-                                    </span>
-                                </td>
-                            @endif
+                            <td class="p-table-cell-padding">
+                                @if($resolvedFolder)
+                                    @php
+                                        $taskBadges = $resolvedFolder->status_badges;
+                                        if ($activeTab === 'HISTORY') {
+                                            array_unshift($taskBadges, [
+                                                'doc' => null,
+                                                'label' => $task->status === 'SIGNED' ? 'Signed' : 'Rejected',
+                                                'icon' => $task->status === 'SIGNED' ? 'check_circle' : 'cancel',
+                                                'tone' => $task->status === 'SIGNED' ? 'emerald' : 'red',
+                                                'tooltip_title' => $task->status === 'SIGNED' ? 'Action Taken: Signed / Approved' : 'Action Taken: Returned / Rejected',
+                                                'tooltip_detail' => 'Your review task on this document was marked ' . $task->status . '.',
+                                                'tooltip_meta' => $task->updated_at?->format('M d, Y h:i A'),
+                                            ]);
+                                        }
+                                    @endphp
+                                    <x-status-badges :badges="$taskBadges" />
+                                @else
+                                    <x-status-badges :badges="[[
+                                        'doc' => null,
+                                        'label' => ucfirst(strtolower((string) $task->status)),
+                                        'icon' => $task->status === 'SIGNED' ? 'check_circle' : ($task->status === 'REJECTED' ? 'cancel' : 'pending_actions'),
+                                        'tone' => $task->status === 'SIGNED' ? 'emerald' : ($task->status === 'REJECTED' ? 'red' : 'amber'),
+                                        'tooltip_title' => 'Task Status: ' . $task->status,
+                                        'tooltip_detail' => $task->document_label,
+                                        'tooltip_meta' => $task->tracking_number,
+                                    ]]" />
+                                @endif
+                            </td>
                             <td class="p-table-cell-padding text-right">
                                 <div class="flex items-center justify-end gap-1">
                                     @if($task->transmittal)
@@ -275,7 +295,7 @@ new #[Layout('layouts.app')] class extends Component
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $activeTab === 'HISTORY' ? 7 : 6 }}" class="p-16 text-center text-[#43474f]/60 italic">
+                            <td colspan="7" class="p-16 text-center text-[#43474f]/60 italic">
                                 <div class="flex flex-col items-center gap-3">
                                     <x-icon :name="$activeTab === 'PENDING' ? 'task_alt' : 'history'" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">

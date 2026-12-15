@@ -40,12 +40,7 @@
                     @endif
                     <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $doc->overall_purpose ?: '—' }}</td>
                     <td class="p-table-cell-padding">
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-teal-50 text-teal-800 border border-teal-200">
-                            {{ $doc->status_label }}
-                        </span>
-                        @if ($doc->status_subtext)
-                            <div class="text-[10px] text-[#43474f] mt-1 leading-tight">{{ $doc->status_subtext }}</div>
-                        @endif
+                        <x-status-badges :folder="$doc" />
                     </td>
                     <td class="p-table-cell-padding text-xs font-bold text-[#001e40]">
                         → {{ $meta['to_office'] ?? 'Next Officer' }}

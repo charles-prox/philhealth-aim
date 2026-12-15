@@ -16,8 +16,9 @@ Always use the project's standard custom reusable Blade components in `resources
    - Use `<x-event-date-picker>` for event date selection (single, consecutive range, or multiple non-consecutive dates) and `<x-date-range-picker>` for date ranges instead of raw `<input type="date">` where applicable.
 4. **Buttons & Action Controls:**
    - Prefer `<x-primary-button>`, `<x-secondary-button>`, `<x-danger-button>`, and `<x-icon-button>` for primary, secondary, destructive, and icon-only actions.
-5. **KPI Cards, Loading States & Feedback:**
+5. **KPI Cards, Status Badges, Loading States & Feedback:**
    - Use `<x-kpi-card>` for compact, minimal, space-saving KPI strips on all non-dashboard pages (`label`, `value`, `icon`, optional `sub` and `color`).
+   - Use `<x-status-badges :folder="$folder" />` (or `:badges="$badges"`) for compact document-color-coded status pills with teleported hover tooltips instead of inline status spans and sub-text.
    - Use `<x-skeleton>` (`variant="table"`, `card`, etc.) for table/panel loading states and rely on the global `<x-page-loader />` for page transitions.
    - Use `<x-confirm-modal>` (via `$dispatch('confirm', ...)`) and `<x-toast>` instead of native browser `alert()`, `confirm()`, or `wire:confirm`.
    - Use `<x-pagination>` for paginated lists and `<x-alert>` for callout banners.
