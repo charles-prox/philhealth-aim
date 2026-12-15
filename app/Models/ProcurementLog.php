@@ -62,6 +62,7 @@ class ProcurementLog extends Model
             'RFQ_RECORDED' => 'RFQ Bid Recorded',
             'FORWARDED_TO_CANVASSER' => 'Forwarded to Regional Canvasser',
             'AOC_FINALIZED' => 'Abstract of Canvass Finalized & Signed',
+            'PHILGEPS_AWARDED' => 'MPhilGEPS Award Notice Recorded',
             'REJECTED' => 'Returned / Rejected',
             'RESUBMITTED' => 'Resubmitted',
             default => ucwords(strtolower(str_replace('_', ' ', (string) $this->action))),

@@ -4,7 +4,6 @@ namespace App\Notifications;
 
 use App\Models\Transmittal;
 use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class IncomingTransmittalNotification extends Notification
@@ -18,44 +17,7 @@ class IncomingTransmittalNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        $channels = ['database'];
-
-        if (
-            config('mail.notifications_enabled', false)
-            && !empty($notifiable->email)
-            && filter_var($notifiable->email, FILTER_VALIDATE_EMAIL)
-        ) {
-            $channels[] = 'mail';
-        }
-
-        return $channels;
-    }
-
-    public function toMail(object $notifiable): MailMessage
-    {
-        $this->transmittal->loadMissing('folders');
-        $folders = $this->transmittal->folders;
-        $count = $folders->count();
-        $refs = $folders->take(5)
-            ->map(fn ($f) => $f->pr_number ?: $f->tracking_number)
-            ->filter()
-            ->implode(', ');
-
-        if ($count > 5) {
-            $refs .= ' (+' . ($count - 5) . ' more)';
-        }
-
-        $greetingName = $notifiable->employee?->fullname ?? $notifiable->name ?? 'Officer';
-
-        return (new MailMessage)
-            ->subject("[PhilHealth AIM] Incoming Transmittal {$this->transmittal->transmittal_number} ({$count} Document" . ($count === 1 ? '' : 's') . ')')
-            ->greeting("Good day, {$greetingName},")
-            ->line("A new document transmittal has been forwarded to you from **{$this->transmittal->from_office}**.")
-            ->line("**Transmittal No.:** {$this->transmittal->transmittal_number}")
-            ->line("**Stage:** {$this->transmittal->stage_label}")
-            ->line("**Documents ({$count}):** " . ($refs !== '' ? $refs : 'See Transmittals page'))
-            ->action('Open Incoming Transmittals', route('transmittals.index', ['tab' => 'incoming']))
-            ->line('Please verify and check off the physically delivered documents on the Transmittals page to start processing.');
+        return ['database'];
     }
 
     /**

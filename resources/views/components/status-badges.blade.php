@@ -116,7 +116,8 @@
                         x-transition:leave-start="opacity-100 scale-100"
                         x-transition:leave-end="opacity-0 scale-95"
                         class="fixed z-[99999] w-[264px] pointer-events-none rounded-xl bg-[#001e40] text-white shadow-xl border border-white/10 p-3 text-left"
-                        :style="`top: ${top}px; left: ${left}px; ${above ? 'transform: translateY(-100%);' : ''} display: none;`"
+                        style="display: none;"
+                        :style="`top: ${top}px; left: ${left}px; ${above ? 'transform: translateY(-100%);' : ''}`"
                     >
                         <div class="flex items-start gap-2">
                             <span class="mt-1 w-2 h-2 rounded-full shrink-0 {{ $dotClass }} ring-2 ring-white/25"></span>

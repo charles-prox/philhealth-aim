@@ -209,6 +209,10 @@ class ProcurementFolder extends Model
         'gsu_checklist',
         'creator_checklist',
         'philgeps_reference_number',
+        'philgeps_posted_at',
+        'philgeps_award_reference_number',
+        'philgeps_awarded_at',
+        'philgeps_awarded_by_id',
         'gsu_received_at',
         'gsu_received_by_id',
         'cu_received_at',
@@ -293,6 +297,8 @@ class ProcurementFolder extends Model
         'apr_budget_signed_at' => 'datetime',
         'apr_rvp_signed_at' => 'datetime',
         'returned_to_procurement_at' => 'datetime',
+        'philgeps_posted_at' => 'datetime',
+        'philgeps_awarded_at' => 'datetime',
     ];
 
     public const PHILGEPS_THRESHOLD = 50000.00;
@@ -514,7 +520,26 @@ class ProcurementFolder extends Model
      */
     public function requiresPhilgepsPosting(): bool
     {
-        return $this->total_amount > self::PHILGEPS_THRESHOLD;
+        return $this->total_amount >= self::PHILGEPS_THRESHOLD;
+    }
+
+    public function hasPhilgepsAwardNotice(): bool
+    {
+        return trim((string) ($this->philgeps_award_reference_number ?? '')) !== '';
+    }
+
+    public function isPhilgepsAwardReadyForOrder(): bool
+    {
+        if (!$this->requiresPhilgepsPosting()) {
+            return true;
+        }
+
+        return $this->hasPhilgepsAwardNotice();
+    }
+
+    public function philgepsAwardedBy()
+    {
+        return $this->belongsTo(Employee::class, 'philgeps_awarded_by_id');
     }
 
     public function prItems()

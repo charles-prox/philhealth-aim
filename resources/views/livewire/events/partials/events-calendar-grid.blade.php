@@ -23,7 +23,7 @@
             </button>
         </div>
 
-        {{-- Color Legend --}}
+        {{-- Color Legend + Admin Holiday Button --}}
         <div class="flex flex-wrap items-center gap-4 text-[11px] font-bold text-[#43474f]">
             @foreach (['pending', 'processing', 'approved', 'cancelled'] as $key)
                 <span class="inline-flex items-center gap-1.5">
@@ -31,6 +31,15 @@
                     {{ $statusMeta[$key]['label'] }}
                 </span>
             @endforeach
+            <span class="inline-flex items-center gap-1.5 text-rose-700">
+                <x-icon name="flag" class="text-[14px]" />
+                Holiday (Non-Working)
+            </span>
+            @if ($isSystemAdmin ?? false)
+                <x-secondary-button type="button" size="sm" icon="flag" wire:click="openHolidayModal">
+                    Manage Holidays
+                </x-secondary-button>
+            @endif
         </div>
     </div>
 
@@ -49,18 +58,19 @@
             @php
                 $isSelected = $selectedDate === $cell['date'];
                 $dayEvents = $cell['events'];
-                $visibleEvents = array_slice($dayEvents, 0, 3);
-                $overflowCount = max(0, count($dayEvents) - 3);
+                $dayHoliday = ($holidaysByDate ?? collect())->get($cell['date']);
+                $visibleEvents = array_slice($dayEvents, 0, $dayHoliday ? 2 : 3);
+                $overflowCount = max(0, count($dayEvents) - count($visibleEvents));
             @endphp
             <div wire:click="selectDate('{{ $cell['date'] }}')"
                  class="min-h-[124px] p-2 flex flex-col gap-1.5 cursor-pointer transition-colors relative
-                        {{ !$cell['in_month'] ? 'bg-[#f9f9fe]/80 text-[#43474f]/40' : 'bg-white hover:bg-[#f9f9fe]' }}
+                        {{ $dayHoliday ? 'bg-rose-50/45' : (!$cell['in_month'] ? 'bg-[#f9f9fe]/80 text-[#43474f]/40' : 'bg-white hover:bg-[#f9f9fe]') }}
                         {{ $isSelected ? 'ring-2 ring-inset ring-[#001e40] bg-[#d5e3ff]/20' : '' }}">
 
                 {{-- Date Header --}}
                 <div class="flex items-center justify-between">
                     <span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold
-                                 {{ $cell['is_today'] ? 'bg-[#001e40] text-white shadow-sm' : ($cell['in_month'] ? 'text-[#001e40]' : 'text-[#43474f]/40') }}">
+                                 {{ $cell['is_today'] ? 'bg-[#001e40] text-white shadow-sm' : ($dayHoliday ? 'text-rose-700' : ($cell['in_month'] ? 'text-[#001e40]' : 'text-[#43474f]/40')) }}">
                         {{ $cell['day'] }}
                     </span>
                     @if (count($dayEvents) > 0)
@@ -69,6 +79,14 @@
                         </span>
                     @endif
                 </div>
+
+                @if ($dayHoliday)
+                    <div class="w-full px-2 py-1 rounded-md border border-rose-200 bg-rose-50 text-rose-800 text-[10px] font-bold leading-tight flex items-center gap-1 truncate"
+                         title="{{ $dayHoliday->name }} ({{ $dayHoliday->type_label }} — Excluded from working-day aging)">
+                        <x-icon name="flag" class="text-[12px] shrink-0 text-rose-600" />
+                        <span class="truncate">{{ $dayHoliday->name }}</span>
+                    </div>
+                @endif
 
                 {{-- Plotted PR Event Pills --}}
                 <div class="flex flex-col gap-1">

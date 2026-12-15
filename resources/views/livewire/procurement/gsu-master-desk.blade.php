@@ -377,6 +377,16 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
+        if (!$folder->isPhilgepsAwardReadyForOrder()) {
+            $this->errorMessage = 'MPhilGEPS Award Notice Required: This PR is ₱50,000.00 or above. Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before creating a PO or JO.';
+            return;
+        }
+
+        if (!$folder->isPhilgepsAwardReadyForOrder()) {
+            $this->errorMessage = 'MPhilGEPS Award Notice Required: Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before generating a PO or JO.';
+            return;
+        }
+
         $awards = $folder->winningSupplierAwards();
         if ($awards->isEmpty()) {
             $this->errorMessage = 'No winning supplier awards found on this Abstract of Canvass.';
@@ -446,6 +456,11 @@ new #[Layout('layouts.app')] class extends Component
             'quotations.items',
             'purchaseOrders',
         ])->findOrFail($this->poJoFolderId);
+
+        if (!$folder->isPhilgepsAwardReadyForOrder()) {
+            $this->errorMessage = 'MPhilGEPS Award Notice Required: Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before generating a PO or JO.';
+            return;
+        }
 
         $awards = $folder->winningSupplierAwards();
         $targetSupplierId = $this->poJoSupplierId ?: (string) $awards->keys()->first();

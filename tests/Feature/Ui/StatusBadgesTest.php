@@ -155,7 +155,7 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     expect($pendingAging)->not->toBeNull();
     expect($pendingAging['mode'])->toBe('PENDING_RECEIPT');
     expect($pendingAging['working_days'])->toBe(3);
-    expect($pendingAging['label'])->toBe('Wait 3d');
+    expect($pendingAging['label'])->toBe('Wait 3 wd');
     expect($pendingAging['tone'])->toBe('red');
 
     // 2. Received on Friday Dec 11 -> On Officer's Desk: Mon(1) + Tue(2) = 2 working days (amber)
@@ -169,7 +169,7 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     $deskAging = DocumentAgingService::forFolder($folder, $now);
     expect($deskAging['mode'])->toBe('ON_DESK');
     expect($deskAging['working_days'])->toBe(2);
-    expect($deskAging['label'])->toBe('2d');
+    expect($deskAging['label'])->toBe('2 wd');
     expect($deskAging['tone'])->toBe('amber');
 
     // 3. Forwarded to Budget Officer today (Tue Dec 15) -> Clock resets to Pending Receipt 0d (slate)
@@ -194,14 +194,158 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     $resetAging = DocumentAgingService::forFolder($folder, $now);
     expect($resetAging['mode'])->toBe('PENDING_RECEIPT');
     expect($resetAging['working_days'])->toBe(0);
-    expect($resetAging['label'])->toBe('Wait 0d');
+    expect($resetAging['label'])->toBe('Wait 0 wd');
     expect($resetAging['tone'])->toBe('slate');
 
     // 4. <x-status-badges :folder="$folder" /> renders the aging pill automatically
-    $rendered = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $folder]);
+    Carbon::setTestNow($now);
+    try {
+        $rendered = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $folder]);
+    } finally {
+        Carbon::setTestNow();
+    }
     expect($rendered)
-        ->toContain('Wait 0d')
+        ->toContain('Wait 0 wd')
         ->toContain('Pending Receipt');
+});
+
+test('holidays added by System Admin are excluded from working-day aging and restricted from non-admins', function () {
+    $tz = 'Asia/Manila';
+    \App\Models\Holiday::clearCache();
+
+    // Thu Dec 10 -> Tue Dec 15 without holidays = Fri(1), Mon(2), Tue(3) = 3 working days
+    expect(DocumentAgingService::workingDaysBetween(
+        Carbon::parse('2026-12-10 09:00:00', $tz),
+        Carbon::parse('2026-12-15 09:00:00', $tz)
+    ))->toBe(3);
+
+    // Add Mon Dec 14 as a Holiday -> working days drops to 2 (Fri + Tue)
+    \App\Models\Holiday::create([
+        'date' => '2026-12-14',
+        'name' => 'Special Local Holiday',
+        'type' => 'SPECIAL_NON_WORKING',
+    ]);
+
+    expect(DocumentAgingService::workingDaysBetween(
+        Carbon::parse('2026-12-10 09:00:00', $tz),
+        Carbon::parse('2026-12-15 09:00:00', $tz)
+    ))->toBe(2);
+
+    // System Admin can add holiday via EventsPortal; non-admin gets 403
+    $adminRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'System Admin']);
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->assignRole($adminRole);
+
+    $regularUser = User::factory()->create(['is_active' => true]);
+
+    \Livewire\Livewire::actingAs($regularUser)
+        ->test(\App\Livewire\Events\EventsPortal::class)
+        ->call('openHolidayModal')
+        ->assertForbidden();
+
+    \Livewire\Livewire::actingAs($admin)
+        ->test(\App\Livewire\Events\EventsPortal::class)
+        ->call('openHolidayModal', '2026-12-25')
+        ->set('holidayName', 'Christmas Day')
+        ->set('holidayType', 'REGULAR')
+        ->call('saveHoliday')
+        ->assertHasNoErrors();
+
+    expect(\App\Models\Holiday::whereDate('date', '2026-12-25')->where('name', 'Christmas Day')->exists())->toBeTrue();
+});
+
+test('MPhilGEPS Monitor is restricted strictly to Procurement Officer and gates PO/JO/APR until Award Reference is recorded', function () {
+    $procRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Procurement Officer']);
+    $adminRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'System Admin']);
+
+    $procEmp = Employee::create([
+        'id' => 9401,
+        'emp_number' => 'EMP-9401',
+        'fullname' => 'Paula Procurement',
+        'designation' => 'Procurement Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+    $procUser = User::factory()->create(['employee_id' => $procEmp->id, 'is_active' => true]);
+    $procUser->assignRole($procRole);
+
+    $adminUser = User::factory()->create(['is_active' => true]);
+    $adminUser->assignRole($adminRole);
+
+    // Strictly Procurement Officer only (even System Admin is 403!)
+    $this->actingAs($adminUser)
+        ->get(route('procurement.philgeps'))
+        ->assertForbidden();
+
+    $this->actingAs($procUser)
+        ->get(route('procurement.philgeps'))
+        ->assertOk();
+
+    // Create a >= 50,000 PR with MPhilGEPS posting ref + winning supplier in AOC
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-GEPS-50K',
+            'pr_number' => '2612PR-500',
+            'status' => 'AWARDED',
+            'philgeps_reference_number' => 'GEPS-POST-50001',
+            'philgeps_posted_at' => now(),
+            'approved_signed_at' => now(),
+            'aoc_number' => 'AOC-12-16-2026',
+            'aoc_signed_at' => now(),
+            'overall_purpose' => 'IT Workstations',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    $item = \App\Models\PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'Desktop Workstation',
+        'unit' => 'unit',
+        'total_qty' => 1,
+        'estimated_unit_cost' => 50000.00,
+    ]);
+
+    $supplier = \App\Models\Supplier::create([
+        'name' => 'Apex Tech Supply',
+        'address' => 'CDO City',
+        'contact_number' => '09171234567',
+        'is_active' => true,
+    ]);
+
+    $quote = \App\Models\Quotation::create([
+        'folder_id' => $folder->id,
+        'supplier_id' => $supplier->id,
+        'total_bid_amount' => 49500.00,
+        'is_winning_bid' => true,
+    ]);
+    \App\Models\QuotationItem::create([
+        'quotation_id' => $quote->id,
+        'pr_item_id' => $item->id,
+        'unit_price' => 49500.00,
+        'total_price' => 49500.00,
+        'is_awarded' => true,
+    ]);
+
+    // Exactly 50,000 requires MPhilGEPS posting & Award Ref before PO/JO/APR
+    expect($folder->fresh('prItems')->requiresPhilgepsPosting())->toBeTrue();
+    expect($folder->fresh('prItems')->isPhilgepsAwardReadyForOrder())->toBeFalse();
+
+    // Procurement Officer records Award Reference Number on MPhilGEPS Monitor
+    \Livewire\Livewire::actingAs($procUser)
+        ->test(\App\Livewire\Procurement\PhilgepsMonitor::class)
+        ->assertSee('2612PR-500')
+        ->assertSee('GEPS-POST-50001')
+        ->assertSee('Apex Tech Supply')
+        ->call('openAwardModal', $folder->id)
+        ->set('awardReferenceNumber', 'GEPS-AWARD-2026-999')
+        ->call('saveAwardNotice')
+        ->assertHasNoErrors();
+
+    $folder->refresh();
+    expect($folder->philgeps_award_reference_number)->toBe('GEPS-AWARD-2026-999');
+    expect($folder->isPhilgepsAwardReadyForOrder())->toBeTrue();
 });
 
 test('stage-aware aging never bleeds old MSD transmittals into AOC stages and computes audit trail bottlenecks', function () {

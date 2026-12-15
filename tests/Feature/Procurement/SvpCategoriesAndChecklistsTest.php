@@ -318,9 +318,10 @@ it('requires mandatory MPhilGEPS Posting Notice and PhilGEPS Reference Number wh
         'estimated_unit_cost' => 5000.00,
     ]);
 
-    expect($exact50k->fresh('prItems')->requiresPhilgepsPosting())->toBeFalse()
+    // Exactly 50,000 (>= 50,000) MUST require MPhilGEPS Posting Notice
+    expect($exact50k->fresh('prItems')->requiresPhilgepsPosting())->toBeTrue()
         ->and(collect($service->buildAttachmentChecklist($exact50k->fresh('prItems')))->pluck('key')->all())
-        ->not->toContain('philgeps_posting_notice');
+        ->toContain('philgeps_posting_notice');
 
     // Over 50,000 (60,000) MUST require MPhilGEPS Posting Notice + Reference Number
     $over50k = ProcurementFolder::create([

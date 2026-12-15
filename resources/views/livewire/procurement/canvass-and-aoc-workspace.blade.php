@@ -88,7 +88,7 @@
                 'sub' => $folder->quotations->count() . ' quotation(s) recorded',
                 'done' => $folder->quotations->count() >= ($folder->isFromLhio() ? 3 : 1),
             ];
-            if ($canFinalizeAoc) {
+            if ($canAccessAoc) {
                 $wizardSteps[] = [
                     'key' => 'aoc',
                     'label' => 'Abstract of Canvass (AOC) Builder',
@@ -373,7 +373,7 @@
                 <div class="lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h4 class="text-sm font-bold text-[#001e40]">Recorded Supplier Quotations</h4>
-                        @if ($canFinalizeAoc)
+                        @if ($canAccessAoc)
                             <x-primary-button
                                 type="button"
                                 wire:click="$set('activeTab', 'aoc')"

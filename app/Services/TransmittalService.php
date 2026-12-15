@@ -117,7 +117,7 @@ class TransmittalService
                 'key' => 'philgeps_posting_notice',
                 'number' => count($items) + 1,
                 'svp_code' => $svp['svp_code'],
-                'label' => 'PhilGEPS Posting Notice (MPhilGEPS) — Mandatory posting by Procurement Officer for PRs above ₱50,000.00',
+                'label' => 'PhilGEPS Posting Notice (MPhilGEPS) — Mandatory posting by Procurement Officer for PRs ₱50,000.00 and above',
                 'presentation' => 'Procurement Officer Action — MPhilGEPS Ref. No. required',
                 'sublabel' => 'Mandatory MPhilGEPS posting with PhilGEPS Reference Number as proof of posting.',
                 'required' => true,
@@ -162,7 +162,7 @@ class TransmittalService
         $requiresPhilgeps = $folder->requiresPhilgepsPosting();
         $cleanPhilgepsRef = $philgepsReferenceNumber !== null ? trim($philgepsReferenceNumber) : '';
         if ($requiresPhilgeps && $cleanPhilgepsRef === '') {
-            throw new \RuntimeException('PhilGEPS Reference Number is required as proof of MPhilGEPS posting for Purchase Requests exceeding ₱50,000.00.');
+            throw new \RuntimeException('PhilGEPS Reference Number is required as proof of MPhilGEPS posting for Purchase Requests ₱50,000.00 and above.');
         }
 
         $verifiedAt = now()->toIso8601String();
@@ -189,6 +189,7 @@ class TransmittalService
                 'gsu_accepted_by_id' => $actorEmployeeId,
                 'gsu_checklist' => $verifiedSnapshot,
                 'philgeps_reference_number' => $requiresPhilgeps ? $cleanPhilgepsRef : null,
+                'philgeps_posted_at' => $requiresPhilgeps ? now() : null,
             ]);
 
             $optionalNote = $optionalCheckedCount > 0 ? " + {$optionalCheckedCount} if-applicable" : '';

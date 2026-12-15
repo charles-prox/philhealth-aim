@@ -229,12 +229,12 @@ it('renders Code 128B barcode and SYSTEM SECURITY CODE inside the PR PDF footer'
 
     $html = view('pdf.templates.purchase-request', ['folder' => $folder])->render();
     $footerPos = strpos($html, '<div class="footer-fixed">');
-    $secCodePos = strpos($html, 'SYSTEM SECURITY CODE');
+    $codePos = strpos($html, $code);
 
     expect($footerPos)->not->toBeFalse()
-        ->and($secCodePos)->toBeGreaterThan($footerPos)
-        ->and($html)->toContain($code)
-        ->toContain('<svg');
+        ->and($codePos)->toBeGreaterThan($footerPos)
+        ->and($html)->not->toContain('SYSTEM SECURITY CODE')
+        ->and($html)->toContain('<svg');
 });
 
 it('allows authorized roles to manage Suppliers, upload PDF compliance documents, toggle active state, and records audit logs', function () {
@@ -616,7 +616,30 @@ it('restricts the Canvassing & AOC Desk and AOC Builder to the Regional Canvasse
         ->call('saveAocDraft')
         ->assertForbidden();
 
-    // Regional Canvasser and System Admin can open the desk and AOC builder
+    // Before Regional Canvasser receives the Approved PR, AOC Creation is completely inaccessible
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id, 'activeTab' => 'aoc'])
+        ->assertSet('activeTab', 'rfqs')
+        ->assertDontSee('Abstract of Canvass (AOC) Builder');
+
+    // Once Regional Canvasser receives the GSU_TO_REGIONAL_CANVASSER transmittal, Regional Canvasser and System Admin can open AOC Builder
+    $canvassTrm = \App\Models\Transmittal::create([
+        'transmittal_number' => 'TRM-2026-CANV-1',
+        'stage' => 'GSU_TO_REGIONAL_CANVASSER',
+        'from_office' => 'GSU',
+        'to_office' => 'Regional Office Canvasser',
+        'to_employee_id' => $this->canvasserUser->employee_id,
+        'forwarded_at' => now(),
+        'received_at' => now(),
+        'received_by_id' => $this->canvasserUser->employee_id,
+        'status' => 'RECEIVED',
+    ]);
+    $canvassTrm->folders()->attach($pr->id, [
+        'receive_status' => 'RECEIVED',
+        'received_at' => now(),
+        'received_by_id' => $this->canvasserUser->employee_id,
+    ]);
+
     foreach ([$this->canvasserUser, $sysAdmin] as $allowed) {
         $this->actingAs($allowed)
             ->get(route('procurement.canvassing'))

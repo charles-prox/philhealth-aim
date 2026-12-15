@@ -104,16 +104,17 @@ class CanvassAndAocWorkspace extends Component
         }
 
         $canBuildAoc = $this->folder->canUserFinalizeAoc(auth()->user());
+        $canAccessAoc = $canBuildAoc && $this->folder->isPrApprovedForAoc() && $this->folder->isReceivedByRegionalCanvasser();
         $canManageApr = $this->folder->canUserManageApr(auth()->user());
 
         if (!in_array($this->activeTab, ['rfqs', 'aoc', 'apr'], true)) {
-            $this->activeTab = ($canBuildAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true))
+            $this->activeTab = ($canAccessAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true))
                 ? 'aoc'
                 : ($canManageApr && !$this->folder->apr_created_at ? 'apr' : 'rfqs');
         }
 
-        // AOC Builder is exclusive to the Regional Canvasser and System Admin
-        if ($this->activeTab === 'aoc' && !$canBuildAoc) {
+        // AOC Creation is completely inaccessible until PR is approved and received by Regional Canvasser
+        if ($this->activeTab === 'aoc' && !$canAccessAoc) {
             $this->activeTab = $canManageApr ? 'apr' : 'rfqs';
         }
 
@@ -152,6 +153,12 @@ class CanvassAndAocWorkspace extends Component
 
         if ($this->folder->apr_created_at) {
             $this->dispatch('toast', type: 'error', message: 'Final APR has already been created for this Purchase Request.');
+
+            return;
+        }
+
+        if (!$this->folder->isPhilgepsAwardReadyForOrder()) {
+            $this->addError('aprControlNo', 'MPhilGEPS Award Notice Required: This PR is ₱50,000.00 or above. Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before creating the Final APR.');
 
             return;
         }
@@ -750,6 +757,19 @@ class CanvassAndAocWorkspace extends Component
         ]);
     }
 
+    public function updatedActiveTab(string $value): void
+    {
+        if ($value === 'aoc') {
+            $canAccessAoc = $this->folder->canUserFinalizeAoc(auth()->user())
+                && $this->folder->isPrApprovedForAoc()
+                && $this->folder->isReceivedByRegionalCanvasser();
+
+            if (!$canAccessAoc) {
+                $this->activeTab = 'rfqs';
+            }
+        }
+    }
+
     public function render()
     {
         $this->folder->loadMissing([
@@ -780,15 +800,21 @@ class CanvassAndAocWorkspace extends Component
             ->values()
             ->all();
 
+        $canFinalizeAoc = $this->folder->canUserFinalizeAoc(auth()->user());
+        $isPrApproved = $this->folder->isPrApprovedForAoc();
+        $isReceivedByRegionalCanvasser = $this->folder->isReceivedByRegionalCanvasser();
+        $canAccessAoc = $canFinalizeAoc && $isPrApproved && $isReceivedByRegionalCanvasser;
+
         return view('livewire.procurement.canvass-and-aoc-workspace', [
             'supplierOptions' => $supplierOptions,
             'disabledSupplierIds' => $disabledSupplierIds,
             'lowestMap' => $this->computeLowestQuotationMap(),
-            'canFinalizeAoc' => $this->folder->canUserFinalizeAoc(auth()->user()),
+            'canFinalizeAoc' => $canFinalizeAoc,
+            'canAccessAoc' => $canAccessAoc,
             'canManageApr' => $this->folder->canUserManageApr(auth()->user()),
             'canvassItems' => $this->folder->nonAprPrItems(),
-            'isPrApproved' => $this->folder->isPrApprovedForAoc(),
-            'isReceivedByRegionalCanvasser' => $this->folder->isReceivedByRegionalCanvasser(),
+            'isPrApproved' => $isPrApproved,
+            'isReceivedByRegionalCanvasser' => $isReceivedByRegionalCanvasser,
         ]);
     }
 }

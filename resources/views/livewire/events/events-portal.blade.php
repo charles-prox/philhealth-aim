@@ -20,4 +20,5 @@
     </div>
 
     @include('livewire.events.partials.events-detail-modal')
+    @include('livewire.events.partials.events-holiday-modal')
 </div>

@@ -639,7 +639,6 @@
                 </td>
                 <td style="border: none !important; padding: 0 !important; text-align: right; vertical-align: bottom;">
                     <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 3px 6px; background: #fff;">
-                        <div style="font-size: 6.5px; font-weight: bold; letter-spacing: 0.4px; color: #111827; margin-bottom: 2px;">SYSTEM SECURITY CODE</div>
                         <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
                         <div style="font-family: 'Courier New', monospace; font-size: 7.5px; font-weight: bold; color: #111827; margin-top: 1px;">{{ $securityCode }}</div>
                     </div>

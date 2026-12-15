@@ -129,7 +129,8 @@
                                                      x-transition:leave-start="opacity-100 scale-100"
                                                      x-transition:leave-end="opacity-0 scale-95"
                                                      class="fixed z-[99999] w-60 max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar rounded-xl shadow-xl bg-white border border-[#c3c6d1]"
-                                                     :style="`top: ${top}px; left: ${left}px; display: none;`"
+                                                     style="display: none;"
+                                                     :style="`top: ${top}px; left: ${left}px;`"
                                                      @click="open = false">
                                                     <div class="p-1.5 space-y-1 text-left">
                                                         {{-- View PR Details (Always Available) --}}

@@ -6,6 +6,7 @@ use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Events\EventsPortal;
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
+use App\Livewire\Procurement\PhilgepsMonitor;
 use App\Livewire\Procurement\CuProcessorDesk;
 use App\Livewire\Procurement\SupplierManagement;
 use App\Livewire\Procurement\TransmittalsPortal;
@@ -78,6 +79,10 @@ Route::get('procurement/pr/{folder}/pdf', [ProcurementController::class, 'viewPr
 Route::get('procurement/rfq/{folder}/pdf', [ProcurementController::class, 'viewRfqPdf'])
     ->middleware(['auth'])
     ->name('procurement.rfq.pdf');
+
+Route::get('procurement/philgeps', PhilgepsMonitor::class)
+    ->middleware(['auth'])
+    ->name('procurement.philgeps');
 
 Route::get('procurement/canvassing', CanvassAndAocDesk::class)
     ->middleware(['auth'])

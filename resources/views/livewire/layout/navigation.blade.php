@@ -159,6 +159,27 @@ new class extends Component
             </x-sidebar-link>
         @endrole
 
+        @role('Procurement Officer')
+            @php
+                $philgepsPendingAwardCount = \App\Models\ProcurementFolder::whereNotNull('philgeps_reference_number')
+                    ->where('philgeps_reference_number', '<>', '')
+                    ->where(function ($q) {
+                        $q->whereNull('philgeps_award_reference_number')
+                            ->orWhere('philgeps_award_reference_number', '');
+                    })
+                    ->whereNotIn('status', ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])
+                    ->count();
+            @endphp
+            <x-sidebar-link :href="route('procurement.philgeps')" :active="request()->routeIs('procurement.philgeps')" icon="public">
+                <span class="flex items-center justify-between w-full">
+                    <span x-show="!sidebarCollapsed">MPhilGEPS Monitor</span>
+                    @if($philgepsPendingAwardCount > 0)
+                        <span class="ml-auto bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $philgepsPendingAwardCount }}</span>
+                    @endif
+                </span>
+            </x-sidebar-link>
+        @endrole
+
         @auth
             @php
                 $navUser = auth()->user();

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\Holiday;
 use App\Models\ProcurementFolder;
 use App\Models\Transmittal;
 use Carbon\Carbon;
@@ -19,8 +20,8 @@ class DocumentAgingService
     ];
 
     /**
-     * Count elapsed working days (Monday–Friday) between two timestamps in the application timezone.
-     * Same calendar day or weekend-only gaps return 0 working days.
+     * Count elapsed working days (Monday–Friday, excluding Saturdays, Sundays, and Holidays)
+     * between two timestamps in the application timezone.
      */
     public static function workingDaysBetween(CarbonInterface $start, ?CarbonInterface $end = null): int
     {
@@ -32,10 +33,12 @@ class DocumentAgingService
             return 0;
         }
 
+        $holidays = Holiday::holidayDatesSet();
         $days = 0;
+
         while ($cursor->lt($target)) {
             $cursor->addDay();
-            if ($cursor->isWeekday()) {
+            if ($cursor->isWeekday() && !isset($holidays[$cursor->format('Y-m-d')])) {
                 $days++;
             }
         }
@@ -410,11 +413,11 @@ class DocumentAgingService
         if ($mode === 'PENDING_RECEIPT') {
             return [
                 'doc' => null,
-                'label' => "Wait {$workingDays}d",
+                'label' => "Wait {$workingDays} wd",
                 'icon' => 'hourglass_empty',
                 'tone' => self::toneForWorkingDays($workingDays, 'PENDING_RECEIPT'),
                 'tooltip_title' => "Pending Receipt — {$longLabel}",
-                'tooltip_detail' => "Forwarded to {$holderLabel}. Waiting for receipt confirmation on Transmittals.",
+                'tooltip_detail' => "Forwarded to {$holderLabel}. Working days exclude Sat, Sun & Holidays.",
                 'tooltip_meta' => "Forwarded {$formattedStart}",
                 'mode' => 'PENDING_RECEIPT',
                 'working_days' => $workingDays,
@@ -425,11 +428,11 @@ class DocumentAgingService
 
         return [
             'doc' => null,
-            'label' => "{$workingDays}d",
+            'label' => "{$workingDays} wd",
             'icon' => 'timer',
             'tone' => self::toneForWorkingDays($workingDays, 'ON_DESK'),
             'tooltip_title' => "On Officer's Desk — {$longLabel}",
-            'tooltip_detail' => "Currently with {$holderLabel}. Clock runs from receipt until forwarded to the next officer.",
+            'tooltip_detail' => "Currently with {$holderLabel}. Working days exclude Sat, Sun & Holidays.",
             'tooltip_meta' => "Since {$formattedStart}",
             'mode' => 'ON_DESK',
             'working_days' => $workingDays,
@@ -556,11 +559,11 @@ class DocumentAgingService
 
         return [
             'doc' => null,
-            'label' => "Wait {$workingDays}d",
+            'label' => "Wait {$workingDays} wd",
             'icon' => 'hourglass_empty',
             'tone' => self::toneForWorkingDays($workingDays, 'PENDING_RECEIPT'),
             'tooltip_title' => "Pending Receipt — {$longLabel}",
-            'tooltip_detail' => 'Forwarded from ' . ($transmittal->from_office ?: 'Sending Office') . '. Waiting for receipt confirmation.',
+            'tooltip_detail' => 'Forwarded from ' . ($transmittal->from_office ?: 'Sending Office') . '. Working days exclude Sat, Sun & Holidays.',
             'tooltip_meta' => 'Forwarded ' . $startedCarbon->format('M d, Y h:i A'),
             'mode' => 'PENDING_RECEIPT',
             'working_days' => $workingDays,

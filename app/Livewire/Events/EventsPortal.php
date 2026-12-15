@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Events;
 
+use App\Models\Holiday;
 use App\Models\Office;
 use App\Services\EventCalendarService;
 use Carbon\Carbon;
@@ -24,6 +25,15 @@ class EventsPortal extends Component
     public ?string $selectedDate = null;
 
     public ?string $selectedEventId = null;
+
+    // Holiday Management Modal (System Admin only)
+    public bool $showHolidayModal = false;
+
+    public string $holidayDate = '';
+
+    public string $holidayName = '';
+
+    public string $holidayType = 'REGULAR';
 
     public function mount(): void
     {
@@ -83,6 +93,63 @@ class EventsPortal extends Component
         $this->selectedEventId = null;
     }
 
+    public function openHolidayModal(?string $date = null): void
+    {
+        if (!auth()->user()?->hasRole('System Admin')) {
+            abort(403, 'Only System Administrators may manage holidays.');
+        }
+
+        $this->resetValidation();
+        $this->holidayDate = $date ?: ($this->selectedDate ?: now()->toDateString());
+        $this->holidayName = '';
+        $this->holidayType = 'REGULAR';
+        $this->showHolidayModal = true;
+    }
+
+    public function closeHolidayModal(): void
+    {
+        $this->showHolidayModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveHoliday(): void
+    {
+        if (!auth()->user()?->hasRole('System Admin')) {
+            abort(403, 'Only System Administrators may manage holidays.');
+        }
+
+        $this->validate([
+            'holidayDate' => 'required|date',
+            'holidayName' => 'required|string|max:150',
+            'holidayType' => 'required|in:REGULAR,SPECIAL_NON_WORKING',
+        ], [
+            'holidayDate.required' => 'Holiday date is required.',
+            'holidayName.required' => 'Holiday name is required.',
+        ]);
+
+        Holiday::updateOrCreate(
+            ['date' => $this->holidayDate],
+            [
+                'name' => trim($this->holidayName),
+                'type' => $this->holidayType,
+                'created_by_id' => auth()->id(),
+            ]
+        );
+
+        $this->holidayName = '';
+        $this->dispatch('toast', type: 'success', message: 'Holiday saved. Working-day aging will exclude this date.');
+    }
+
+    public function deleteHoliday(int $holidayId): void
+    {
+        if (!auth()->user()?->hasRole('System Admin')) {
+            abort(403, 'Only System Administrators may manage holidays.');
+        }
+
+        Holiday::whereKey($holidayId)->delete();
+        $this->dispatch('toast', type: 'info', message: 'Holiday removed from calendar.');
+    }
+
     public function render(EventCalendarService $service)
     {
         $user = auth()->user();
@@ -126,6 +193,18 @@ class EventsPortal extends Component
             ? Office::orderBy('name')->get(['id', 'name', 'acronym'])
             : collect();
 
+        // Holidays plotted across the visible calendar grid and for the selected year
+        $gridStart = $calendarDays[0]['date'] ?? $monthStartStr;
+        $gridEnd = $calendarDays[count($calendarDays) - 1]['date'] ?? $monthEndStr;
+        $holidaysByDate = Holiday::whereBetween('date', [$gridStart, $gridEnd])
+            ->orderBy('date')
+            ->get()
+            ->keyBy(fn (Holiday $h) => $h->date->format('Y-m-d'));
+
+        $yearHolidays = $user->hasRole('System Admin')
+            ? Holiday::whereYear('date', $this->year)->orderBy('date')->get()
+            : collect();
+
         return view('livewire.events.events-portal', [
             'monthLabel' => $monthLabel,
             'calendarDays' => $calendarDays,
@@ -136,6 +215,9 @@ class EventsPortal extends Component
             'activeEvent' => $activeEvent,
             'offices' => $offices,
             'canFilterOffices' => $canFilterOffices,
+            'isSystemAdmin' => $user->hasRole('System Admin'),
+            'holidaysByDate' => $holidaysByDate,
+            'yearHolidays' => $yearHolidays,
             'userOfficeLabel' => $user->office?->acronym ?? $user->office?->name ?? $user->employee?->office_division ?? 'My Office',
             'registryRoute' => $user->hasAnyRole(['System Admin', 'Procurement Officer']) ? 'procurement.admin' : 'procurement.portal',
         ]);
