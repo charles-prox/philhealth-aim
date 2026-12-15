@@ -52,23 +52,29 @@
                             @php
                                 $receivedItemCount = $trm->items->filter(fn ($i) => $i->isReceived())->count();
                                 $totalItemCount = $trm->items->count();
+                                $pendingAging = $trm->pending_receipt_aging_badge;
                             @endphp
-                            @if ($trm->received_at)
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                                    Received {{ $trm->received_at->format('M d') }}
-                                </span>
-                            @elseif ($trm->isPartiallyReceived())
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                                    Partial ({{ $receivedItemCount }}/{{ $totalItemCount }})
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                    Pending Receipt
-                                </span>
-                            @endif
+                            <div class="inline-flex flex-wrap items-center gap-1">
+                                @if ($trm->received_at)
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                        Received {{ $trm->received_at->format('M d') }}
+                                    </span>
+                                @elseif ($trm->isPartiallyReceived())
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                                        Partial ({{ $receivedItemCount }}/{{ $totalItemCount }})
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                        Pending Receipt
+                                    </span>
+                                @endif
+                                @if ($pendingAging)
+                                    <x-status-badges :badges="[$pendingAging]" />
+                                @endif
+                            </div>
                         </td>
                         <td class="p-table-cell-padding text-right">
                             <div class="flex items-center justify-end gap-1">

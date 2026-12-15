@@ -2,12 +2,20 @@
     'folder' => null,
     'badges' => null,
     'size' => 'sm',
+    'showAging' => true,
 ])
 
 @php
     $resolvedBadges = is_array($badges)
         ? $badges
         : ($folder instanceof \App\Models\ProcurementFolder ? $folder->status_badges : []);
+
+    if ($showAging && !is_array($badges) && $folder instanceof \App\Models\ProcurementFolder) {
+        $agingBadge = $folder->desk_aging;
+        if ($agingBadge) {
+            $resolvedBadges[] = $agingBadge;
+        }
+    }
 
     $pillSize = match ($size) {
         'xs' => 'px-2 py-0.5 text-[9px] gap-1',

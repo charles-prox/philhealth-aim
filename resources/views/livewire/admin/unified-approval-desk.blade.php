@@ -47,7 +47,7 @@ new #[Layout('layouts.app')] class extends Component
             ->values();
 
         $folders = $folderIds->isNotEmpty()
-            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office', 'currentSignatory', 'purchaseOrders'])
+            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office', 'currentSignatory', 'purchaseOrders', 'transmittals'])
                 ->withCount('quotations')
                 ->whereIn('id', $folderIds)
                 ->get()
@@ -237,9 +237,12 @@ new #[Layout('layouts.app')] class extends Component
                             <td class="p-table-cell-padding text-xs text-[#43474f]/70">{{ $task->created_at->format('M d, Y h:i A') }}</td>
                             <td class="p-table-cell-padding">
                                 @if($resolvedFolder)
-                                    @php
-                                        $taskBadges = $resolvedFolder->status_badges;
-                                        if ($activeTab === 'HISTORY') {
+                                    @if($activeTab === 'HISTORY')
+                                        @php
+                                            $taskBadges = $resolvedFolder->status_badges;
+                                            if ($resolvedFolder->desk_aging) {
+                                                $taskBadges[] = $resolvedFolder->desk_aging;
+                                            }
                                             array_unshift($taskBadges, [
                                                 'doc' => null,
                                                 'label' => $task->status === 'SIGNED' ? 'Signed' : 'Rejected',
@@ -249,9 +252,11 @@ new #[Layout('layouts.app')] class extends Component
                                                 'tooltip_detail' => 'Your review task on this document was marked ' . $task->status . '.',
                                                 'tooltip_meta' => $task->updated_at?->format('M d, Y h:i A'),
                                             ]);
-                                        }
-                                    @endphp
-                                    <x-status-badges :badges="$taskBadges" />
+                                        @endphp
+                                        <x-status-badges :badges="$taskBadges" />
+                                    @else
+                                        <x-status-badges :folder="$resolvedFolder" />
+                                    @endif
                                 @else
                                     <x-status-badges :badges="[[
                                         'doc' => null,

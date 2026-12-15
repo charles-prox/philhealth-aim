@@ -86,6 +86,16 @@ class Transmittal extends Model
         return $this->status === 'PARTIALLY_RECEIVED';
     }
 
+    /**
+     * Working-day aging badge for an incoming transmittal still awaiting receipt.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getPendingReceiptAgingBadgeAttribute(): ?array
+    {
+        return \App\Services\DocumentAgingService::forPendingTransmittal($this);
+    }
+
     public function getStageLabelAttribute(): string
     {
         return match ($this->stage) {

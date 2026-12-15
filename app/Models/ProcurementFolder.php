@@ -634,9 +634,10 @@ class ProcurementFolder extends Model
     public function transmittals()
     {
         return $this->belongsToMany(Transmittal::class, 'transmittal_items', 'procurement_folder_id', 'transmittal_id')
-            ->withPivot('item_remarks')
+            ->withPivot(['item_remarks', 'received_at', 'received_by_id', 'receive_status'])
             ->withTimestamps()
-            ->orderByDesc('transmittals.forwarded_at');
+            ->orderByDesc('transmittals.forwarded_at')
+            ->orderByDesc('transmittal_items.id');
     }
 
     public function office()
@@ -1081,6 +1082,16 @@ class ProcurementFolder extends Model
                 : ($this->approvedBy?->office_division ?: 'Approving Office'),
             default => $this->office_display_label !== '—' ? $this->office_display_label : null,
         };
+    }
+
+    /**
+     * Working-day aging metadata (on officer's desk or pending receipt) for this folder.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDeskAgingAttribute(): ?array
+    {
+        return \App\Services\DocumentAgingService::forFolder($this);
     }
 
     /**
