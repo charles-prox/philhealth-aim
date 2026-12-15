@@ -109,8 +109,43 @@
                                         <x-status-badges :folder="$folder" />
                                     </td>
                                     <td class="p-table-cell-padding text-right">
-                                        <div class="relative inline-block text-left" x-data="{ open: false, coords: { top: 0, left: 0 } }">
-                                            <button @click="open = !open; if(open) { let rect = $el.getBoundingClientRect(); coords.top = rect.bottom + window.scrollY; coords.left = rect.right - 240 + window.scrollX; }" 
+                                        <div class="relative inline-block text-left"
+                                             x-data="{
+                                                 open: false,
+                                                 top: 0,
+                                                 left: 0,
+                                                 place() {
+                                                     const rect = this.$refs.trigger.getBoundingClientRect();
+                                                     const menu = this.$refs.menu;
+                                                     const menuW = menu ? (menu.offsetWidth || 240) : 240;
+                                                     const menuH = menu ? (menu.offsetHeight || 260) : 260;
+                                                     const pad = 12;
+                                                     const gap = 6;
+                                                     let top;
+                                                     if (rect.bottom + gap + menuH <= window.innerHeight - pad) {
+                                                         top = rect.bottom + gap;
+                                                     } else if (rect.top - gap - menuH >= pad) {
+                                                         top = rect.top - gap - menuH;
+                                                     } else {
+                                                         top = Math.max(pad, window.innerHeight - menuH - pad);
+                                                     }
+                                                     const left = Math.max(pad, Math.min(rect.right - menuW, window.innerWidth - menuW - pad));
+                                                     this.top = top;
+                                                     this.left = left;
+                                                 },
+                                                 toggle() {
+                                                     this.open = !this.open;
+                                                     if (this.open) {
+                                                         this.place();
+                                                         this.$nextTick(() => this.place());
+                                                     }
+                                                 }
+                                             }"
+                                             @resize.window="if (open) place()"
+                                             @scroll.window="if (open) place()">
+                                            <button type="button"
+                                                    x-ref="trigger"
+                                                    @click="toggle()"
                                                     class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all flex items-center justify-center" 
                                                     title="Actions">
                                                 <x-icon name="more_vert" class="text-[20px]" />
@@ -118,15 +153,17 @@
                                             
                                             <template x-teleport="body">
                                                 <div x-show="open"
+                                                     x-ref="menu"
                                                      @click.outside="open = false"
-                                                     x-transition:enter="transition ease-out duration-200"
+                                                     @keydown.escape.window="open = false"
+                                                     x-transition:enter="transition ease-out duration-150"
                                                      x-transition:enter-start="opacity-0 scale-95"
                                                      x-transition:enter-end="opacity-100 scale-100"
                                                      x-transition:leave="transition ease-in duration-75"
                                                      x-transition:leave-start="opacity-100 scale-100"
                                                      x-transition:leave-end="opacity-0 scale-95"
-                                                     class="absolute z-[99999] w-60 rounded-xl shadow-lg bg-white border border-[#c3c6d1]"
-                                                     :style="`top: ${coords.top}px; left: ${coords.left}px; display: none;`"
+                                                     class="fixed z-[99999] w-60 max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar rounded-xl shadow-xl bg-white border border-[#c3c6d1]"
+                                                     :style="`top: ${top}px; left: ${left}px; display: none;`"
                                                      @click="open = false">
                                                     <div class="p-1.5 space-y-1 text-left">
                                                         {{-- View PR Details --}}
