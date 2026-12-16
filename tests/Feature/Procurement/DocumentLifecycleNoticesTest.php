@@ -162,24 +162,33 @@ test('postponeEvent updates event dates and generates Notice of Postponement wit
 
     Storage::disk('secure_procurement')->assertExists($result['notice_attachment']->file_path);
 
-    // Verify rendered HTML includes both End-User and Head of Office signature blocks
+    // Verify rendered HTML matches official PhilHealth memo format with repeating header/footer and exact signatories
+    $sigs = $service->resolveNoticeSignatories($folder, false);
     $html = view('pdf.templates.notice-postponement', [
         'folder' => $folder,
         'oldDatesLabel' => 'Dec 20, 2026',
         'newDatesLabel' => 'Jan 14 – Jan 15, 2027',
         'reason' => 'Typhoon warning advisory; moved to January.',
         'activeOrders' => collect(),
-        'endUser' => $service->resolveEndUserForFolder($folder),
+        'endUser' => $sigs['preparedBy'],
+        'endorsedBy' => $sigs['endorsedBy'],
+        'budgetOfficer' => $sigs['budgetOfficer'],
+        'gsuHead' => $sigs['gsuHead'],
         'officeHead' => $service->resolveOfficeHeadForFolder($folder),
         'noticeDate' => 'December 17, 2026',
     ])->render();
 
     expect($html)
-        ->toContain('NOTICE OF EVENT POSTPONEMENT')
-        ->toContain('Anna Enduser')
-        ->toContain('Director Head Office')
-        ->toContain('Requested / Prepared By (End-User)')
-        ->toContain('Endorsed / Approved By (Head of Office)');
+        ->toContain('aim-header-fixed')
+        ->toContain('aim-footer-fixed')
+        ->toContain('FOR')
+        ->toContain('THRU')
+        ->toContain('SUBJECT')
+        ->toContain('Prepared by:')
+        ->toContain('Endorsed by:')
+        ->toContain('Noted by:')
+        ->toContain('Approved by:')
+        ->toContain('Anna Enduser');
 });
 
 test('cancelProcurement enforces stage-gated rules, generates Cancellation Notice with End-User and Head of Office signatures, and preserves cancelled POs', function () {
@@ -245,21 +254,28 @@ test('cancelProcurement enforces stage-gated rules, generates Cancellation Notic
 
     Storage::disk('secure_procurement')->assertExists($result['notice_attachment']->file_path);
 
+    $poSigs = $service->resolveNoticeSignatories($folder, true);
     $html = view('pdf.templates.notice-cancellation', [
         'folder' => $folder,
         'reason' => 'Regional Summit formally cancelled per Memorandum.',
         'isPoCancellation' => true,
         'cancelledPoNumbers' => ['2612P-303'],
-        'endUser' => $service->resolveEndUserForFolder($folder),
+        'endUser' => $poSigs['preparedBy'],
+        'endorsedBy' => $poSigs['endorsedBy'],
+        'budgetOfficer' => $poSigs['budgetOfficer'],
+        'gsuHead' => $poSigs['gsuHead'],
         'officeHead' => $service->resolveOfficeHeadForFolder($folder),
         'noticeDate' => 'December 17, 2026',
     ])->render();
 
     expect($html)
-        ->toContain('NOTICE OF PURCHASE / JOB ORDER CANCELLATION')
+        ->toContain('aim-header-fixed')
+        ->toContain('aim-footer-fixed')
+        ->toContain('Request for Cancellation of Order(s) 2612P-303')
         ->toContain('Anna Enduser')
         ->toContain('Director Head Office')
-        ->toContain('2612P-303');
+        ->toContain('Noted by:')
+        ->toContain('Approved by:');
 });
 
 test('recordSupplierRefusal cancels unacknowledged PO, logs supplier incident, and promotes 2nd lowest bidder to Amended AOC', function () {

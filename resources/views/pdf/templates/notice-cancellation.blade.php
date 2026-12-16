@@ -2,252 +2,232 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $isPoCancellation ? 'Notice of PO/JO Cancellation' : 'Request / Notice of PR Cancellation' }}</title>
+    <title>{{ $isPoCancellation ? 'Notice of PO/JO Cancellation' : 'Request for Cancellation of Purchase Request' }}</title>
     <style>
         @include('pdf.partials.gelasio-font')
-        @page { margin: 18mm 18mm 22mm 18mm; }
+
+        @page {
+            size: A4;
+            margin: 0.35in 0.5in 0.35in 0.5in;
+        }
+
+        * { box-sizing: border-box; }
+
         body {
             font-family: 'Gelasio', Georgia, serif;
-            color: #111827;
-            font-size: 11px;
-            line-height: 1.5;
+            color: #000;
+            font-size: 12px;
+            line-height: 1.55;
             margin: 0;
             padding: 0;
+            background: #fff;
         }
-        .header {
-            text-align: center;
-            border-bottom: 2px solid #001e40;
-            padding-bottom: 10px;
+
+        @include('pdf.partials.official-header-footer-css')
+
+        .letter-body {
+            padding: 6px 14px 10px 14px;
+        }
+        .letter-date {
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
             margin-bottom: 18px;
         }
-        .header-sub { font-size: 9.5px; letter-spacing: 0.4px; color: #374151; }
-        .header-main { font-size: 13px; font-weight: bold; color: #001e40; margin-top: 2px; }
-        .doc-title {
-            text-align: center;
-            font-size: 13px;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            color: #991b1b;
-            margin: 14px 0 16px 0;
-        }
-        .meta-table {
+        .memo-table {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 14px;
-            font-size: 10.5px;
         }
-        .meta-table td {
-            padding: 4px 6px;
+        .memo-table td {
             vertical-align: top;
+            padding: 4px 0;
+            font-size: 12px;
+            line-height: 1.45;
         }
-        .meta-label {
-            width: 24%;
+        .memo-label {
+            width: 15%;
             font-weight: bold;
-            color: #374151;
+            letter-spacing: 0.3px;
         }
-        .box {
-            border: 1px solid #d1d5db;
-            background: #f9fafb;
-            padding: 10px 12px;
-            margin: 12px 0 16px 0;
-            border-radius: 4px;
-        }
-        .box-title {
-            font-size: 9.5px;
+        .memo-colon {
+            width: 4%;
             font-weight: bold;
-            text-transform: uppercase;
-            color: #001e40;
-            margin-bottom: 4px;
+            text-align: center;
         }
-        .sig-grid {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 26px;
+        .memo-value {
+            width: 81%;
         }
-        .sig-grid td {
-            width: 50%;
-            vertical-align: top;
-            padding: 8px 14px 18px 0;
+        .memo-rule {
+            border: none;
+            border-top: 2px solid #000;
+            margin: 8px 0 18px 0;
         }
-        .sig-role {
-            font-size: 9.5px;
-            font-weight: bold;
-            text-transform: uppercase;
-            color: #4b5563;
-            margin-bottom: 30px;
+        .prose p {
+            margin: 0 0 12px 0;
+            text-align: justify;
         }
-        .sig-line {
-            border-top: 1px solid #111827;
-            padding-top: 4px;
-            width: 88%;
+        .ref-list {
+            margin: 8px 0 14px 18px;
+            padding: 0;
+            font-size: 11.5px;
+        }
+        .ref-list li {
+            margin-bottom: 3px;
+        }
+        .sig-stack {
+            margin-top: 22px;
+        }
+        .sig-block {
+            margin-bottom: 20px;
+            page-break-inside: avoid;
+        }
+        .sig-label {
+            font-size: 11.5px;
+            margin-bottom: 28px;
         }
         .sig-name {
-            font-size: 11px;
+            font-size: 12px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #001e40;
+            line-height: 1.25;
         }
         .sig-desig {
-            font-size: 9.5px;
-            color: #374151;
+            font-size: 11px;
+            line-height: 1.3;
         }
-        .footer-fixed {
-            margin-top: 28px;
-            border-top: 1px solid #d1d5db;
-            padding-top: 8px;
-            font-size: 8.5px;
-            color: #4b5563;
+        .sig-two-col {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 22px;
+        }
+        .sig-two-col td {
+            width: 50%;
+            vertical-align: top;
+            padding: 0 18px 22px 0;
         }
     </style>
 </head>
 <body>
     @php
-        $securityCode = 'TRK-' . strtoupper(substr(md5((string) $folder->id), 0, 12));
-        $securityBarcodeSvg = \App\Services\BarcodeService::renderCode128Svg($securityCode, 1, 22);
         $refNo = $folder->pr_number ?: $folder->tracking_number;
+        $endorsed = $endorsedBy ?? $officeHead ?? $endUser;
+        $budget = $budgetOfficer ?? ['name' => 'Budget Officer', 'designation' => 'Budget Officer, Comptrollership Unit'];
+        $gsu = $gsuHead ?? ['name' => 'Head, General Services Unit', 'designation' => 'Head, General Services Unit'];
     @endphp
 
-    <div class="header">
-        <div class="header-sub">Republic of the Philippines</div>
-        <div class="header-main">PHILIPPINE HEALTH INSURANCE CORPORATION</div>
-        <div class="header-sub">PhilHealth Regional Office X · Cagayan de Oro City</div>
-    </div>
+    @include('pdf.partials.official-header')
+    @include('pdf.partials.official-footer', ['folder' => $folder])
 
-    <div class="doc-title">
-        {{ $isPoCancellation ? 'NOTICE OF PURCHASE / JOB ORDER CANCELLATION' : 'REQUEST & NOTICE OF PURCHASE REQUEST CANCELLATION' }}
-    </div>
-
-    <table class="meta-table">
-        <tr>
-            <td class="meta-label">Date:</td>
-            <td>{{ $noticeDate }}</td>
-        </tr>
-        <tr>
-            <td class="meta-label">TO:</td>
-            <td>
-                <strong>{{ $folder->approvedBy?->fullname ?? 'Approving Officer' }}</strong>
-                @if($folder->approvedBy?->designation)
-                    ({{ $folder->approvedBy->designation }})
-                @endif
-                <br>Thru: <strong>General Services Unit — Procurement Officer</strong>
-            </td>
-        </tr>
-        <tr>
-            <td class="meta-label">FROM:</td>
-            <td>
-                <strong>{{ $endUser['office'] }}</strong>
-            </td>
-        </tr>
-        <tr>
-            <td class="meta-label">SUBJECT:</td>
-            <td>
-                <strong>
-                    Cancellation of {{ $isPoCancellation ? 'Order(s) ' . implode(', ', $cancelledPoNumbers) . ' / ' : '' }}Purchase Request No. {{ $refNo }}
-                </strong>
-            </td>
-        </tr>
-    </table>
-
-    <p>
-        This is to formally request and serve notice of the <strong>CANCELLATION</strong> of the procurement transaction detailed below, effective <strong>{{ $noticeDate }}</strong>:
-    </p>
-
-    <div class="box">
-        <div class="box-title">Transaction Reference</div>
-        <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+    <table class="aim-layout-table">
+        <thead>
             <tr>
-                <td style="width: 28%; padding: 2px 0;"><strong>PR / Tracking No.:</strong></td>
-                <td>{{ $refNo }} ({{ $folder->tracking_number }})</td>
+                <td><div class="aim-header-space"></div></td>
             </tr>
-            @if(!empty($cancelledPoNumbers))
-                <tr>
-                    <td style="padding: 2px 0;"><strong>Cancelled PO / JO No.:</strong></td>
-                    <td>{{ implode(', ', $cancelledPoNumbers) }}</td>
-                </tr>
-            @endif
+        </thead>
+        <tbody>
             <tr>
-                <td style="padding: 2px 0;"><strong>Request Type / Category:</strong></td>
-                <td>{{ $folder->request_type_label }} · {{ $folder->procurement_category ?: '—' }}</td>
-            </tr>
-            <tr>
-                <td style="padding: 2px 0;"><strong>Purpose:</strong></td>
-                <td>{{ $folder->overall_purpose ?: '—' }}</td>
-            </tr>
-            <tr>
-                <td style="padding: 2px 0;"><strong>Total Estimated Amount:</strong></td>
-                <td><strong>PHP {{ number_format($folder->total_amount, 2) }}</strong></td>
-            </tr>
-            @if($folder->philgeps_reference_number)
-                <tr>
-                    <td style="padding: 2px 0;"><strong>MPhilGEPS Post Ref.:</strong></td>
-                    <td>{{ $folder->philgeps_reference_number }} <em>(For MPhilGEPS Cancellation Notice posting)</em></td>
-                </tr>
-            @endif
-        </table>
-    </div>
+                <td>
+                    <div class="letter-body">
+                        <div class="letter-date">{{ strtoupper($noticeDate) }}</div>
 
-    <div class="box" style="background: #fef2f2; border-color: #fecaca;">
-        <div class="box-title" style="color: #991b1b;">Justification / Reason for Cancellation</div>
-        <div>{{ $reason }}</div>
-    </div>
+                        <table class="memo-table">
+                            <tr>
+                                <td class="memo-label">FOR</td>
+                                <td class="memo-colon">:</td>
+                                <td class="memo-value">
+                                    <strong>{{ strtoupper($gsu['name']) }}</strong><br>
+                                    {{ $gsu['designation'] }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="memo-label">THRU</td>
+                                <td class="memo-colon">:</td>
+                                <td class="memo-value">
+                                    <strong>{{ strtoupper($budget['name']) }}</strong><br>
+                                    {{ $budget['designation'] }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="memo-label">SUBJECT</td>
+                                <td class="memo-colon">:</td>
+                                <td class="memo-value">
+                                    <strong>
+                                        {{ $isPoCancellation
+                                            ? 'Request for Cancellation of Order(s) ' . implode(', ', $cancelledPoNumbers) . ' / PR No. ' . $refNo
+                                            : 'Request for Cancellation of Purchase Request No. ' . $refNo }}
+                                    </strong>
+                                </td>
+                            </tr>
+                        </table>
 
-    <p>
-        Accordingly, all reserved COB/APP budget allocations associated with this request shall be released, and this document together with all prior procurement records shall be retained in the official procurement folder for COA audit purposes.
-    </p>
+                        <hr class="memo-rule">
 
-    {{-- Mandatory End-User & Head of Office Signatures --}}
-    <table class="sig-grid">
-        <tr>
-            <td>
-                <div class="sig-role">Requested / Prepared By (End-User):</div>
-                <div class="sig-line">
-                    <div class="sig-name">{{ $endUser['name'] }}</div>
-                    <div class="sig-desig">{{ $endUser['designation'] }}</div>
-                    <div class="sig-desig">{{ $endUser['office'] }}</div>
-                </div>
-            </td>
-            <td>
-                <div class="sig-role">Endorsed / Concurred By (Head of Office):</div>
-                <div class="sig-line">
-                    <div class="sig-name">{{ $officeHead['name'] }}</div>
-                    <div class="sig-desig">{{ $officeHead['designation'] }}</div>
-                    <div class="sig-desig">{{ $officeHead['office'] }}</div>
-                </div>
-            </td>
-        </tr>
-        <tr>
-            <td>
-                <div class="sig-role">Noted By (GSU Procurement):</div>
-                <div class="sig-line">
-                    <div class="sig-name">Procurement Officer</div>
-                    <div class="sig-desig">General Services Unit (GSU)</div>
-                </div>
-            </td>
-            <td>
-                <div class="sig-role">Approved For Cancellation By:</div>
-                <div class="sig-line">
-                    <div class="sig-name">{{ $folder->approvedBy?->fullname ?? 'Approving Officer' }}</div>
-                    <div class="sig-desig">{{ $folder->approvedBy?->designation ?? 'Approving Authority' }}</div>
-                </div>
-            </td>
-        </tr>
-    </table>
+                        <div class="prose">
+                            <p>
+                                Respectfully requesting the formal <strong>cancellation</strong> of
+                                {{ $isPoCancellation ? 'Purchase / Job Order No. ' . implode(', ', $cancelledPoNumbers) . ' under ' : '' }}<strong>Purchase Request No. {{ $refNo }}</strong>
+                                ({{ $folder->overall_purpose ?: '—' }}) from <strong>{{ $endUser['office'] }}</strong>, with a total estimated amount of
+                                <strong>PHP {{ number_format($folder->total_amount, 2) }}</strong>.
+                            </p>
 
-    <div class="footer-fixed">
-        <table style="width: 100%; border-collapse: collapse;">
-            <tr>
-                <td style="vertical-align: bottom;">
-                    PhilHealth AIM · Official Cancellation Notice · Generated {{ now()->format('M d, Y h:i A') }}
-                </td>
-                <td style="text-align: right; vertical-align: bottom;">
-                    <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 2px 5px; background: #fff;">
-                        <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
-                        <div style="font-family: 'Courier New', monospace; font-size: 7px; font-weight: bold; color: #111827;">{{ $securityCode }}</div>
+                            <p>
+                                <strong>Reason / Justification:</strong> {{ $reason }}
+                            </p>
+
+                            <ul class="ref-list">
+                                <li><strong>PR / Tracking No.:</strong> {{ $refNo }} ({{ $folder->tracking_number }})</li>
+                                @if(!empty($cancelledPoNumbers))
+                                    <li><strong>Cancelled PO / JO No.:</strong> {{ implode(', ', $cancelledPoNumbers) }}</li>
+                                @endif
+                                <li><strong>Request Type / Category:</strong> {{ $folder->request_type_label }} — {{ $folder->procurement_category ?: '—' }}</li>
+                                @if($folder->philgeps_reference_number)
+                                    <li><strong>MPhilGEPS Posting Ref. No.:</strong> {{ $folder->philgeps_reference_number }} (for MPhilGEPS cancellation notice)</li>
+                                @endif
+                            </ul>
+
+                            <p>
+                                In view of the foregoing, it is respectfully requested that all reserved COB/APP budget allocations for this request be released accordingly, while retaining this notice and all prior procurement records in the official folder for audit purposes.
+                            </p>
+
+                            <p>For your favorable consideration and approval.</p>
+                        </div>
+
+                        <table class="sig-two-col">
+                            <tr>
+                                <td>
+                                    <div class="sig-label">Prepared by:</div>
+                                    <div class="sig-name">{{ $endUser['name'] }}</div>
+                                    <div class="sig-desig">{{ $endUser['designation'] }}</div>
+                                </td>
+                                <td>
+                                    <div class="sig-label">Endorsed by:</div>
+                                    <div class="sig-name">{{ $endorsed['name'] }}</div>
+                                    <div class="sig-desig">{{ $endorsed['designation'] }}</div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="sig-label">Noted by:</div>
+                                    <div class="sig-name">{{ $budget['name'] }}</div>
+                                    <div class="sig-desig">{{ $budget['designation'] }}</div>
+                                </td>
+                                <td>
+                                    <div class="sig-label">Approved by:</div>
+                                    <div class="sig-name">{{ $gsu['name'] }}</div>
+                                    <div class="sig-desig">{{ $gsu['designation'] }}</div>
+                                </td>
+                            </tr>
+                        </table>
                     </div>
                 </td>
             </tr>
-        </table>
-    </div>
+        </tbody>
+        <tfoot>
+            <tr>
+                <td><div class="aim-footer-space"></div></td>
+            </tr>
+        </tfoot>
+    </table>
 </body>
 </html>

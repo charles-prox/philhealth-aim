@@ -157,8 +157,16 @@
             page-break-before: always;
         }
 
+        .po-page-sheet {
+            min-height: 274mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
         .page-footer {
-            margin-top: 8px;
+            margin-top: auto;
+            padding-top: 8px;
             font-size: 8.5px;
         }
     </style>
@@ -172,6 +180,7 @@
     $philhealthLogo = $toBase64(public_path('images/philhealth-log.png'));
     $bagongLogo = $toBase64(public_path('images/bagong-pilipinas-logo.png'));
     $addressLogo = $toBase64(public_path('images/philhealth-header-address.png'));
+    $footerLogo = $toBase64(public_path('images/footer-logo.png'));
 
     $supplier = $po->supplier;
     $awardedQuotItems = collect();
@@ -230,9 +239,8 @@
 @endphp
 
 @foreach ([1, 2] as $pageNum)
-    @if ($pageNum === 2)
-        <div class="page-break"></div>
-    @endif
+    <div class="po-page-sheet {{ $pageNum === 2 ? 'page-break' : '' }}">
+    <div>
 
     {{-- Official Letterhead --}}
     <table class="header-table">
@@ -461,20 +469,26 @@
         </table>
     </div>
 
+    </div>
+
     <div class="page-footer">
         <table style="width: 100%; border-collapse: collapse;">
             <tr>
-                <td style="width: 33%;"></td>
-                <td style="width: 34%; text-align: center;">Page {{ $pageNum }} of 2 pages</td>
-                <td style="width: 33%; text-align: right;">
+                <td style="width: 33%; text-align: left; vertical-align: bottom;">
+                    @if ($footerLogo)
+                        <img src="data:image/png;base64,{{ $footerLogo }}" style="height: 46px; width: auto;" alt="Accreditation Logo">
+                    @endif
+                </td>
+                <td style="width: 34%; text-align: center; vertical-align: bottom;">Page {{ $pageNum }} of 2 pages</td>
+                <td style="width: 33%; text-align: right; vertical-align: bottom;">
                     <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 2px 5px; background: #fff;">
-                        <div style="font-size: 5.5px; font-weight: bold; letter-spacing: 0.4px; color: #111827;">SYSTEM SECURITY CODE</div>
                         <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
                         <div style="font-family: 'Courier New', monospace; font-size: 6.5px; font-weight: bold; color: #111827;">{{ $securityCode }}</div>
                     </div>
                 </td>
             </tr>
         </table>
+    </div>
     </div>
 @endforeach
 

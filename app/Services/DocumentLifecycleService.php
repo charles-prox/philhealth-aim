@@ -71,6 +71,56 @@ class DocumentLifecycleService
     }
 
     /**
+     * Resolve the full signatory chain for Cancellation / Postponement Notices:
+     * - Prepared by: End-User / Creator
+     * - Endorsed by: If PR -> PR Requested/Prepared By; If PO/JO -> Head of Office of End-User
+     * - Noted by: Budget Officer
+     * - Approved by: GSU Head
+     *
+     * @return array{preparedBy: array{name: string, designation: string, office: string}, endorsedBy: array{name: string, designation: string, office: string}, budgetOfficer: array{name: string, designation: string}, gsuHead: array{name: string, designation: string}}
+     */
+    public function resolveNoticeSignatories(ProcurementFolder $folder, bool $isPoStage): array
+    {
+        $folder->loadMissing(['office.parent', 'creator.employee', 'requestedBy', 'recommendedBy']);
+        $officeName = $folder->office?->name ?? $folder->requesting_unit ?? 'Requesting Office';
+
+        $preparedBy = $this->resolveEndUserForFolder($folder);
+
+        if ($isPoStage) {
+            $endorsedBy = $this->resolveOfficeHeadForFolder($folder);
+        } else {
+            $reqEmp = $folder->requestedBy ?? $folder->creator?->employee;
+            $endorsedBy = [
+                'name' => $reqEmp?->fullname ?? $preparedBy['name'],
+                'designation' => $folder->requested_by_designation ?: ($reqEmp?->designation ?: $preparedBy['designation']),
+                'office' => $officeName,
+            ];
+        }
+
+        $budgetId = SignatoryRegistry::getActiveSignatoryFor('BUDGET_OFFICER');
+        $budgetEmp = $budgetId ? Employee::find($budgetId) : null;
+
+        $gsuOfficeId = Office::where('acronym', 'GSU')->value('id');
+        $gsuHeadId = $gsuOfficeId
+            ? (SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOfficeId) ?: SignatoryRegistry::getActiveSignatoryFor('GSU_HEAD'))
+            : SignatoryRegistry::getActiveSignatoryFor('GSU_HEAD');
+        $gsuHeadEmp = $gsuHeadId ? Employee::find($gsuHeadId) : null;
+
+        return [
+            'preparedBy' => $preparedBy,
+            'endorsedBy' => $endorsedBy,
+            'budgetOfficer' => [
+                'name' => $budgetEmp?->fullname ?? 'Budget Officer',
+                'designation' => $budgetEmp?->designation ?: 'Budget Officer, Comptrollership Unit',
+            ],
+            'gsuHead' => [
+                'name' => $gsuHeadEmp?->fullname ?? 'Head, General Services Unit',
+                'designation' => $gsuHeadEmp?->designation ?: 'Head, General Services Unit',
+            ],
+        ];
+    }
+
+    /**
      * Resolve the End-User / Creator signatory block details for generated notices.
      *
      * @return array{name: string, designation: string, office: string}
@@ -623,12 +673,17 @@ class DocumentLifecycleService
         $prefix = $isPoCancellation ? 'NOTICE_PO_CANCELLATION' : 'NOTICE_PR_CANCELLATION';
         $pdfPath = "{$folderDir}/notices/{$prefix}_{$folder->id}_{$stamp}.pdf";
 
+        $signatories = $this->resolveNoticeSignatories($folder, $isPoCancellation);
+
         Pdf::view('pdf.templates.notice-cancellation', [
             'folder' => $folder,
             'reason' => $reason,
             'isPoCancellation' => $isPoCancellation,
             'cancelledPoNumbers' => $cancelledPoNumbers,
-            'endUser' => $this->resolveEndUserForFolder($folder),
+            'endUser' => $signatories['preparedBy'],
+            'endorsedBy' => $signatories['endorsedBy'],
+            'budgetOfficer' => $signatories['budgetOfficer'],
+            'gsuHead' => $signatories['gsuHead'],
             'officeHead' => $this->resolveOfficeHeadForFolder($folder),
             'noticeDate' => now()->format('F d, Y'),
         ])->format('a4')->save($disk->path($pdfPath));
@@ -660,13 +715,19 @@ class DocumentLifecycleService
         $stamp = now()->format('Ymd_His');
         $pdfPath = "{$folderDir}/notices/NOTICE_POSTPONEMENT_{$folder->id}_{$stamp}.pdf";
 
+        $isPoStage = $activeOrders && $activeOrders->isNotEmpty();
+        $signatories = $this->resolveNoticeSignatories($folder, $isPoStage);
+
         Pdf::view('pdf.templates.notice-postponement', [
             'folder' => $folder,
             'oldDatesLabel' => $oldDatesLabel,
             'newDatesLabel' => $newDatesLabel,
             'reason' => $reason,
             'activeOrders' => $activeOrders,
-            'endUser' => $this->resolveEndUserForFolder($folder),
+            'endUser' => $signatories['preparedBy'],
+            'endorsedBy' => $signatories['endorsedBy'],
+            'budgetOfficer' => $signatories['budgetOfficer'],
+            'gsuHead' => $signatories['gsuHead'],
             'officeHead' => $this->resolveOfficeHeadForFolder($folder),
             'noticeDate' => now()->format('F d, Y'),
         ])->format('a4')->save($disk->path($pdfPath));

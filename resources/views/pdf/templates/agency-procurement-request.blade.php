@@ -54,7 +54,16 @@
             line-height: 1.3;
             color: #000;
             margin: 0;
-            padding: 0;
+            padding: 0 0 60px 0;
+        }
+
+        .apr-footer-fixed {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #fff;
+            padding-top: 4px;
         }
 
         .outer-box {
@@ -328,23 +337,24 @@
     </div>
 </div>
 
-<table style="width: 100%; border-collapse: collapse; margin-top: 8px;">
-    <tr>
-        <td style="font-size: 8px; color: #374151;">
-            P.R. No.: <strong>{{ $folder->pr_number ?: $folder->tracking_number }}</strong>
-            @if (!$isBlank && $folder->apr_is_urgent)
-                · <strong>KALIWAAN / URGENT</strong>
-            @endif
-        </td>
-        <td style="text-align: right;">
-            <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 2px 5px; background: #fff;">
-                <div style="font-size: 5.5px; font-weight: bold; letter-spacing: 0.4px; color: #111827;">SYSTEM SECURITY CODE</div>
-                <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
-                <div style="font-family: 'Courier New', monospace; font-size: 6.5px; font-weight: bold; color: #111827;">{{ $securityCode }}</div>
-            </div>
-        </td>
-    </tr>
-</table>
+<div class="apr-footer-fixed">
+    <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+            <td style="font-size: 8px; color: #374151; vertical-align: bottom;">
+                P.R. No.: <strong>{{ $folder->pr_number ?: $folder->tracking_number }}</strong>
+                @if (!$isBlank && $folder->apr_is_urgent)
+                    · <strong>KALIWAAN / URGENT</strong>
+                @endif
+            </td>
+            <td style="text-align: right; vertical-align: bottom;">
+                <div style="display: inline-block; text-align: center; border: 1px solid #374151; padding: 2px 5px; background: #fff;">
+                    <div style="display: inline-block;">{!! $securityBarcodeSvg !!}</div>
+                    <div style="font-family: 'Courier New', monospace; font-size: 6.5px; font-weight: bold; color: #111827;">{{ $securityCode }}</div>
+                </div>
+            </td>
+        </tr>
+    </table>
+</div>
 
 </body>
 </html>
