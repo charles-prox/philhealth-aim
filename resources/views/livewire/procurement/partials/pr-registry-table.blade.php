@@ -203,6 +203,21 @@
                                                             <span>View Audit Trail</span>
                                                         </button>
 
+                                                        @if(!$isReadOnly && !in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                            @if(!empty($folder->resolved_event_dates))
+                                                                <button wire:click="openPostponeModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="event_repeat" class="text-[18px]" />
+                                                                    <span>Postpone / Reschedule Event</span>
+                                                                </button>
+                                                            @endif
+                                                            @if($folder->status !== 'PO_RELEASED' || auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer']))
+                                                                <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="cancel" class="text-[18px]" />
+                                                                    <span>Cancel PR &amp; Generate Notice</span>
+                                                                </button>
+                                                            @endif
+                                                        @endif
+
                                                         @if(!$isReadOnly)
                                                             @if(($folder->status === 'ROUTING' && is_null($folder->recommended_signed_at)) || $folder->status === 'SUBMITTED_TO_GSU')
                                                                 <div class="h-px bg-[#eeedf2] my-1"></div>

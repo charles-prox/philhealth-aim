@@ -180,6 +180,10 @@ class ProcurementFolder extends Model
         'tracking_number',
         'rfq_control_no',
         'status',
+        'revision_no',
+        'cancellation_reason',
+        'cancelled_at',
+        'cancelled_by_id',
         'overall_purpose',
         'requesting_unit',
         'google_form_id',
@@ -213,6 +217,8 @@ class ProcurementFolder extends Model
         'philgeps_award_reference_number',
         'philgeps_awarded_at',
         'philgeps_awarded_by_id',
+        'philgeps_cancelled_at',
+        'philgeps_cancellation_ref',
         'gsu_received_at',
         'gsu_received_by_id',
         'cu_received_at',
@@ -299,6 +305,8 @@ class ProcurementFolder extends Model
         'returned_to_procurement_at' => 'datetime',
         'philgeps_posted_at' => 'datetime',
         'philgeps_awarded_at' => 'datetime',
+        'cancelled_at' => 'datetime',
+        'philgeps_cancelled_at' => 'datetime',
     ];
 
     public const PHILGEPS_THRESHOLD = 50000.00;
@@ -577,10 +585,15 @@ class ProcurementFolder extends Model
         $this->loadMissing(['prItems', 'quotations.supplier', 'quotations.items', 'purchaseOrders']);
 
         $grouped = [];
-        $ordersBySupplier = $this->purchaseOrders->keyBy('supplier_id');
+        $ordersBySupplier = $this->purchaseOrders
+            ->reject(fn ($po) => $po->isCancelled())
+            ->keyBy('supplier_id');
 
         foreach ($this->prItems as $prItem) {
             foreach ($this->quotations as $quotation) {
+                if (!$quotation->isActive()) {
+                    continue;
+                }
                 $awardedQi = $quotation->items->first(
                     fn ($qi) => (string) $qi->pr_item_id === (string) $prItem->id && $qi->is_awarded
                 );
@@ -1101,6 +1114,7 @@ class ProcurementFolder extends Model
             'PO_RELEASED' => $this->order_document_type === 'JO' ? 'JO Released' : 'PO Released',
             'CANCELLED' => 'Cancelled',
             'CANCELLED_BY_USER' => 'Cancelled by Creator',
+            'PO_CANCELLED' => 'PO / JO Cancelled',
         ];
 
         return $statuses[$this->status] ?? str_replace('_', ' ', $this->status);
@@ -1468,13 +1482,19 @@ class ProcurementFolder extends Model
                     'tooltip_detail' => $subtext ? "Returned to: {$subtext}" : 'Returned to creator for missing compliance documents.',
                     'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
                 ],
-                'CANCELLED', 'CANCELLED_BY_USER' => [
-                    'doc' => 'PR',
+                'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED' => [
+                    'doc' => $status === 'PO_CANCELLED' ? $orderType : 'PR',
                     'label' => 'Cancelled',
                     'icon' => 'cancel',
                     'tone' => 'red',
-                    'tooltip_title' => $status === 'CANCELLED_BY_USER' ? 'PR — Cancelled by Creator' : 'PR — Cancelled',
-                    'tooltip_detail' => 'This Purchase Request has been cancelled and archived.',
+                    'tooltip_title' => match ($status) {
+                        'CANCELLED_BY_USER' => 'PR — Cancelled by Creator',
+                        'PO_CANCELLED' => "{$orderType} — Cancelled",
+                        default => 'PR — Cancelled',
+                    },
+                    'tooltip_detail' => $this->cancellation_reason
+                        ? "Reason: {$this->cancellation_reason}"
+                        : 'This procurement request has been cancelled and archived.',
                     'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
                 ],
                 default => [
@@ -1796,6 +1816,13 @@ class ProcurementFolder extends Model
             GenerateProcurementDocumentsJob::dispatchSync($this);
             app(TransmittalService::class)->notifyReadyToForward($this->fresh());
         }
+    }
+
+    public function revisions()
+    {
+        return $this->hasMany(ProcurementRevision::class, 'procurement_folder_id')
+            ->orderByDesc('revision_no')
+            ->orderByDesc('id');
     }
 
     public function logs()

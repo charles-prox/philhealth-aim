@@ -329,6 +329,9 @@ class CanvassAndAocWorkspace extends Component
         foreach ($this->folder->nonAprPrItems() as $item) {
             $awardedQi = null;
             foreach ($this->folder->quotations as $quotation) {
+                if (!$quotation->isActive()) {
+                    continue;
+                }
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
                 if ($qi && $qi->is_awarded) {
                     $awardedQi = $qi;
@@ -358,6 +361,9 @@ class CanvassAndAocWorkspace extends Component
         foreach ($this->folder->nonAprPrItems() as $item) {
             $best = null;
             foreach ($this->folder->quotations as $quotation) {
+                if (!$quotation->isActive()) {
+                    continue;
+                }
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
                 if (!$qi || (float) $qi->unit_price <= 0) {
                     continue;
@@ -732,6 +738,9 @@ class CanvassAndAocWorkspace extends Component
             $reason = $isOverridden ? trim((string) ($this->overrideReasons[(string) $item->id] ?? '')) : null;
 
             foreach ($this->folder->quotations as $quotation) {
+                if (!$quotation->isActive()) {
+                    continue;
+                }
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
                 if (!$qi) {
                     continue;

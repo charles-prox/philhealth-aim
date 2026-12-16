@@ -1,0 +1,337 @@
+<?php
+
+use App\Models\Employee;
+use App\Models\Office;
+use App\Models\PrItem;
+use App\Models\ProcurementFolder;
+use App\Models\PurchaseOrder;
+use App\Models\Quotation;
+use App\Models\QuotationItem;
+use App\Models\SignatoryRegistry;
+use App\Models\Supplier;
+use App\Models\SupplierIncident;
+use App\Models\User;
+use App\Services\DocumentLifecycleService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Storage::fake('secure_procurement');
+
+    Role::firstOrCreate(['name' => 'Admin Designate']);
+    Role::firstOrCreate(['name' => 'Procurement Officer']);
+    Role::firstOrCreate(['name' => 'System Admin']);
+
+    $this->office = Office::create([
+        'name' => 'Management Support Division',
+        'acronym' => 'MSD',
+        'type' => 'DIVISION',
+    ]);
+
+    $this->endUserEmp = Employee::create([
+        'id' => 9501,
+        'emp_number' => 'EMP-9501',
+        'fullname' => 'Anna Enduser',
+        'designation' => 'Admin Designate',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'MSD',
+    ]);
+
+    $this->officeHeadEmp = Employee::create([
+        'id' => 9502,
+        'emp_number' => 'EMP-9502',
+        'fullname' => 'Director Head Office',
+        'designation' => 'Division Chief',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'MSD',
+    ]);
+
+    $this->procEmp = Employee::create([
+        'id' => 9503,
+        'emp_number' => 'EMP-9503',
+        'fullname' => 'Pedro Procurement',
+        'designation' => 'Procurement Officer',
+        'employment_status' => 'PERMANENT',
+        'office_division' => 'GSU',
+    ]);
+
+    SignatoryRegistry::create([
+        'position_code' => 'DIVISION_CHIEF',
+        'position_title' => 'Division Chief',
+        'office_id' => $this->office->id,
+        'primary_employee_id' => $this->officeHeadEmp->id,
+        'active_mode' => 'PRIMARY',
+    ]);
+
+    $this->creatorUser = User::factory()->create([
+        'employee_id' => $this->endUserEmp->id,
+        'office_id' => $this->office->id,
+        'is_active' => true,
+    ]);
+    $this->creatorUser->assignRole('Admin Designate');
+
+    $this->procUser = User::factory()->create([
+        'employee_id' => $this->procEmp->id,
+        'office_id' => $this->office->id,
+        'is_active' => true,
+    ]);
+    $this->procUser->assignRole('Procurement Officer');
+});
+
+test('archivePrRevision copies previous PR PDF, increments revision_no, and clears downstream signatures', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-REV-001',
+            'pr_number' => '2612PR-101',
+            'status' => 'RETURNED_FOR_EDIT',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'recommended_signed_at' => now(),
+            'cu_stamped_at' => now(),
+            'budget_signed_at' => now(),
+            'overall_purpose' => 'Office Chairs',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    Storage::disk('secure_procurement')->put('TRK-REV-001/generated/PR_old.pdf', '%PDF-1.4 dummy');
+    $folder->attachments()->create([
+        'attachment_type' => 'SYSTEM_PR',
+        'file_path' => 'TRK-REV-001/generated/PR_old.pdf',
+        'original_name' => 'PR_2612PR-101.pdf',
+        'mime_type' => 'application/pdf',
+        'file_size' => 14,
+        'uploaded_by_employee_id' => $this->endUserEmp->id,
+    ]);
+
+    $service = app(DocumentLifecycleService::class);
+    $revision = $service->archivePrRevision(
+        folder: $folder,
+        reason: 'Updated unit price per GSU review',
+        changes: ['unit_cost' => '500 -> 450'],
+        actorEmployeeId: $this->endUserEmp->id,
+    );
+
+    $folder->refresh();
+    expect($folder->revision_no)->toBe(1)
+        ->and($folder->recommended_signed_at)->toBeNull()
+        ->and($folder->cu_stamped_at)->toBeNull()
+        ->and($folder->budget_signed_at)->toBeNull()
+        ->and($revision->archived_pdf_path)->not->toBeNull();
+
+    Storage::disk('secure_procurement')->assertExists($revision->archived_pdf_path);
+});
+
+test('postponeEvent updates event dates and generates Notice of Postponement with End-User and Head of Office signatures', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-POST-001',
+            'pr_number' => '2612PR-202',
+            'status' => 'APPROVED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'event_dates' => ['2026-12-20'],
+            'event_start_date' => '2026-12-20',
+            'event_end_date' => '2026-12-20',
+            'overall_purpose' => 'Annual Planning Workshop',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    $service = app(DocumentLifecycleService::class);
+    $result = $service->postponeEvent(
+        folder: $folder,
+        actor: $this->creatorUser,
+        newEventDates: ['2027-01-14', '2027-01-15'],
+        reason: 'Typhoon warning advisory; moved to January.',
+    );
+
+    $folder->refresh();
+    expect($folder->resolved_event_dates)->toBe(['2027-01-14', '2027-01-15'])
+        ->and($folder->revision_no)->toBe(1)
+        ->and($result['notice_attachment']->attachment_type)->toBe('NOTICE_POSTPONEMENT');
+
+    Storage::disk('secure_procurement')->assertExists($result['notice_attachment']->file_path);
+
+    // Verify rendered HTML includes both End-User and Head of Office signature blocks
+    $html = view('pdf.templates.notice-postponement', [
+        'folder' => $folder,
+        'oldDatesLabel' => 'Dec 20, 2026',
+        'newDatesLabel' => 'Jan 14 – Jan 15, 2027',
+        'reason' => 'Typhoon warning advisory; moved to January.',
+        'activeOrders' => collect(),
+        'endUser' => $service->resolveEndUserForFolder($folder),
+        'officeHead' => $service->resolveOfficeHeadForFolder($folder),
+        'noticeDate' => 'December 17, 2026',
+    ])->render();
+
+    expect($html)
+        ->toContain('NOTICE OF EVENT POSTPONEMENT')
+        ->toContain('Anna Enduser')
+        ->toContain('Director Head Office')
+        ->toContain('Requested / Prepared By (End-User)')
+        ->toContain('Endorsed / Approved By (Head of Office)');
+});
+
+test('cancelProcurement enforces stage-gated rules, generates Cancellation Notice with End-User and Head of Office signatures, and preserves cancelled POs', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-CANC-001',
+            'pr_number' => '2612PR-303',
+            'status' => 'PO_RELEASED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'approved_by_id' => $this->officeHeadEmp->id,
+            'philgeps_reference_number' => 'GEPS-303',
+            'overall_purpose' => 'Cancelled Regional Summit',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'Catering Meals',
+        'unit' => 'pax',
+        'total_qty' => 100,
+        'estimated_unit_cost' => 600.00,
+    ]);
+
+    $supplier = Supplier::create([
+        'name' => 'Golden Catering Services',
+        'address' => 'CDO City',
+        'contact_number' => '09170001111',
+        'is_active' => true,
+    ]);
+
+    $po = PurchaseOrder::create([
+        'folder_id' => $folder->id,
+        'po_number' => '2612P-303',
+        'order_type' => 'PO',
+        'status' => 'ISSUED',
+        'supplier_id' => $supplier->id,
+        'total_amount' => 60000.00,
+        'generated_by_id' => $this->procEmp->id,
+    ]);
+
+    $service = app(DocumentLifecycleService::class);
+
+    // Creator cannot self-cancel an issued PO
+    expect(fn () => $service->cancelProcurement($folder, $this->creatorUser, 'Event cancelled'))
+        ->toThrow(\RuntimeException::class);
+
+    // Procurement Officer cancels PO -> status PO_CANCELLED, PO preserved as CANCELLED, Notice PDF generated
+    $result = $service->cancelProcurement($folder, $this->procUser, 'Regional Summit formally cancelled per Memorandum.');
+
+    $folder->refresh();
+    $po->refresh();
+
+    expect($folder->status)->toBe('PO_CANCELLED')
+        ->and($folder->philgeps_cancelled_at)->not->toBeNull()
+        ->and($po->status)->toBe('CANCELLED')
+        ->and($po->po_number)->toBe('2612P-303')
+        ->and($result['notice_attachment']->attachment_type)->toBe('NOTICE_PO_CANCELLATION');
+
+    Storage::disk('secure_procurement')->assertExists($result['notice_attachment']->file_path);
+
+    $html = view('pdf.templates.notice-cancellation', [
+        'folder' => $folder,
+        'reason' => 'Regional Summit formally cancelled per Memorandum.',
+        'isPoCancellation' => true,
+        'cancelledPoNumbers' => ['2612P-303'],
+        'endUser' => $service->resolveEndUserForFolder($folder),
+        'officeHead' => $service->resolveOfficeHeadForFolder($folder),
+        'noticeDate' => 'December 17, 2026',
+    ])->render();
+
+    expect($html)
+        ->toContain('NOTICE OF PURCHASE / JOB ORDER CANCELLATION')
+        ->toContain('Anna Enduser')
+        ->toContain('Director Head Office')
+        ->toContain('2612P-303');
+});
+
+test('recordSupplierRefusal cancels unacknowledged PO, logs supplier incident, and promotes 2nd lowest bidder to Amended AOC', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-REFUSE-001',
+            'pr_number' => '2612PR-404',
+            'status' => 'PO_RELEASED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'approved_by_id' => $this->officeHeadEmp->id,
+            'approved_signed_at' => now(),
+            'aoc_number' => 'AOC-12-17-2026',
+            'aoc_signed_at' => now(),
+            'overall_purpose' => 'Desktop Computers',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    $item = PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'Desktop PC',
+        'unit' => 'unit',
+        'total_qty' => 2,
+        'estimated_unit_cost' => 30000.00,
+    ]);
+
+    $s1 = Supplier::create(['name' => 'First Lowest Tech', 'address' => 'CDO', 'contact_number' => '09171111111', 'is_active' => true]);
+    $s2 = Supplier::create(['name' => 'Second Lowest Tech', 'address' => 'CDO', 'contact_number' => '09172222222', 'is_active' => true]);
+
+    $q1 = Quotation::create(['folder_id' => $folder->id, 'supplier_id' => $s1->id, 'is_winning_bid' => true, 'bid_status' => 'ACTIVE']);
+    QuotationItem::create(['quotation_id' => $q1->id, 'pr_item_id' => $item->id, 'unit_price' => 25000, 'total_price' => 50000, 'is_awarded' => true]);
+
+    $q2 = Quotation::create(['folder_id' => $folder->id, 'supplier_id' => $s2->id, 'is_winning_bid' => false, 'bid_status' => 'ACTIVE']);
+    QuotationItem::create(['quotation_id' => $q2->id, 'pr_item_id' => $item->id, 'unit_price' => 27000, 'total_price' => 54000, 'is_awarded' => false]);
+
+    $po = PurchaseOrder::create([
+        'folder_id' => $folder->id,
+        'po_number' => '2612P-404',
+        'order_type' => 'PO',
+        'status' => 'ISSUED',
+        'supplier_id' => $s1->id,
+        'total_amount' => 50000.00,
+        'generated_by_id' => $this->procEmp->id,
+    ]);
+
+    $letter = UploadedFile::fake()->create('supplier-regret-letter.pdf', 120, 'application/pdf');
+    $service = app(DocumentLifecycleService::class);
+    $result = $service->recordSupplierRefusal(
+        folder: $folder,
+        po: $po,
+        actor: $this->procUser,
+        reason: 'Supplier sent letter stating stocks are unavailable and declined PO.',
+        nextAction: 'AWARD_SECOND_LOWEST',
+        refusalLetter: $letter,
+    );
+
+    $folder->refresh();
+    $po->refresh();
+    $q1->refresh();
+    $q2->refresh();
+
+    expect($po->status)->toBe('CANCELLED')
+        ->and($q1->bid_status)->toBe('WITHDRAWN_REFUSED')
+        ->and($q1->is_winning_bid)->toBeFalse()
+        ->and($q2->is_winning_bid)->toBeTrue()
+        ->and($q2->items()->first()->is_awarded)->toBeTrue()
+        ->and($folder->status)->toBe('FOR_AOC')
+        ->and($folder->aoc_signed_at)->toBeNull()
+        ->and($result['promoted_suppliers'])->toBe(['Second Lowest Tech'])
+        ->and(SupplierIncident::where('supplier_id', $s1->id)->where('incident_type', 'PO_REFUSAL')->exists())->toBeTrue();
+});

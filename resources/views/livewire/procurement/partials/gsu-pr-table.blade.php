@@ -189,6 +189,25 @@
                                                             <span>View Audit Trail</span>
                                                         </button>
 
+                                                        @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                            @if(!empty($folder->resolved_event_dates))
+                                                                <button wire:click="openPostponeModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="event_repeat" class="text-[18px]" />
+                                                                    <span>Postpone / Reschedule Event</span>
+                                                                </button>
+                                                            @endif
+                                                            @if($folder->purchaseOrders->reject(fn ($po) => $po->isCancelled())->isNotEmpty())
+                                                                <button wire:click="openSupplierRefusalModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="assignment_return" class="text-[18px]" />
+                                                                    <span>Record Supplier PO Refusal</span>
+                                                                </button>
+                                                            @endif
+                                                            <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="cancel" class="text-[18px]" />
+                                                                <span>Cancel PR / Order &amp; Notice</span>
+                                                            </button>
+                                                        @endif
+
                                                         @if($folder->status === 'CREATOR_SIGNED')
                                                             <div class="h-px bg-[#eeedf2] my-1"></div>
                                                             <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">

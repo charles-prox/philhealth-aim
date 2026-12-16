@@ -1,0 +1,683 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\GenerateProcurementDocumentsJob;
+use App\Models\ApprovalTask;
+use App\Models\Employee;
+use App\Models\Office;
+use App\Models\ProcurementAttachment;
+use App\Models\ProcurementFolder;
+use App\Models\ProcurementLog;
+use App\Models\ProcurementRevision;
+use App\Models\PurchaseOrder;
+use App\Models\Quotation;
+use App\Models\SignatoryRegistry;
+use App\Models\SupplierIncident;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Spatie\LaravelPdf\Facades\Pdf;
+
+class DocumentLifecycleService
+{
+    /**
+     * Resolve the Head of Office signatory for a given requesting Office via SignatoryRegistry,
+     * falling back to the folder's Recommended By / parent office head if needed.
+     *
+     * @return array{name: string, designation: string, office: string}
+     */
+    public function resolveOfficeHeadForFolder(ProcurementFolder $folder): array
+    {
+        $folder->loadMissing(['office.parent', 'recommendedBy']);
+        $office = $folder->office;
+        $officeName = $office?->name ?? $folder->requesting_unit ?? 'Requesting Office';
+
+        $headEmployee = null;
+        if ($office) {
+            foreach (['LHIO_HEAD', 'DIVISION_CHIEF', 'SECTION_HEAD', 'UNIT_HEAD'] as $code) {
+                $empId = SignatoryRegistry::getActiveSignatoryFor($code, $office->id);
+                if ($empId) {
+                    $headEmployee = Employee::find($empId);
+                    if ($headEmployee) {
+                        break;
+                    }
+                }
+            }
+
+            if (!$headEmployee && $office->parent_id) {
+                foreach (['LHIO_HEAD', 'DIVISION_CHIEF', 'SECTION_HEAD', 'UNIT_HEAD'] as $code) {
+                    $empId = SignatoryRegistry::getActiveSignatoryFor($code, $office->parent_id);
+                    if ($empId) {
+                        $headEmployee = Employee::find($empId);
+                        if ($headEmployee) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!$headEmployee && $folder->recommendedBy) {
+            $headEmployee = $folder->recommendedBy;
+        }
+
+        return [
+            'name' => $headEmployee?->fullname ?? 'Head of Office',
+            'designation' => $headEmployee?->designation ?: ('Head, ' . ($office?->acronym ?: $officeName)),
+            'office' => $officeName,
+        ];
+    }
+
+    /**
+     * Resolve the End-User / Creator signatory block details for generated notices.
+     *
+     * @return array{name: string, designation: string, office: string}
+     */
+    public function resolveEndUserForFolder(ProcurementFolder $folder): array
+    {
+        $folder->loadMissing(['creator.employee', 'requestedBy', 'office']);
+        $emp = $folder->creator?->employee ?? $folder->requestedBy;
+        $officeName = $folder->office?->name ?? $folder->requesting_unit ?? 'Requesting Office';
+
+        return [
+            'name' => $emp?->fullname ?? $folder->creator?->name ?? 'End-User / Creator',
+            'designation' => $emp?->designation ?: 'End-User / Admin Designate',
+            'office' => $officeName,
+        ];
+    }
+
+    /**
+     * Archive the current PR PDF snapshot before overwriting during a RETURNED_FOR_EDIT revision,
+     * increment revision_no, record a ProcurementRevision diff, and clear invalidated signatures
+     * when items/prices/quantities change.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function archivePrRevision(
+        ProcurementFolder $folder,
+        string $reason,
+        array $changes = [],
+        ?int $actorEmployeeId = null,
+        bool $clearDownstreamSignatures = true
+    ): ProcurementRevision {
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        $nextRev = ((int) $folder->revision_no) + 1;
+        $archivedPdfPath = null;
+
+        $existingPrAttachment = $folder->attachments()
+            ->where('attachment_type', 'SYSTEM_PR')
+            ->first();
+
+        if ($existingPrAttachment && $disk->exists($existingPrAttachment->file_path)) {
+            if (!$disk->exists("{$folderDir}/revisions")) {
+                $disk->makeDirectory("{$folderDir}/revisions");
+            }
+            $prevRev = (int) $folder->revision_no;
+            $stamp = now()->format('Ymd_His');
+            $archivedPdfPath = "{$folderDir}/revisions/PR_rev{$prevRev}_{$stamp}.pdf";
+            $disk->copy($existingPrAttachment->file_path, $archivedPdfPath);
+        }
+
+        $updateData = ['revision_no' => $nextRev];
+        if ($clearDownstreamSignatures) {
+            $updateData = array_merge($updateData, [
+                'recommended_signed_at' => null,
+                'cu_stamped_at' => null,
+                'cu_stamped_by_id' => null,
+                'budget_signed_at' => null,
+                'budget_signed_by_id' => null,
+                'approved_signed_at' => null,
+            ]);
+        }
+
+        $folder->update($updateData);
+
+        $revision = ProcurementRevision::create([
+            'procurement_folder_id' => $folder->id,
+            'revision_no' => $nextRev,
+            'revision_type' => 'PR_EDIT',
+            'actor_id' => $actorEmployeeId,
+            'reason' => trim($reason) !== '' ? trim($reason) : 'Purchase Request revised and resubmitted.',
+            'changes' => $changes,
+            'archived_pdf_path' => $archivedPdfPath,
+        ]);
+
+        ProcurementLog::create([
+            'procurement_folder_id' => $folder->id,
+            'action' => 'PR_REVISED',
+            'actor_id' => $actorEmployeeId,
+            'remarks' => "Saved PR Revision #{$nextRev}" . ($reason !== '' ? " — {$reason}" : '.') . ($archivedPdfPath ? ' Previous PR PDF archived.' : ''),
+        ]);
+
+        return $revision;
+    }
+
+    /**
+     * Stage-gated cancellation for a PR or issued PO/JO.
+     * Generates an official Request / Notice of Cancellation PDF requiring End-User & Head of Office signatures,
+     * rolls back COB/APP utilized budget, cancels active ApprovalTasks & PurchaseOrders, and logs the revision.
+     */
+    public function cancelProcurement(
+        ProcurementFolder $folder,
+        User $actor,
+        string $reason,
+        ?UploadedFile $supportingMemo = null
+    ): array {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('A cancellation reason is required.');
+        }
+
+        if (in_array($folder->status, ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true)) {
+            throw new \RuntimeException('This procurement request is already cancelled.');
+        }
+
+        $isPoReleased = $folder->status === 'PO_RELEASED'
+            || $folder->purchaseOrders()->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED'))->exists();
+
+        $isOfficer = $actor->hasAnyRole(['System Admin', 'Procurement Officer'])
+            || ($actor->employee_id && (int) $folder->approved_by_id === (int) $actor->employee_id);
+        $isCreator = (int) $folder->created_by_id === (int) $actor->id;
+
+        if ($isPoReleased && !$isOfficer) {
+            throw new \RuntimeException('Once a PO or JO has been issued, only the Procurement Officer, Approving Officer, or System Admin may cancel it.');
+        }
+
+        if (!$isPoReleased && !$isOfficer && !$isCreator) {
+            throw new \RuntimeException('You are not authorized to cancel this Purchase Request.');
+        }
+
+        $actorEmpId = $actor->employee_id;
+        $targetStatus = $isPoReleased
+            ? 'PO_CANCELLED'
+            : ($isCreator && !$isOfficer ? 'CANCELLED_BY_USER' : 'CANCELLED');
+
+        return DB::transaction(function () use ($folder, $actorEmpId, $reason, $supportingMemo, $isPoReleased, $targetStatus) {
+            $now = now();
+            $folder->loadMissing(['prItems.appLineItem', 'office.parent', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'purchaseOrders.supplier']);
+
+            // 1. Roll back COB/APP utilized budget
+            foreach ($folder->prItems as $item) {
+                if ($item->appLineItem) {
+                    $rollback = (float) ($item->quantity * $item->estimated_unit_cost);
+                    if ($rollback > 0) {
+                        $item->appLineItem->decrement('utilized_budget', $rollback);
+                    }
+                }
+            }
+
+            // 2. Cancel any active POs/JOs while preserving sequential numbers & PDFs for COA audit
+            $cancelledPoNumbers = [];
+            foreach ($folder->purchaseOrders as $po) {
+                if (!$po->isCancelled()) {
+                    $po->update([
+                        'status' => 'CANCELLED',
+                        'cancelled_at' => $now,
+                        'cancelled_by_id' => $actorEmpId,
+                        'cancellation_reason' => $reason,
+                    ]);
+                    $cancelledPoNumbers[] = $po->po_number;
+                }
+            }
+
+            // 3. Cancel pending ApprovalTasks
+            ApprovalTask::where('document_type', ProcurementFolder::class)
+                ->where('document_id', $folder->id)
+                ->where('status', 'PENDING')
+                ->update(['status' => 'REJECTED']);
+
+            // 4. Update folder status & cancellation metadata
+            $nextRev = ((int) $folder->revision_no) + 1;
+            $folder->update([
+                'status' => $targetStatus,
+                'revision_no' => $nextRev,
+                'cancellation_reason' => $reason,
+                'cancelled_at' => $now,
+                'cancelled_by_id' => $actorEmpId,
+                'philgeps_cancelled_at' => $folder->requiresPhilgepsPosting() && !empty($folder->philgeps_reference_number) ? $now : $folder->philgeps_cancelled_at,
+            ]);
+
+            // 5. Store optional uploaded supporting memo
+            if ($supportingMemo) {
+                $this->storeUploadedNotice($folder, $supportingMemo, 'CANCELLATION_MEMO', $actorEmpId);
+            }
+
+            // 6. Generate official Cancellation Notice / Request PDF (with End-User + Head of Office signature blocks)
+            $noticeAttachment = $this->generateCancellationNoticePdf($folder->fresh([
+                'office.parent',
+                'creator.employee',
+                'requestedBy',
+                'recommendedBy',
+                'approvedBy',
+                'prItems',
+                'purchaseOrders.supplier',
+            ]), $reason, $isPoReleased, $cancelledPoNumbers, $actorEmpId);
+
+            // 7. Record revision & audit trail log
+            $revision = ProcurementRevision::create([
+                'procurement_folder_id' => $folder->id,
+                'revision_no' => $nextRev,
+                'revision_type' => $isPoReleased ? 'PO_CANCELLATION' : 'PR_CANCELLATION',
+                'actor_id' => $actorEmpId,
+                'reason' => $reason,
+                'changes' => [
+                    'new_status' => $targetStatus,
+                    'cancelled_pos' => $cancelledPoNumbers,
+                    'requires_philgeps_cancellation' => $folder->requiresPhilgepsPosting() && !empty($folder->philgeps_reference_number),
+                ],
+                'notice_attachment_id' => $noticeAttachment->id,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => $isPoReleased ? 'PO_CANCELLED' : 'PR_CANCELLED',
+                'actor_id' => $actorEmpId,
+                'remarks' => ($isPoReleased ? 'PO/JO & PR cancelled' : 'PR cancelled')
+                    . " — Reason: {$reason}."
+                    . (!empty($cancelledPoNumbers) ? ' Cancelled order(s): ' . implode(', ', $cancelledPoNumbers) . '.' : '')
+                    . ' Official Notice of Cancellation generated (requires End-User & Head of Office signatures).',
+                'created_at' => $now,
+            ]);
+
+            return [
+                'revision' => $revision,
+                'notice_attachment' => $noticeAttachment,
+            ];
+        });
+    }
+
+    /**
+     * Postpone / reschedule event dates on an active PR or PO/JO without cancelling the PR or burning a new PR number.
+     * Generates an official Notice of Event Postponement PDF requiring End-User & Head of Office signatures
+     * (+ Supplier Conforme block if a PO/JO has been issued) and automatically updates the Events Calendar.
+     *
+     * @param  array<int, string>  $newEventDates
+     */
+    public function postponeEvent(
+        ProcurementFolder $folder,
+        User $actor,
+        array $newEventDates,
+        string $reason,
+        ?UploadedFile $conformeFile = null
+    ): array {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('Please state the reason for postponing/rescheduling the event.');
+        }
+
+        if (in_array($folder->status, ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true)) {
+            throw new \RuntimeException('Cannot postpone an event on a cancelled request.');
+        }
+
+        $normalizedNewDates = ProcurementFolder::normalizeEventDates($newEventDates);
+        if (empty($normalizedNewDates)) {
+            throw new \InvalidArgumentException('Please select at least one new event date.');
+        }
+
+        $actorEmpId = $actor->employee_id;
+
+        return DB::transaction(function () use ($folder, $actorEmpId, $normalizedNewDates, $reason, $conformeFile) {
+            $now = now();
+            $folder->loadMissing(['office.parent', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'prItems', 'purchaseOrders.supplier']);
+
+            $oldDates = $folder->resolved_event_dates;
+            $oldLabel = $folder->formatted_event_dates ?? 'Not set';
+
+            $nextRev = ((int) $folder->revision_no) + 1;
+            $folder->update([
+                'revision_no' => $nextRev,
+                'event_dates' => $normalizedNewDates,
+                'event_start_date' => $normalizedNewDates[0],
+                'event_end_date' => $normalizedNewDates[count($normalizedNewDates) - 1],
+            ]);
+
+            $fresh = $folder->fresh([
+                'office.parent',
+                'creator.employee',
+                'requestedBy',
+                'recommendedBy',
+                'approvedBy',
+                'prItems',
+                'purchaseOrders.supplier',
+            ]);
+            $newLabel = $fresh->formatted_event_dates ?? implode(', ', $normalizedNewDates);
+
+            if ($conformeFile) {
+                $this->storeUploadedNotice($fresh, $conformeFile, 'POSTPONEMENT_CONFORME', $actorEmpId);
+            }
+
+            $activeOrders = $fresh->purchaseOrders->reject(fn ($po) => $po->isCancelled())->values();
+            $noticeAttachment = $this->generatePostponementNoticePdf($fresh, $oldLabel, $newLabel, $reason, $activeOrders, $actorEmpId);
+
+            $revision = ProcurementRevision::create([
+                'procurement_folder_id' => $fresh->id,
+                'revision_no' => $nextRev,
+                'revision_type' => 'EVENT_POSTPONEMENT',
+                'actor_id' => $actorEmpId,
+                'reason' => $reason,
+                'changes' => [
+                    'old_dates' => $oldDates,
+                    'old_label' => $oldLabel,
+                    'new_dates' => $normalizedNewDates,
+                    'new_label' => $newLabel,
+                ],
+                'notice_attachment_id' => $noticeAttachment->id,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $fresh->id,
+                'action' => 'EVENT_POSTPONED',
+                'actor_id' => $actorEmpId,
+                'remarks' => "Event rescheduled from {$oldLabel} to {$newLabel} — Reason: {$reason}. Notice of Postponement generated (requires End-User & Head of Office signatures).",
+                'created_at' => $now,
+            ]);
+
+            return [
+                'revision' => $revision,
+                'notice_attachment' => $noticeAttachment,
+            ];
+        });
+    }
+
+    /**
+     * Handle Supplier Refusal / Non-Acknowledgement of an issued PO/JO:
+     * 1. Cancels the unacknowledged PO/JO (keeping sequential PO number & PDF in COA history).
+     * 2. Logs a SupplierIncident on the supplier's profile and marks their quotation WITHDRAWN_REFUSED.
+     * 3. Generates an official Notice of PO/JO Cancellation PDF.
+     * 4. Either promotes the 2nd lowest active responsive bidder for an Amended AOC ('AWARD_SECOND_LOWEST')
+     *    or returns the PR to canvassing ('RECANVASS').
+     */
+    public function recordSupplierRefusal(
+        ProcurementFolder $folder,
+        PurchaseOrder $po,
+        User $actor,
+        string $reason,
+        string $nextAction = 'AWARD_SECOND_LOWEST',
+        ?UploadedFile $refusalLetter = null
+    ): array {
+        if (!$actor->hasAnyRole(['Procurement Officer', 'System Admin'])) {
+            throw new \RuntimeException('Only the Procurement Officer or System Admin may process a supplier PO refusal.');
+        }
+
+        if ((string) $po->folder_id !== (string) $folder->id) {
+            throw new \RuntimeException('The selected PO/JO does not belong to this Purchase Request.');
+        }
+
+        if ($po->isCancelled()) {
+            throw new \RuntimeException("Order {$po->po_number} is already cancelled.");
+        }
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('Please enter the reason / summary of the supplier refusal letter.');
+        }
+
+        if (!in_array($nextAction, ['AWARD_SECOND_LOWEST', 'RECANVASS'], true)) {
+            throw new \InvalidArgumentException('Invalid next action specified.');
+        }
+
+        $actorEmpId = $actor->employee_id;
+
+        return DB::transaction(function () use ($folder, $po, $actorEmpId, $reason, $nextAction, $refusalLetter) {
+            $now = now();
+            $folder->loadMissing([
+                'office.parent',
+                'creator.employee',
+                'requestedBy',
+                'recommendedBy',
+                'approvedBy',
+                'prItems',
+                'quotations.supplier',
+                'quotations.items',
+                'purchaseOrders.supplier',
+            ]);
+
+            $letterAttachment = $refusalLetter
+                ? $this->storeUploadedNotice($folder, $refusalLetter, 'SUPPLIER_REFUSAL_LETTER', $actorEmpId)
+                : null;
+
+            // 1. Cancel the unacknowledged PO/JO (COA sequential history preserved)
+            $po->update([
+                'status' => 'CANCELLED',
+                'cancelled_at' => $now,
+                'cancelled_by_id' => $actorEmpId,
+                'cancellation_reason' => "Supplier Refusal / Non-Acknowledgement: {$reason}",
+            ]);
+
+            // 2. Log Supplier Incident
+            $incident = SupplierIncident::create([
+                'supplier_id' => $po->supplier_id,
+                'procurement_folder_id' => $folder->id,
+                'purchase_order_id' => $po->id,
+                'incident_type' => 'PO_REFUSAL',
+                'remarks' => $reason,
+                'letter_attachment_id' => $letterAttachment?->id,
+                'recorded_by_id' => $actorEmpId,
+            ]);
+
+            // 3. Mark refusing supplier's quotation as WITHDRAWN_REFUSED and find affected PR items
+            $refusedQuote = $folder->quotations->firstWhere('supplier_id', $po->supplier_id);
+            $affectedPrItemIds = [];
+            if ($refusedQuote) {
+                $affectedPrItemIds = $refusedQuote->items
+                    ->where('is_awarded', true)
+                    ->pluck('pr_item_id')
+                    ->map(fn ($id) => (string) $id)
+                    ->all();
+
+                $refusedQuote->update([
+                    'bid_status' => 'WITHDRAWN_REFUSED',
+                    'is_winning_bid' => false,
+                    'refusal_reason' => $reason,
+                    'refusal_letter_attachment_id' => $letterAttachment?->id,
+                ]);
+                $refusedQuote->items()->update(['is_awarded' => false]);
+            }
+
+            // 4. Promote 2nd lowest responsive bidder OR return to canvassing
+            $promotedSuppliers = [];
+            $fallbackToRecanvass = ($nextAction === 'RECANVASS');
+
+            if ($nextAction === 'AWARD_SECOND_LOWEST') {
+                $activeQuotes = $folder->quotations->filter(
+                    fn (Quotation $q) => (string) $q->supplier_id !== (string) $po->supplier_id && $q->isActive()
+                );
+
+                if (empty($affectedPrItemIds)) {
+                    $affectedPrItemIds = $folder->nonAprPrItems()->pluck('id')->map(fn ($id) => (string) $id)->all();
+                }
+
+                foreach ($affectedPrItemIds as $prItemId) {
+                    $bestQuote = null;
+                    $bestQi = null;
+
+                    foreach ($activeQuotes as $q) {
+                        $qi = $q->items->first(fn ($item) => (string) $item->pr_item_id === $prItemId && (float) $item->unit_price > 0);
+                        if (!$qi) {
+                            continue;
+                        }
+                        if ($bestQi === null || (float) $qi->total_price < (float) $bestQi->total_price) {
+                            $bestQi = $qi;
+                            $bestQuote = $q;
+                        }
+                    }
+
+                    if ($bestQi && $bestQuote) {
+                        $bestQi->update(['is_awarded' => true]);
+                        $bestQuote->update(['is_winning_bid' => true]);
+                        $promotedSuppliers[(string) $bestQuote->supplier_id] = $bestQuote->supplier?->name ?? '2nd Lowest Supplier';
+                    } else {
+                        $fallbackToRecanvass = true;
+                    }
+                }
+            }
+
+            $nextRev = ((int) $folder->revision_no) + 1;
+            $newStatus = $fallbackToRecanvass ? 'FOR_CANVASSING' : 'FOR_AOC';
+
+            // Re-open AOC for Amended AOC sign-off (and clear MPhilGEPS award ref so new winner is posted)
+            $folder->update([
+                'status' => $newStatus,
+                'revision_no' => $nextRev,
+                'aoc_signed_at' => null,
+                'aoc_gsu_signed_at' => null,
+                'aoc_ass_signed_at' => null,
+                'aoc_returned_to_procurement_at' => null,
+                'philgeps_award_reference_number' => null,
+                'philgeps_awarded_at' => null,
+                'philgeps_awarded_by_id' => null,
+            ]);
+
+            // 5. Generate official Notice of PO/JO Cancellation PDF
+            $noticeAttachment = $this->generateCancellationNoticePdf(
+                $folder->fresh(['office.parent', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'prItems', 'purchaseOrders.supplier']),
+                "Supplier ({$po->supplier?->name}) refused / unable to deliver Order {$po->po_number}: {$reason}",
+                true,
+                [$po->po_number],
+                $actorEmpId
+            );
+
+            $revision = ProcurementRevision::create([
+                'procurement_folder_id' => $folder->id,
+                'revision_no' => $nextRev,
+                'revision_type' => $fallbackToRecanvass ? 'SUPPLIER_REFUSAL' : 'AMENDED_AOC',
+                'actor_id' => $actorEmpId,
+                'reason' => $reason,
+                'changes' => [
+                    'cancelled_po' => $po->po_number,
+                    'refused_supplier' => $po->supplier?->name,
+                    'next_action' => $fallbackToRecanvass ? 'RECANVASS' : 'AWARD_SECOND_LOWEST',
+                    'promoted_suppliers' => array_values($promotedSuppliers),
+                ],
+                'notice_attachment_id' => $noticeAttachment->id,
+            ]);
+
+            $logRemarks = $fallbackToRecanvass
+                ? "Supplier {$po->supplier?->name} refused Order {$po->po_number} ({$reason}). Order cancelled and PR returned to Canvassing for new RFQs."
+                : "Supplier {$po->supplier?->name} refused Order {$po->po_number} ({$reason}). Order cancelled and 2nd lowest responsive bidder (" . implode(', ', $promotedSuppliers) . ') promoted for Amended AOC.';
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => $fallbackToRecanvass ? 'SUPPLIER_REFUSED_RECANVASS' : 'SUPPLIER_REFUSED_FALLBACK',
+                'actor_id' => $actorEmpId,
+                'remarks' => $logRemarks,
+                'created_at' => $now,
+            ]);
+
+            return [
+                'incident' => $incident,
+                'revision' => $revision,
+                'notice_attachment' => $noticeAttachment,
+                'new_status' => $newStatus,
+                'promoted_suppliers' => array_values($promotedSuppliers),
+            ];
+        });
+    }
+
+    protected function storeUploadedNotice(
+        ProcurementFolder $folder,
+        UploadedFile $file,
+        string $attachmentType,
+        ?int $actorEmployeeId
+    ): ProcurementAttachment {
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        $targetDir = "{$folderDir}/notices";
+        if (!$disk->exists($targetDir)) {
+            $disk->makeDirectory($targetDir);
+        }
+
+        $safeName = time() . '_' . preg_replace('/[^A-Za-z0-9._\-]/', '_', $file->getClientOriginalName());
+        $path = $file->storeAs($targetDir, $safeName, 'secure_procurement');
+
+        return $folder->attachments()->create([
+            'attachment_type' => $attachmentType,
+            'file_path' => $path,
+            'original_name' => $file->getClientOriginalName(),
+            'mime_type' => $file->getMimeType() ?: 'application/pdf',
+            'file_size' => $file->getSize() ?: 0,
+            'uploaded_by_employee_id' => $actorEmployeeId,
+        ]);
+    }
+
+    /**
+     * @param  array<int, string>  $cancelledPoNumbers
+     */
+    protected function generateCancellationNoticePdf(
+        ProcurementFolder $folder,
+        string $reason,
+        bool $isPoCancellation,
+        array $cancelledPoNumbers,
+        ?int $actorEmployeeId
+    ): ProcurementAttachment {
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        if (!$disk->exists("{$folderDir}/notices")) {
+            $disk->makeDirectory("{$folderDir}/notices");
+        }
+
+        $stamp = now()->format('Ymd_His');
+        $prefix = $isPoCancellation ? 'NOTICE_PO_CANCELLATION' : 'NOTICE_PR_CANCELLATION';
+        $pdfPath = "{$folderDir}/notices/{$prefix}_{$folder->id}_{$stamp}.pdf";
+
+        Pdf::view('pdf.templates.notice-cancellation', [
+            'folder' => $folder,
+            'reason' => $reason,
+            'isPoCancellation' => $isPoCancellation,
+            'cancelledPoNumbers' => $cancelledPoNumbers,
+            'endUser' => $this->resolveEndUserForFolder($folder),
+            'officeHead' => $this->resolveOfficeHeadForFolder($folder),
+            'noticeDate' => now()->format('F d, Y'),
+        ])->format('a4')->save($disk->path($pdfPath));
+
+        return $folder->attachments()->create([
+            'attachment_type' => $isPoCancellation ? 'NOTICE_PO_CANCELLATION' : 'NOTICE_PR_CANCELLATION',
+            'file_path' => $pdfPath,
+            'original_name' => ($isPoCancellation ? 'Notice_of_PO_Cancellation_' : 'Notice_of_PR_Cancellation_') . ($folder->pr_number ?: $folder->tracking_number) . '.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => $disk->exists($pdfPath) ? $disk->size($pdfPath) : 0,
+            'uploaded_by_employee_id' => $actorEmployeeId,
+        ]);
+    }
+
+    protected function generatePostponementNoticePdf(
+        ProcurementFolder $folder,
+        string $oldDatesLabel,
+        string $newDatesLabel,
+        string $reason,
+        $activeOrders,
+        ?int $actorEmployeeId
+    ): ProcurementAttachment {
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);
+        if (!$disk->exists("{$folderDir}/notices")) {
+            $disk->makeDirectory("{$folderDir}/notices");
+        }
+
+        $stamp = now()->format('Ymd_His');
+        $pdfPath = "{$folderDir}/notices/NOTICE_POSTPONEMENT_{$folder->id}_{$stamp}.pdf";
+
+        Pdf::view('pdf.templates.notice-postponement', [
+            'folder' => $folder,
+            'oldDatesLabel' => $oldDatesLabel,
+            'newDatesLabel' => $newDatesLabel,
+            'reason' => $reason,
+            'activeOrders' => $activeOrders,
+            'endUser' => $this->resolveEndUserForFolder($folder),
+            'officeHead' => $this->resolveOfficeHeadForFolder($folder),
+            'noticeDate' => now()->format('F d, Y'),
+        ])->format('a4')->save($disk->path($pdfPath));
+
+        return $folder->attachments()->create([
+            'attachment_type' => 'NOTICE_POSTPONEMENT',
+            'file_path' => $pdfPath,
+            'original_name' => 'Notice_of_Event_Postponement_' . ($folder->pr_number ?: $folder->tracking_number) . '.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => $disk->exists($pdfPath) ? $disk->size($pdfPath) : 0,
+            'uploaded_by_employee_id' => $actorEmployeeId,
+        ]);
+    }
+}

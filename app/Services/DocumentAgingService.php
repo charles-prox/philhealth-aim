@@ -15,6 +15,7 @@ class DocumentAgingService
         'DRAFT',
         'CANCELLED',
         'CANCELLED_BY_USER',
+        'PO_CANCELLED',
         'PO_RELEASED',
         'FOR_PAYMENT_PROCESSING',
     ];

@@ -15,6 +15,9 @@ class Quotation extends Model
         'folder_id',
         'supplier_id',
         'is_winning_bid',
+        'bid_status',
+        'refusal_reason',
+        'refusal_letter_attachment_id',
         'delivery_period',
         'warranty_terms',
         'price_validity_to',
@@ -59,6 +62,11 @@ class Quotation extends Model
     public function recordedByEmployee(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'recorded_by_employee_id');
+    }
+
+    public function isActive(): bool
+    {
+        return strtoupper((string) ($this->bid_status ?? 'ACTIVE')) === 'ACTIVE';
     }
 
     public function getTotalBidAmountAttribute(): float

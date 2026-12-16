@@ -14,6 +14,10 @@ class PurchaseOrder extends Model
         'folder_id',
         'po_number',
         'order_type',
+        'status',
+        'cancelled_at',
+        'cancelled_by_id',
+        'cancellation_reason',
         'supplier_id',
         'total_amount',
         'mode_of_procurement',
@@ -23,6 +27,15 @@ class PurchaseOrder extends Model
         'generated_by_id',
         'pdf_path',
     ];
+
+    protected $casts = [
+        'cancelled_at' => 'datetime',
+    ];
+
+    public function isCancelled(): bool
+    {
+        return strtoupper((string) ($this->status ?? 'ISSUED')) === 'CANCELLED' || !is_null($this->cancelled_at);
+    }
 
     public function folder()
     {

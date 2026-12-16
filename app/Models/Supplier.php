@@ -69,6 +69,11 @@ class Supplier extends Model
         return $this->belongsTo(User::class, 'updated_by_id');
     }
 
+    public function incidents()
+    {
+        return $this->hasMany(SupplierIncident::class, 'supplier_id')->latest('created_at');
+    }
+
     /**
      * Summary count of uploaded PDF compliance documents out of 5.
      */

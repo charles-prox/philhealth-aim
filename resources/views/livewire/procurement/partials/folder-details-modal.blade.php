@@ -162,6 +162,42 @@
                     </table>
                 </div>
 
+                <!-- Revision History & Official Notices -->
+                @if($vf->revisions && $vf->revisions->isNotEmpty())
+                    <div class="space-y-3">
+                        <h4 class="text-[10px] uppercase font-bold tracking-wider text-[#43474f]/60">
+                            Revision History &amp; Official Notices (Rev. {{ $vf->revision_no }})
+                        </h4>
+                        <div class="space-y-2">
+                            @foreach($vf->revisions as $rev)
+                                <div class="p-3.5 bg-white border border-[#eeedf2] rounded-xl flex flex-wrap items-start justify-between gap-3 text-xs shadow-2xs">
+                                    <div class="space-y-0.5 min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-[#eeedf2] text-[#001e40]">Rev. #{{ $rev->revision_no }}</span>
+                                            <span class="font-bold text-[#001e40]">{{ $rev->type_label }}</span>
+                                            <span class="text-[10px] text-[#43474f]/70">{{ $rev->created_at?->format('M d, Y h:i A') }}</span>
+                                        </div>
+                                        @if($rev->reason)
+                                            <p class="text-[#43474f] italic">"{{ $rev->reason }}"</p>
+                                        @endif
+                                        @if($rev->actor)
+                                            <p class="text-[10px] text-[#43474f]/70">By {{ $rev->actor->fullname }}</p>
+                                        @endif
+                                    </div>
+                                    @if($rev->noticeAttachment)
+                                        <a href="{{ route('admin.file-stream', $rev->noticeAttachment->id) }}"
+                                           target="_blank"
+                                           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#003366] text-white text-[11px] font-bold shrink-0 transition-colors">
+                                            <x-icon name="print" class="text-[14px]" />
+                                            <span>Print Official Notice</span>
+                                        </a>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <!-- Attachments / Document Package Section -->
                 @if($vf->attachments->isNotEmpty())
                     <div class="space-y-3">

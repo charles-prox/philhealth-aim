@@ -170,6 +170,22 @@ class ProcurementService
                 }
             }
 
+            // Archive previous PR PDF & record revision snapshot when editing a returned PR
+            $wasReturnedForEdit = ($folderId && $folder->status === 'RETURNED_FOR_EDIT');
+            if ($wasReturnedForEdit) {
+                app(DocumentLifecycleService::class)->archivePrRevision(
+                    folder: $folder,
+                    reason: 'Purchase Request edited and resubmitted after return.',
+                    changes: [
+                        'purpose' => $folder->overall_purpose,
+                        'event_dates' => $folder->event_dates,
+                        'items_count' => count($basket),
+                    ],
+                    actorEmployeeId: $actorEmployeeId ?? $requestedById,
+                    clearDownstreamSignatures: true,
+                );
+            }
+
             // Create Log
             $logAction = ($folderId && in_array($folder->status ?? '', ['RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'])) ? 'RESUBMITTED' : 'CREATED';
             $logRemarks = 'PR draft compiled and successfully saved. Pending custodian signature and submission.';

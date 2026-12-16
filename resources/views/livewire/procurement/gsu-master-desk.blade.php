@@ -6,12 +6,14 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Volt\Component;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 use Livewire\Attributes\Url;
 
 new #[Layout('layouts.app')] class extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     public function mount(): void
@@ -33,6 +35,18 @@ new #[Layout('layouts.app')] class extends Component
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
+
+    // Lifecycle Notice Modals (Postponement, Stage-Gated Cancellation & Supplier PO Refusal)
+    public bool $showPostponeModal = false;
+    public bool $showCancelLifecycleModal = false;
+    public bool $showSupplierRefusalModal = false;
+    public ?string $lifecycleFolderId = null;
+    public array $postponeEventDates = [];
+    public string $lifecycleReason = '';
+    public $lifecycleFile = null;
+    public string $refusalPoId = '';
+    public string $refusalNextAction = 'AWARD_SECOND_LOWEST';
+    public array $refusalPoOptions = [];
 
     // Action and dialog state
     public ?string $editingFolderId = null;
@@ -595,7 +609,138 @@ new #[Layout('layouts.app')] class extends Component
     #[\Livewire\Attributes\Computed]
     public function viewingFolder()
     {
-        return $this->viewingFolderId ? \App\Models\ProcurementFolder::with(['prItems.appLineItem', 'attachments'])->find($this->viewingFolderId) : null;
+        return $this->viewingFolderId ? \App\Models\ProcurementFolder::with(['prItems.appLineItem', 'attachments', 'revisions.actor', 'revisions.noticeAttachment'])->find($this->viewingFolderId) : null;
+    }
+
+    public function openPostponeModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->postponeEventDates = $folder->resolved_event_dates;
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->showCancelLifecycleModal = false;
+        $this->showSupplierRefusalModal = false;
+        $this->showPostponeModal = true;
+    }
+
+    public function openCancelLifecycleModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->showPostponeModal = false;
+        $this->showSupplierRefusalModal = false;
+        $this->showCancelLifecycleModal = true;
+    }
+
+    public function openSupplierRefusalModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::with('purchaseOrders.supplier')->findOrFail($folderId);
+        $activeOrders = $folder->purchaseOrders->reject(fn ($po) => $po->isCancelled());
+        if ($activeOrders->isEmpty()) {
+            $this->errorMessage = 'No active PO or JO found on this PR to record a supplier refusal.';
+            return;
+        }
+
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->refusalPoOptions = $activeOrders->mapWithKeys(fn ($po) => [
+            (string) $po->id => "{$po->po_number} — " . ($po->supplier?->name ?? 'Supplier') . ' (₱' . number_format((float) $po->total_amount, 2) . ')',
+        ])->all();
+        $this->refusalPoId = (string) $activeOrders->first()->id;
+        $this->refusalNextAction = 'AWARD_SECOND_LOWEST';
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->showSupplierRefusalModal = true;
+    }
+
+    public function closeLifecycleModals(): void
+    {
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->showSupplierRefusalModal = false;
+        $this->lifecycleFolderId = null;
+        $this->postponeEventDates = [];
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->refusalPoId = '';
+        $this->refusalPoOptions = [];
+        $this->resetValidation();
+    }
+
+    public function submitPostponement(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'postponeEventDates' => 'required|array|min:1',
+            'postponeEventDates.*' => 'required|date',
+            'lifecycleReason' => 'required|string|max:1000',
+            'lifecycleFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'postponeEventDates.required' => 'Please select at least one new event date.',
+            'lifecycleReason.required' => 'Please enter the reason for postponing the event.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $result = $service->postponeEvent($folder, auth()->user(), $this->postponeEventDates, $this->lifecycleReason, $this->lifecycleFile);
+            $this->closeLifecycleModals();
+            $this->successMessage = 'Event rescheduled and official Notice of Postponement generated (for End-User & Head of Office signatures).';
+            $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
+    public function submitCancellation(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'lifecycleReason' => 'required|string|max:1000',
+            'lifecycleFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'lifecycleReason.required' => 'Please enter the reason for cancellation.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $result = $service->cancelProcurement($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
+            $this->closeLifecycleModals();
+            $this->successMessage = 'Procurement cancelled, budget released, and official Notice of Cancellation generated (for End-User & Head of Office signatures).';
+            $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
+    public function submitSupplierRefusal(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'refusalPoId' => 'required|exists:purchase_orders,id',
+            'refusalNextAction' => 'required|in:AWARD_SECOND_LOWEST,RECANVASS',
+            'lifecycleReason' => 'required|string|max:1000',
+            'lifecycleFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'refusalPoId.required' => 'Please select the unacknowledged PO/JO.',
+            'lifecycleReason.required' => 'Please describe the supplier refusal reason.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $po = \App\Models\PurchaseOrder::findOrFail($this->refusalPoId);
+            $result = $service->recordSupplierRefusal($folder, $po, auth()->user(), $this->lifecycleReason, $this->refusalNextAction, $this->lifecycleFile);
+            $this->closeLifecycleModals();
+            $this->successMessage = $result['new_status'] === 'FOR_AOC'
+                ? 'PO cancelled, supplier incident logged, and 2nd lowest bidder (' . implode(', ', $result['promoted_suppliers']) . ') promoted for Amended AOC.'
+                : 'PO cancelled, supplier incident logged, and PR returned to Canvassing for new RFQs.';
+            $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
     }
 
     #[On('app-status-updated')]
@@ -850,6 +995,7 @@ new #[Layout('layouts.app')] class extends Component
 
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
+        @include('livewire.procurement.partials.lifecycle-action-modals')
         @include('livewire.procurement.partials.folder-details-modal')
 
         {{-- PO / JO Generation Modal --}}

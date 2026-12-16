@@ -6,12 +6,14 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Volt\Component;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 use Livewire\Attributes\Url;
 
 new #[Layout('layouts.app')] class extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     public function mount(): void
@@ -33,6 +35,14 @@ new #[Layout('layouts.app')] class extends Component
     public string $officeFilter = 'all';
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
+
+    // Lifecycle Notice Modals (Postponement & Stage-Gated Cancellation)
+    public bool $showPostponeModal = false;
+    public bool $showCancelLifecycleModal = false;
+    public ?string $lifecycleFolderId = null;
+    public array $postponeEventDates = [];
+    public string $lifecycleReason = '';
+    public $lifecycleFile = null;
     public ?string $errorMessage = null;
 
     // Action and dialog state
@@ -304,10 +314,87 @@ new #[Layout('layouts.app')] class extends Component
         $this->viewingFolderId = null;
     }
 
+    public function openPostponeModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->postponeEventDates = $folder->resolved_event_dates;
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->showCancelLifecycleModal = false;
+        $this->showPostponeModal = true;
+    }
+
+    public function openCancelLifecycleModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = true;
+    }
+
+    public function closeLifecycleModals(): void
+    {
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->lifecycleFolderId = null;
+        $this->postponeEventDates = [];
+        $this->lifecycleReason = '';
+        $this->lifecycleFile = null;
+        $this->resetValidation();
+    }
+
+    public function submitPostponement(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'postponeEventDates' => 'required|array|min:1',
+            'postponeEventDates.*' => 'required|date',
+            'lifecycleReason' => 'required|string|max:1000',
+            'lifecycleFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'postponeEventDates.required' => 'Please select at least one new event date.',
+            'lifecycleReason.required' => 'Please enter the reason for postponing the event.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $result = $service->postponeEvent($folder, auth()->user(), $this->postponeEventDates, $this->lifecycleReason, $this->lifecycleFile);
+            $this->closeLifecycleModals();
+            $this->successMessage = 'Event rescheduled and official Notice of Postponement generated (for End-User & Head of Office signatures).';
+            $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
+    public function submitCancellation(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'lifecycleReason' => 'required|string|max:1000',
+            'lifecycleFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'lifecycleReason.required' => 'Please enter the reason for cancellation.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $result = $service->cancelProcurement($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
+            $this->closeLifecycleModals();
+            $this->successMessage = 'Purchase Request cancelled, COB/APP budget released, and official Notice of Cancellation generated (for End-User & Head of Office signatures).';
+            $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
     #[\Livewire\Attributes\Computed]
     public function viewingFolder()
     {
-        return $this->viewingFolderId ? \App\Models\ProcurementFolder::with(['prItems.appLineItem', 'attachments'])->find($this->viewingFolderId) : null;
+        return $this->viewingFolderId ? \App\Models\ProcurementFolder::with(['prItems.appLineItem', 'attachments', 'revisions.actor', 'revisions.noticeAttachment'])->find($this->viewingFolderId) : null;
     }
 
     #[On('app-status-updated')]
@@ -450,6 +537,7 @@ new #[Layout('layouts.app')] class extends Component
 
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
+        @include('livewire.procurement.partials.lifecycle-action-modals')
         @include('livewire.procurement.partials.folder-details-modal')
 
 </div>
