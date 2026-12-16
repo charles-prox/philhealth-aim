@@ -34,13 +34,13 @@ class CanvassAndAocWorkspace extends Component
 
     public string $selectedSupplierId = '';
 
-    public string $deliveryPeriod = '';
+    public string $deliveryPeriod = '15 days';
 
     public string $warrantyTerms = '';
 
     public string $priceValidityText = '';
 
-    public string $termsOfPayment = '';
+    public string $termsOfPayment = '30 days';
 
     public string $bidRemarks = '';
 
@@ -53,13 +53,13 @@ class CanvassAndAocWorkspace extends Component
 
     public string $aocCanvassDate = '';
 
-    public string $aocDeliveryPeriod = '';
+    public string $aocDeliveryPeriod = '15 days';
 
     public string $aocWarranty = '';
 
     public string $aocPriceValidity = '';
 
-    public string $aocTermsOfPayment = '';
+    public string $aocTermsOfPayment = '30 days';
 
     public array $selectedWinners = [];
 
@@ -317,10 +317,10 @@ class CanvassAndAocWorkspace extends Component
 
         $this->aocNumber = (string) ($this->folder->aoc_number ?: ProcurementFolder::generateNextAocNumber());
         $this->aocCanvassDate = (string) ($this->folder->aoc_canvass_date?->format('Y-m-d') ?? now()->format('Y-m-d'));
-        $this->aocDeliveryPeriod = (string) ($this->folder->aoc_delivery_period ?? '');
+        $this->aocDeliveryPeriod = (string) ($this->folder->aoc_delivery_period ?: '15 days');
         $this->aocWarranty = (string) ($this->folder->aoc_warranty ?? '');
         $this->aocPriceValidity = (string) ($this->folder->aoc_price_validity ?? '');
-        $this->aocTermsOfPayment = (string) ($this->folder->aoc_terms_of_payment ?? '');
+        $this->aocTermsOfPayment = (string) ($this->folder->aoc_terms_of_payment ?: '30 days');
 
         $lowestMap = $this->computeLowestQuotationMap();
         $this->selectedWinners = [];
@@ -382,10 +382,10 @@ class CanvassAndAocWorkspace extends Component
         $this->resetErrorBag();
         $this->editingQuotationId = null;
         $this->selectedSupplierId = '';
-        $this->deliveryPeriod = '';
+        $this->deliveryPeriod = '15 days';
         $this->warrantyTerms = '';
         $this->priceValidityText = '';
-        $this->termsOfPayment = '';
+        $this->termsOfPayment = '30 days';
         $this->bidRemarks = '';
         $this->scannedRfqFile = null;
         $this->initBidInputs();
@@ -404,10 +404,10 @@ class CanvassAndAocWorkspace extends Component
 
         $this->editingQuotationId = $quotation->id;
         $this->selectedSupplierId = (string) $quotation->supplier_id;
-        $this->deliveryPeriod = (string) ($quotation->delivery_period ?? '');
+        $this->deliveryPeriod = (string) ($quotation->delivery_period ?: '15 days');
         $this->warrantyTerms = (string) ($quotation->warranty_terms ?? '');
         $this->priceValidityText = (string) ($quotation->price_validity_text ?? '');
-        $this->termsOfPayment = (string) ($quotation->terms_of_payment ?? '');
+        $this->termsOfPayment = (string) ($quotation->terms_of_payment ?: '30 days');
         $this->bidRemarks = (string) ($quotation->remarks ?? '');
         $this->scannedRfqFile = null;
 

@@ -1513,9 +1513,36 @@ class ProcurementFolder extends Model
                 'label' => $rfqCount >= 3 ? "{$rfqCount} Ready" : "{$rfqCount}/3",
                 'icon' => 'gavel',
                 'tone' => 'amber',
+                'newline' => true,
                 'tooltip_title' => 'Concurrent Canvassing — Early RFQs Recorded',
                 'tooltip_detail' => "{$rfqCount} supplier quotation(s) already attached while PR is in progress.",
                 'tooltip_meta' => $rfqCount >= 3 ? 'Minimum 3 RFQs satisfied' : 'Needs ' . (3 - $rfqCount) . ' more RFQ(s) for AOC',
+            ];
+        } elseif (
+            $this->requiresPoJo()
+            && $this->isPrApprovedForAoc()
+            && !in_array($status, [
+                'AOC_FOR_GSU_TRANSMITTAL',
+                'AOC_FOR_GSU_REVIEW',
+                'AOC_GSU_SIGNED',
+                'AOC_FOR_ASS_REVIEW',
+                'AOC_APPROVED',
+                'AWARDED',
+                'PO_RELEASED',
+                'CANCELLED',
+                'CANCELLED_BY_USER',
+            ], true)
+            && $rfqCount === 0
+        ) {
+            $badges[] = [
+                'doc' => 'RFQ',
+                'label' => 'No RFQ',
+                'icon' => 'warning',
+                'tone' => 'red',
+                'newline' => true,
+                'tooltip_title' => 'No RFQ Recorded Yet',
+                'tooltip_detail' => 'This approved Purchase Request has no supplier RFQ quotations recorded yet.',
+                'tooltip_meta' => $this->isFromLhio() ? '0 / 3 RFQs (LHIO minimum)' : '0 RFQs recorded',
             ];
         }
 

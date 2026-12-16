@@ -192,21 +192,50 @@ test('desk aging tracks pending receipt, on-desk working days, resets on next fo
     $folder->load('transmittals');
 
     $resetAging = DocumentAgingService::forFolder($folder, $now);
-    expect($resetAging['mode'])->toBe('PENDING_RECEIPT');
-    expect($resetAging['working_days'])->toBe(0);
-    expect($resetAging['label'])->toBe('Wait 0 wd');
-    expect($resetAging['tone'])->toBe('slate');
+    // 0 working days -> hidden (null), only 1+ working days are displayed
+    expect($resetAging)->toBeNull();
 
-    // 4. <x-status-badges :folder="$folder" /> renders the aging pill automatically
+    // 4. <x-status-badges :folder="$folder" /> renders no aging badge at 0 working days, and renders aging badge at >= 1 working day
     Carbon::setTestNow($now);
     try {
-        $rendered = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $folder]);
+        $renderedZero = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $folder]);
     } finally {
         Carbon::setTestNow();
     }
-    expect($rendered)
-        ->toContain('Wait 0 wd')
+    expect($renderedZero)->not->toContain('Wait 0 wd');
+
+    Carbon::setTestNow($now->copy()->addDay()); // Wednesday Dec 16 -> 1 working day
+    try {
+        $renderedOne = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $folder]);
+    } finally {
+        Carbon::setTestNow();
+    }
+    expect($renderedOne)
+        ->toContain('Wait 1 wd')
         ->toContain('Pending Receipt');
+
+    // 5. Approved PR with 0 RFQs shows "No RFQ" warning/danger badge on a new line
+    $approvedNoRfq = new ProcurementFolder([
+        'tracking_number' => 'TRK-NORFQ-001',
+        'pr_number' => '2612PR-601',
+        'status' => 'APPROVED',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'approved_signed_at' => $now,
+    ]);
+    $approvedNoRfq->quotations_count = 0;
+
+    $noRfqBadges = $approvedNoRfq->status_badges;
+    expect($noRfqBadges)->toHaveCount(2);
+    expect($noRfqBadges[1]['doc'])->toBe('RFQ');
+    expect($noRfqBadges[1]['label'])->toBe('No RFQ');
+    expect($noRfqBadges[1]['icon'])->toBe('warning');
+    expect($noRfqBadges[1]['tone'])->toBe('red');
+    expect($noRfqBadges[1]['newline'])->toBeTrue();
+
+    $noRfqHtml = Blade::render('<x-status-badges :folder="$folder" />', ['folder' => $approvedNoRfq]);
+    expect($noRfqHtml)
+        ->toContain('No RFQ')
+        ->toContain('basis-full');
 });
 
 test('holidays added by System Admin are excluded from working-day aging and restricted from non-admins', function () {

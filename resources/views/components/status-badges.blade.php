@@ -13,7 +13,18 @@
     if ($showAging && !is_array($badges) && $folder instanceof \App\Models\ProcurementFolder) {
         $agingBadge = $folder->desk_aging;
         if ($agingBadge) {
-            $resolvedBadges[] = $agingBadge;
+            $firstNewlineIdx = null;
+            foreach ($resolvedBadges as $idx => $b) {
+                if (!empty($b['newline'])) {
+                    $firstNewlineIdx = $idx;
+                    break;
+                }
+            }
+            if ($firstNewlineIdx !== null) {
+                array_splice($resolvedBadges, $firstNewlineIdx, 0, [$agingBadge]);
+            } else {
+                $resolvedBadges[] = $agingBadge;
+            }
         }
     }
 
@@ -63,6 +74,9 @@
 @if(!empty($resolvedBadges))
     <div {{ $attributes->merge(['class' => 'inline-flex flex-wrap items-center gap-1']) }}>
         @foreach($resolvedBadges as $badge)
+            @if(!empty($badge['newline']) && !$loop->first)
+                <span class="basis-full h-0" aria-hidden="true"></span>
+            @endif
             @php
                 $tone = $badge['tone'] ?? 'blue';
                 $pillClass = $toneClasses[$tone] ?? $toneClasses['blue'];

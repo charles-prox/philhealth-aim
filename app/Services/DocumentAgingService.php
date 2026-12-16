@@ -407,6 +407,10 @@ class DocumentAgingService
 
         $startedCarbon = Carbon::instance($startedAt)->copy()->setTimezone($tz);
         $workingDays = self::workingDaysBetween($startedCarbon, $referenceNow);
+        if ($workingDays < 1) {
+            return null;
+        }
+
         $longLabel = self::formatLongWorkingDays($workingDays);
         $formattedStart = $startedCarbon->format('M d, Y h:i A');
 
@@ -555,6 +559,10 @@ class DocumentAgingService
         $tz = config('app.timezone', 'Asia/Manila');
         $startedCarbon = Carbon::instance($startedAt)->copy()->setTimezone($tz);
         $workingDays = self::workingDaysBetween($startedCarbon, $now);
+        if ($workingDays < 1) {
+            return null;
+        }
+
         $longLabel = self::formatLongWorkingDays($workingDays);
 
         return [

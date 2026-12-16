@@ -97,40 +97,42 @@
                 ];
             }
         @endphp
-        <div class="border-b border-[#eeedf2] bg-[#f9f9fe] px-6 py-3">
-            <ol class="flex flex-wrap items-center gap-3">
-                @foreach ($wizardSteps as $stepIdx => $step)
-                    @php
-                        $isCurrent = $activeTab === $step['key'];
-                    @endphp
-                    <li class="flex items-center gap-2.5">
-                        <button type="button"
-                                wire:click="$set('activeTab', '{{ $step['key'] }}')"
-                                class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-left transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-[#001e40]' }}">
-                            <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 {{ $isCurrent ? 'bg-white text-[#001e40]' : ($step['done'] ? 'bg-emerald-100 text-emerald-800' : 'bg-[#eeedf2] text-[#43474f]') }}">
-                                @if ($step['done'] && !$isCurrent)
-                                    <x-icon name="check" class="text-[14px]" />
-                                @else
-                                    {{ $stepIdx + 1 }}
-                                @endif
-                            </span>
-                            <div class="min-w-0">
-                                <div class="text-xs font-bold leading-tight flex items-center gap-1.5">
-                                    <span>Step {{ $stepIdx + 1 }}: {{ $step['label'] }}</span>
-                                    @if ($step['key'] === 'apr' && $folder->apr_created_at)
-                                        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">KALIWAAN</span>
+        @if (count($wizardSteps) > 1)
+            <div class="border-b border-[#eeedf2] bg-[#f9f9fe] px-6 py-3">
+                <ol class="flex flex-wrap items-center gap-3">
+                    @foreach ($wizardSteps as $stepIdx => $step)
+                        @php
+                            $isCurrent = $activeTab === $step['key'];
+                        @endphp
+                        <li class="flex items-center gap-2.5">
+                            <button type="button"
+                                    wire:click="$set('activeTab', '{{ $step['key'] }}')"
+                                    class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-left transition-all {{ $isCurrent ? 'bg-[#001e40] text-white border-[#001e40] shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-[#001e40]' }}">
+                                <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 {{ $isCurrent ? 'bg-white text-[#001e40]' : ($step['done'] ? 'bg-emerald-100 text-emerald-800' : 'bg-[#eeedf2] text-[#43474f]') }}">
+                                    @if ($step['done'] && !$isCurrent)
+                                        <x-icon name="check" class="text-[14px]" />
+                                    @else
+                                        {{ $stepIdx + 1 }}
                                     @endif
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold leading-tight flex items-center gap-1.5">
+                                        <span>Step {{ $stepIdx + 1 }}: {{ $step['label'] }}</span>
+                                        @if ($step['key'] === 'apr' && $folder->apr_created_at)
+                                            <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">KALIWAAN</span>
+                                        @endif
+                                    </div>
+                                    <div class="text-[10px] {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }} mt-0.5">{{ $step['sub'] }}</div>
                                 </div>
-                                <div class="text-[10px] {{ $isCurrent ? 'text-white/75' : 'text-[#43474f]' }} mt-0.5">{{ $step['sub'] }}</div>
-                            </div>
-                        </button>
-                        @if (!$loop->last)
-                            <x-icon name="chevron_right" class="text-[#c3c6d1] text-[18px] hidden sm:inline-block" />
-                        @endif
-                    </li>
-                @endforeach
-            </ol>
-        </div>
+                            </button>
+                            @if (!$loop->last)
+                                <x-icon name="chevron_right" class="text-[#c3c6d1] text-[18px] hidden sm:inline-block" />
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
+            </div>
+        @endif
 
         @if ($activeTab === 'apr' && $canManageApr)
             <div class="p-6 space-y-6">
@@ -308,7 +310,7 @@
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-[#001e40] uppercase mb-1">Delivery Period</label>
-                                    <input type="text" wire:model="deliveryPeriod" placeholder="e.g. 7 working days"
+                                    <input type="text" wire:model="deliveryPeriod" placeholder="e.g. 15 days"
                                            class="w-full px-3 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none" />
                                 </div>
                                 <div>
@@ -322,8 +324,8 @@
                                            class="w-full px-3 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none" />
                                 </div>
                                 <div>
-                                    <label class="block text-[11px] font-bold text-[#001e40] uppercase mb-1">Terms of Payment</label>
-                                    <input type="text" wire:model="termsOfPayment" placeholder="e.g. Charge / Check"
+                                    <label class="block text-[11px] font-bold text-[#001e40] uppercase mb-1">Terms of Payment (Check)</label>
+                                    <input type="text" wire:model="termsOfPayment" placeholder="e.g. 30 days"
                                            class="w-full px-3 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none" />
                                 </div>
                             </div>
@@ -527,8 +529,8 @@
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Terms of Payment</label>
-                        <input type="text" wire:model="aocTermsOfPayment" @disabled(!is_null($folder->aoc_signed_at))
+                        <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Terms of Payment (Check)</label>
+                        <input type="text" wire:model="aocTermsOfPayment" @disabled(!is_null($folder->aoc_signed_at)) placeholder="e.g. 30 days"
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
                 </div>
