@@ -53,7 +53,7 @@
                 </div>
 
                 {{-- Table Skeleton Loading State --}}
-                <x-skeleton variant="table" :rows="6" :cols="($showEndUserColumn ?? false) ? 7 : 6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, gotoPage, nextPage, previousPage" />
+                <x-skeleton variant="table" :rows="6" :cols="($showEndUserColumn ?? false) ? 8 : 7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, gotoPage, nextPage, previousPage" />
 
                 {{-- Registry Table --}}
                 <div wire:loading.remove wire:target="search, officeFilter, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
@@ -67,6 +67,7 @@
                                 @endif
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Requested</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Request Type / Category</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Total Amount</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
                             </tr>
@@ -104,6 +105,9 @@
                                         <div class="text-[11px] text-[#43474f] mt-0.5 leading-snug max-w-xs truncate" title="{{ $folder->procurement_category ?: '—' }}">
                                             {{ $folder->procurement_category ?: '—' }}
                                         </div>
+                                    </td>
+                                    <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                        ₱{{ number_format($folder->total_amount, 2) }}
                                     </td>
                                     <td class="p-table-cell-padding">
                                         <x-status-badges :folder="$folder" />
@@ -255,7 +259,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ ($showEndUserColumn ?? false) ? 7 : 6 }}" class="px-6 py-20 text-center">
+                                    <td colspan="{{ ($showEndUserColumn ?? false) ? 8 : 7 }}" class="px-6 py-20 text-center">
                                         <div class="flex flex-col items-center gap-3 text-[#43474f]">
                                             <x-icon name="receipt_long" class="text-[56px] text-[#c3c6d1]" />
                                             @if($search)
