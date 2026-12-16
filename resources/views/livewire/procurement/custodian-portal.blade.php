@@ -382,12 +382,34 @@ new #[Layout('layouts.app')] class extends Component
 
         try {
             $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
-            $result = $service->cancelProcurement($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
+            $result = $service->requestCancellation($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
             $this->closeLifecycleModals();
-            $this->successMessage = 'Purchase Request cancelled, COB/APP budget released, and official Notice of Cancellation generated (for End-User & Head of Office signatures).';
+            $this->successMessage = 'Cancellation requested (Pending Confirmation). Print the generated Request for Cancellation for signatures; budget stays reserved until GSU confirms.';
             $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
         } catch (\Throwable $e) {
             $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
+    public function withdrawCancellation(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $restored = $service->withdrawCancellationRequest($folder, auth()->user());
+            $this->successMessage = "Cancellation request withdrawn. PR restored to {$restored->status_label}.";
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    public function cloneCancelledPr(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $cloned = $service->cloneAsNewPr($folder, auth()->user());
+            $this->successMessage = "Cloned as new Draft PR ({$cloned->tracking_number}). You can now review, edit, and submit it.";
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
         }
     }
 

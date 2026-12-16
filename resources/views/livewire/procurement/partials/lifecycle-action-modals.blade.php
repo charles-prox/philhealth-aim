@@ -77,8 +77,8 @@
                             <x-icon name="cancel" class="text-[20px]" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-bold text-red-900">Cancel Procurement Request / Order</h3>
-                            <p class="text-[11px] text-red-800/80">Releases locked COB/APP budget and generates an official Notice of Cancellation for End-User &amp; Head of Office signatures.</p>
+                            <h3 class="text-sm font-bold text-red-900">Request Procurement Cancellation</h3>
+                            <p class="text-[11px] text-red-800/80">Sets status to Pending Cancellation and generates the official Request for Cancellation PDF for signatures. Budget remains reserved until confirmed by GSU / Procurement Officer.</p>
                         </div>
                     </div>
                     <button type="button" wire:click="closeLifecycleModals" class="p-1.5 hover:bg-red-100 rounded-lg text-red-700 transition-colors">
@@ -109,7 +109,7 @@
                     <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#eeedf2]">
                         <x-secondary-button type="button" size="sm" wire:click="closeLifecycleModals">Back</x-secondary-button>
                         <x-danger-button type="submit" size="sm" icon="cancel" wire:loading.attr="disabled">
-                            Confirm Cancellation &amp; Generate Notice
+                            Submit Request &amp; Generate Notice
                         </x-danger-button>
                     </div>
                 </form>

@@ -708,12 +708,45 @@ new #[Layout('layouts.app')] class extends Component
 
         try {
             $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
-            $result = $service->cancelProcurement($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
+            $result = $service->requestCancellation($folder, auth()->user(), $this->lifecycleReason, $this->lifecycleFile);
             $this->closeLifecycleModals();
-            $this->successMessage = 'Procurement cancelled, budget released, and official Notice of Cancellation generated (for End-User & Head of Office signatures).';
+            $this->successMessage = 'Cancellation requested (Pending Confirmation). Official Request for Cancellation generated for signatures.';
             $this->dispatch('open-pdf', url: route('admin.file-stream', $result['notice_attachment']->id));
         } catch (\Throwable $e) {
             $this->addError('lifecycleReason', $e->getMessage());
+        }
+    }
+
+    public function withdrawCancellation(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $restored = $service->withdrawCancellationRequest($folder, auth()->user());
+            $this->successMessage = "Cancellation request withdrawn. Restored to {$restored->status_label}.";
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    public function confirmFinalCancellation(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $service->confirmCancellation($folder, auth()->user());
+            $this->successMessage = 'Final cancellation confirmed. COB/APP budget has been released and records archived for COA audit.';
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    public function cloneCancelledPr(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $cloned = $service->cloneAsNewPr($folder, auth()->user());
+            $this->successMessage = "Cloned as new Draft PR ({$cloned->tracking_number}).";
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
         }
     }
 

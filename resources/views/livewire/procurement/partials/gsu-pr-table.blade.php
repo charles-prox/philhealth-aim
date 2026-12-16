@@ -189,7 +189,48 @@
                                                             <span>View Audit Trail</span>
                                                         </button>
 
-                                                        @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                        @if($folder->status === 'PENDING_CANCELLATION')
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Confirm Final Cancellation?',
+                                                                        message: 'Confirming will formally cancel this PR/PO, release reserved COB/APP budget, and permanently archive the record for COA audit.',
+                                                                        type: 'danger',
+                                                                        icon: 'cancel',
+                                                                        confirmLabel: 'Confirm Final Cancellation',
+                                                                        onConfirm: () => $wire.confirmFinalCancellation('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="verified" class="text-[18px]" />
+                                                                <span>Confirm Final Cancellation</span>
+                                                            </button>
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Withdraw Cancellation Request?',
+                                                                        message: 'Restores the document back to its previous active status.',
+                                                                        type: 'info',
+                                                                        icon: 'restore_from_trash',
+                                                                        confirmLabel: 'Withdraw Request',
+                                                                        onConfirm: () => $wire.withdrawCancellation('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="restore_from_trash" class="text-[18px]" />
+                                                                <span>Withdraw Cancellation Request</span>
+                                                            </button>
+                                                        @elseif(in_array($folder->status, ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Clone as New Draft PR?',
+                                                                        message: 'Creates a brand-new Draft PR with the same items and purpose while keeping this cancelled PR archived.',
+                                                                        type: 'info',
+                                                                        icon: 'content_copy',
+                                                                        confirmLabel: 'Clone as New PR',
+                                                                        onConfirm: () => $wire.cloneCancelledPr('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="content_copy" class="text-[18px]" />
+                                                                <span>Clone as New PR</span>
+                                                            </button>
+                                                        @elseif(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'PENDING_CANCELLATION'], true))
                                                             @if(!empty($folder->resolved_event_dates))
                                                                 <button wire:click="openPostponeModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="event_repeat" class="text-[18px]" />
@@ -204,7 +245,7 @@
                                                             @endif
                                                             <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
                                                                 <x-icon name="cancel" class="text-[18px]" />
-                                                                <span>Cancel PR / Order &amp; Notice</span>
+                                                                <span>Request Cancellation</span>
                                                             </button>
                                                         @endif
 

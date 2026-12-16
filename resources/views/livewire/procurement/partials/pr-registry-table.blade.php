@@ -203,19 +203,45 @@
                                                             <span>View Audit Trail</span>
                                                         </button>
 
-                                                        @if(!$isReadOnly && !in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                        @if(!$isReadOnly && $folder->status === 'PENDING_CANCELLATION')
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Withdraw Cancellation Request?',
+                                                                        message: 'This will restore the Purchase Request back to its previous active status without cancelling it.',
+                                                                        type: 'info',
+                                                                        icon: 'restore_from_trash',
+                                                                        confirmLabel: 'Withdraw Request',
+                                                                        onConfirm: () => $wire.withdrawCancellation('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="restore_from_trash" class="text-[18px]" />
+                                                                <span>Withdraw Cancellation Request</span>
+                                                            </button>
+                                                        @elseif(!$isReadOnly && in_array($folder->status, ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true))
+                                                            <button type="button"
+                                                                    @click="window.aimConfirm({
+                                                                        title: 'Clone as New Draft PR?',
+                                                                        message: 'Creates a brand-new Draft PR with the same items and purpose (re-checking live COB/APP budget) while keeping this cancelled PR archived for COA.',
+                                                                        type: 'info',
+                                                                        icon: 'content_copy',
+                                                                        confirmLabel: 'Clone as New PR',
+                                                                        onConfirm: () => $wire.cloneCancelledPr('{{ $folder->id }}')
+                                                                    })"
+                                                                    class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="content_copy" class="text-[18px]" />
+                                                                <span>Clone as New PR</span>
+                                                            </button>
+                                                        @elseif(!$isReadOnly && !in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'PENDING_CANCELLATION'], true))
                                                             @if(!empty($folder->resolved_event_dates))
                                                                 <button wire:click="openPostponeModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="event_repeat" class="text-[18px]" />
                                                                     <span>Postpone / Reschedule Event</span>
                                                                 </button>
                                                             @endif
-                                                            @if($folder->status !== 'PO_RELEASED' || auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer']))
-                                                                <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <x-icon name="cancel" class="text-[18px]" />
-                                                                    <span>Cancel PR &amp; Generate Notice</span>
-                                                                </button>
-                                                            @endif
+                                                            <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="cancel" class="text-[18px]" />
+                                                                <span>Request Cancellation</span>
+                                                            </button>
                                                         @endif
 
                                                         @if(!$isReadOnly)

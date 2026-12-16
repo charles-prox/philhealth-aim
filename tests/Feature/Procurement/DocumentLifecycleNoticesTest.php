@@ -351,3 +351,70 @@ test('recordSupplierRefusal cancels unacknowledged PO, logs supplier incident, a
         ->and($result['promoted_suppliers'])->toBe(['Second Lowest Tech'])
         ->and(SupplierIncident::where('supplier_id', $s1->id)->where('incident_type', 'PO_REFUSAL')->exists())->toBeTrue();
 });
+
+test('two-step cancellation allows withdrawal before confirmation, restricts confirmation to officers, and supports Clone as New PR', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-2STEP-001',
+            'pr_number' => '2612PR-505',
+            'status' => 'APPROVED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'approved_by_id' => $this->officeHeadEmp->id,
+            'overall_purpose' => 'Two-Step Cancellation & Clone Test',
+            'procurement_category' => 'Catering Services',
+            'request_type' => 'STANDARD_PROCUREMENT',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    PrItem::create([
+        'folder_id' => $folder->id,
+        'item_description_override' => 'Workshop Lunch & Snacks',
+        'unit' => 'pax',
+        'total_qty' => 50,
+        'unit_cost' => 450.00,
+        'estimated_unit_cost' => 450.00,
+    ]);
+
+    $service = app(DocumentLifecycleService::class);
+
+    // 1. Creator requests cancellation -> PENDING_CANCELLATION, notice PDF generated
+    $req = $service->requestCancellation($folder, $this->creatorUser, 'Tentative event hold');
+    $folder->refresh();
+    expect($folder->status)->toBe('PENDING_CANCELLATION')
+        ->and($folder->pre_cancellation_status)->toBe('APPROVED')
+        ->and($folder->cancelled_at)->toBeNull();
+    Storage::disk('secure_procurement')->assertExists($req['notice_attachment']->file_path);
+
+    // 2. Creator changes mind -> Withdraw restores exact previous status (APPROVED)
+    $service->withdrawCancellationRequest($folder, $this->creatorUser);
+    $folder->refresh();
+    expect($folder->status)->toBe('APPROVED')
+        ->and($folder->pre_cancellation_status)->toBeNull();
+
+    // 3. Creator requests cancellation again -> Creator CANNOT self-confirm; Procurement Officer confirms
+    $service->requestCancellation($folder, $this->creatorUser, 'Event formally called off');
+    $folder->refresh();
+
+    expect(fn () => $service->confirmCancellation($folder, $this->creatorUser))
+        ->toThrow(\RuntimeException::class);
+
+    $service->confirmCancellation($folder, $this->procUser);
+    $folder->refresh();
+    expect($folder->status)->toBe('CANCELLED')
+        ->and($folder->cancelled_at)->not->toBeNull();
+
+    // 4. Clone as New PR -> creates fresh DRAFT PR linked to cancelled PR, original remains CANCELLED
+    $cloned = $service->cloneAsNewPr($folder, $this->creatorUser);
+    expect($cloned->id)->not->toBe($folder->id)
+        ->and($cloned->status)->toBe('DRAFT')
+        ->and($cloned->pr_number)->toBeNull()
+        ->and($cloned->cloned_from_folder_id)->toBe($folder->id)
+        ->and($cloned->prItems)->toHaveCount(1)
+        ->and((float) $cloned->total_amount)->toBe(22500.0)
+        ->and($folder->fresh()->status)->toBe('CANCELLED');
+});

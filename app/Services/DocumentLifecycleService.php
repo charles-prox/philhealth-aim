@@ -206,6 +206,335 @@ class DocumentLifecycleService
     }
 
     /**
+     * Step 1 of Two-Step Cancellation:
+     * Places the PR/PO in PENDING_CANCELLATION (saving its prior status), keeps COB/APP budget locked,
+     * and generates the official Request for Cancellation PDF for End-User, Endorsed By, Budget Officer, and GSU Head signatures.
+     */
+    public function requestCancellation(
+        ProcurementFolder $folder,
+        User $actor,
+        string $reason,
+        ?UploadedFile $supportingMemo = null
+    ): array {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('A cancellation reason is required.');
+        }
+
+        if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'PENDING_CANCELLATION'], true)) {
+            throw new \RuntimeException('This procurement request cannot enter Pending Cancellation from its current status.');
+        }
+
+        $isOfficer = $actor->hasAnyRole(['System Admin', 'Procurement Officer'])
+            || ($actor->employee_id && (int) $folder->approved_by_id === (int) $actor->employee_id);
+        $isCreator = (int) $folder->created_by_id === (int) $actor->id;
+
+        if (!$isOfficer && !$isCreator) {
+            throw new \RuntimeException('You are not authorized to request cancellation for this document.');
+        }
+
+        $actorEmpId = $actor->employee_id;
+        $isPoStage = $folder->status === 'PO_RELEASED'
+            || $folder->purchaseOrders()->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED'))->exists();
+
+        return DB::transaction(function () use ($folder, $actorEmpId, $reason, $supportingMemo, $isPoStage) {
+            $now = now();
+            $folder->loadMissing(['office.parent', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'prItems', 'purchaseOrders.supplier']);
+
+            $activePoNumbers = $folder->purchaseOrders
+                ->reject(fn ($po) => $po->isCancelled())
+                ->pluck('po_number')
+                ->filter()
+                ->values()
+                ->all();
+
+            $previousStatus = $folder->status;
+            $nextRev = ((int) $folder->revision_no) + 1;
+
+            $folder->update([
+                'pre_cancellation_status' => $previousStatus,
+                'status' => 'PENDING_CANCELLATION',
+                'revision_no' => $nextRev,
+                'cancellation_reason' => $reason,
+                'cancellation_requested_at' => $now,
+                'cancellation_requested_by_id' => $actorEmpId,
+            ]);
+
+            if ($supportingMemo) {
+                $this->storeUploadedNotice($folder, $supportingMemo, 'CANCELLATION_MEMO', $actorEmpId);
+            }
+
+            $noticeAttachment = $this->generateCancellationNoticePdf(
+                $folder->fresh(['office.parent', 'creator.employee', 'requestedBy', 'recommendedBy', 'approvedBy', 'prItems', 'purchaseOrders.supplier']),
+                $reason,
+                $isPoStage,
+                $activePoNumbers,
+                $actorEmpId
+            );
+
+            $revision = ProcurementRevision::create([
+                'procurement_folder_id' => $folder->id,
+                'revision_no' => $nextRev,
+                'revision_type' => $isPoStage ? 'PO_CANCELLATION' : 'PR_CANCELLATION',
+                'actor_id' => $actorEmpId,
+                'reason' => $reason,
+                'changes' => [
+                    'stage' => 'PENDING_CANCELLATION',
+                    'previous_status' => $previousStatus,
+                    'active_pos' => $activePoNumbers,
+                ],
+                'notice_attachment_id' => $noticeAttachment->id,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'CANCELLATION_REQUESTED',
+                'actor_id' => $actorEmpId,
+                'remarks' => "Cancellation requested (pending confirmation) — Reason: {$reason}. Official Request for Cancellation PDF generated for signatures. Budget remains reserved until confirmed by GSU/Procurement Officer.",
+                'created_at' => $now,
+            ]);
+
+            return [
+                'revision' => $revision,
+                'notice_attachment' => $noticeAttachment,
+            ];
+        });
+    }
+
+    /**
+     * Withdraw a Pending Cancellation request if the End-User changes their mind BEFORE final confirmation.
+     * Restores the exact pre-cancellation status cleanly with zero budget or COA disruption.
+     */
+    public function withdrawCancellationRequest(
+        ProcurementFolder $folder,
+        User $actor,
+        ?string $remarks = null
+    ): ProcurementFolder {
+        if ($folder->status !== 'PENDING_CANCELLATION') {
+            throw new \RuntimeException('This document is not currently pending cancellation.');
+        }
+
+        $isOfficer = $actor->hasAnyRole(['System Admin', 'Procurement Officer']);
+        $isCreatorOrRequester = (int) $folder->created_by_id === (int) $actor->id
+            || ($actor->employee_id && (int) $folder->cancellation_requested_by_id === (int) $actor->employee_id);
+
+        if (!$isOfficer && !$isCreatorOrRequester) {
+            throw new \RuntimeException('Only the requester, Procurement Officer, or System Admin may withdraw a pending cancellation request.');
+        }
+
+        $restoreStatus = $folder->pre_cancellation_status ?: 'APPROVED';
+
+        DB::transaction(function () use ($folder, $actor, $restoreStatus, $remarks) {
+            $folder->update([
+                'status' => $restoreStatus,
+                'pre_cancellation_status' => null,
+                'cancellation_requested_at' => null,
+                'cancellation_requested_by_id' => null,
+                'cancellation_reason' => null,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'CANCELLATION_WITHDRAWN',
+                'actor_id' => $actor->employee_id,
+                'remarks' => 'Cancellation request withdrawn prior to confirmation. Restored status to ' . $folder->fresh()->status_label . ($remarks ? " — {$remarks}" : '.'),
+                'created_at' => now(),
+            ]);
+        });
+
+        return $folder->fresh();
+    }
+
+    /**
+     * Step 2 of Two-Step Cancellation:
+     * Procurement Officer / GSU Head / Approving Officer / System Admin confirms the signed Cancellation Notice,
+     * finalizing the cancellation, rolling back COB/APP budget, cancelling active POs/JOs (keeping COA numbers),
+     * and flagging MPhilGEPS if >= 50k.
+     */
+    public function confirmCancellation(
+        ProcurementFolder $folder,
+        User $actor,
+        ?UploadedFile $signedNotice = null
+    ): ProcurementFolder {
+        if ($folder->status !== 'PENDING_CANCELLATION') {
+            throw new \RuntimeException('This document is not awaiting cancellation confirmation.');
+        }
+
+        $gsuOfficeId = Office::where('acronym', 'GSU')->value('id');
+        $gsuHeadId = $gsuOfficeId
+            ? (SignatoryRegistry::getActiveSignatoryFor('UNIT_HEAD', $gsuOfficeId) ?: SignatoryRegistry::getActiveSignatoryFor('GSU_HEAD'))
+            : SignatoryRegistry::getActiveSignatoryFor('GSU_HEAD');
+
+        $canConfirm = $actor->hasAnyRole(['System Admin', 'Procurement Officer'])
+            || ($actor->employee_id && (int) $actor->employee_id === (int) $gsuHeadId)
+            || ($actor->employee_id && (int) $actor->employee_id === (int) $folder->approved_by_id);
+
+        if (!$canConfirm) {
+            throw new \RuntimeException('Only the Procurement Officer, GSU Head, Approving Officer, or System Admin may confirm final cancellation.');
+        }
+
+        $actorEmpId = $actor->employee_id;
+        $reason = trim((string) ($folder->cancellation_reason ?: 'Confirmed cancellation request'));
+
+        $isPoStage = $folder->pre_cancellation_status === 'PO_RELEASED'
+            || $folder->purchaseOrders()->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED'))->exists();
+
+        $targetStatus = $isPoStage ? 'PO_CANCELLED' : 'CANCELLED';
+
+        return DB::transaction(function () use ($folder, $actorEmpId, $reason, $signedNotice, $isPoStage, $targetStatus) {
+            $now = now();
+            $folder->loadMissing(['prItems.appLineItem', 'purchaseOrders']);
+
+            foreach ($folder->prItems as $item) {
+                if ($item->appLineItem) {
+                    $rollback = (float) ($item->quantity * $item->estimated_unit_cost);
+                    if ($rollback > 0) {
+                        $item->appLineItem->decrement('utilized_budget', $rollback);
+                    }
+                }
+            }
+
+            $cancelledPoNumbers = [];
+            foreach ($folder->purchaseOrders as $po) {
+                if (!$po->isCancelled()) {
+                    $po->update([
+                        'status' => 'CANCELLED',
+                        'cancelled_at' => $now,
+                        'cancelled_by_id' => $actorEmpId,
+                        'cancellation_reason' => $reason,
+                    ]);
+                    $cancelledPoNumbers[] = $po->po_number;
+                }
+            }
+
+            ApprovalTask::where('document_type', ProcurementFolder::class)
+                ->where('document_id', $folder->id)
+                ->where('status', 'PENDING')
+                ->update(['status' => 'REJECTED']);
+
+            if ($signedNotice) {
+                $this->storeUploadedNotice($folder, $signedNotice, 'SIGNED_CANCELLATION_NOTICE', $actorEmpId);
+            }
+
+            $folder->update([
+                'status' => $targetStatus,
+                'pre_cancellation_status' => null,
+                'cancelled_at' => $now,
+                'cancelled_by_id' => $actorEmpId,
+                'philgeps_cancelled_at' => $folder->requiresPhilgepsPosting() && !empty($folder->philgeps_reference_number) ? $now : $folder->philgeps_cancelled_at,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => $isPoStage ? 'PO_CANCELLED' : 'PR_CANCELLED',
+                'actor_id' => $actorEmpId,
+                'remarks' => 'Final cancellation confirmed. COB/APP budget released.'
+                    . (!empty($cancelledPoNumbers) ? ' Cancelled order(s): ' . implode(', ', $cancelledPoNumbers) . '.' : ''),
+                'created_at' => $now,
+            ]);
+
+            return $folder->fresh();
+        });
+    }
+
+    /**
+     * Clone / Re-File a formally cancelled PR as a brand-new Draft PR (COA-compliant alternative to undoing cancellation).
+     * Re-validates live COB/APP remaining budget for every linked item and leaves the cancelled PR permanently intact.
+     */
+    public function cloneAsNewPr(ProcurementFolder $source, User $actor): ProcurementFolder
+    {
+        if (!in_array($source->status, ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED'], true)) {
+            throw new \RuntimeException('Only formally cancelled Purchase Requests can be cloned as a new PR.');
+        }
+
+        $isAuthorized = $actor->hasAnyRole(['System Admin', 'Procurement Officer'])
+            || (int) $source->created_by_id === (int) $actor->id
+            || ($actor->office_id && (int) $source->office_id === (int) $actor->office_id && $actor->hasRole('Admin Designate'));
+
+        if (!$isAuthorized) {
+            throw new \RuntimeException('You are not authorized to clone this cancelled Purchase Request.');
+        }
+
+        $source->loadMissing(['prItems.appLineItem']);
+        $sourceRef = $source->pr_number ?: $source->tracking_number;
+
+        // Pre-validate live COB/APP remaining budget before creating the cloned draft
+        foreach ($source->prItems as $item) {
+            if ($item->appLineItem) {
+                $needed = (float) ($item->quantity * $item->estimated_unit_cost);
+                $available = (float) $item->appLineItem->remaining_budget;
+                if ($needed > $available + 0.01) {
+                    $desc = $item->item_desc ?: 'Line Item';
+                    throw new \RuntimeException(
+                        "Insufficient remaining COB/APP budget to clone \"{$desc}\" (needed: ₱" . number_format($needed, 2) . ', available: ₱' . number_format($available, 2) . ').'
+                    );
+                }
+            }
+        }
+
+        return DB::transaction(function () use ($source, $actor, $sourceRef) {
+            $seq = ProcurementFolder::where('tracking_number', 'LIKE', 'TRK-' . now()->year . '-%')->count() + 1;
+            $newTracking = 'TRK-' . now()->year . '-' . str_pad((string) $seq, 5, '0', STR_PAD_LEFT);
+            while (ProcurementFolder::where('tracking_number', $newTracking)->exists()) {
+                $seq++;
+                $newTracking = 'TRK-' . now()->year . '-' . str_pad((string) $seq, 5, '0', STR_PAD_LEFT);
+            }
+
+            ProcurementFolder::$skipAutoDocumentGeneration = true;
+            try {
+                $cloned = ProcurementFolder::create([
+                    'tracking_number' => $newTracking,
+                    'status' => 'DRAFT',
+                    'revision_no' => 0,
+                    'cloned_from_folder_id' => $source->id,
+                    'office_id' => $source->office_id,
+                    'requesting_unit' => $source->requesting_unit,
+                    'overall_purpose' => $source->overall_purpose,
+                    'project_title' => $source->project_title,
+                    'procurement_category' => $source->procurement_category,
+                    'procurement_method' => $source->procurement_method,
+                    'request_type' => $source->request_type,
+                    'created_by_id' => $actor->id,
+                    'requested_by_id' => $source->requested_by_id ?? $actor->employee_id,
+                    'requested_by_designation' => $source->requested_by_designation,
+                    'recommended_by_id' => $source->recommended_by_id,
+                    'recommended_by_designation' => $source->recommended_by_designation,
+                    'approved_by_id' => $source->approved_by_id,
+                    'approved_by_designation' => $source->approved_by_designation,
+                ]);
+            } finally {
+                ProcurementFolder::$skipAutoDocumentGeneration = false;
+            }
+
+            foreach ($source->prItems as $item) {
+                $newItem = $cloned->prItems()->create([
+                    'app_line_item_id' => $item->app_line_item_id,
+                    'cob_item_id' => $item->cob_item_id,
+                    'item_description_override' => $item->item_description_override,
+                    'unit' => $item->unit,
+                    'total_qty' => $item->total_qty,
+                    'unit_cost' => $item->unit_cost,
+                    'estimated_unit_cost' => $item->estimated_unit_cost,
+                ]);
+
+                if ($item->appLineItem) {
+                    $item->appLineItem->increment('utilized_budget', (float) $newItem->estimated_total_cost);
+                }
+            }
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $cloned->id,
+                'action' => 'CLONED_FROM_CANCELLED',
+                'actor_id' => $actor->employee_id,
+                'remarks' => "Cloned as new Draft PR ({$newTracking}) from cancelled PR {$sourceRef}. Original cancelled PR remains archived for COA audit.",
+                'created_at' => now(),
+            ]);
+
+            return $cloned->fresh(['prItems']);
+        });
+    }
+
+    /**
      * Stage-gated cancellation for a PR or issued PO/JO.
      * Generates an official Request / Notice of Cancellation PDF requiring End-User & Head of Office signatures,
      * rolls back COB/APP utilized budget, cancels active ApprovalTasks & PurchaseOrders, and logs the revision.

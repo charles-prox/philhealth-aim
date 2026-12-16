@@ -184,6 +184,10 @@ class ProcurementFolder extends Model
         'cancellation_reason',
         'cancelled_at',
         'cancelled_by_id',
+        'pre_cancellation_status',
+        'cancellation_requested_at',
+        'cancellation_requested_by_id',
+        'cloned_from_folder_id',
         'overall_purpose',
         'requesting_unit',
         'google_form_id',
@@ -306,6 +310,7 @@ class ProcurementFolder extends Model
         'philgeps_posted_at' => 'datetime',
         'philgeps_awarded_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'cancellation_requested_at' => 'datetime',
         'philgeps_cancelled_at' => 'datetime',
     ];
 
@@ -1115,6 +1120,7 @@ class ProcurementFolder extends Model
             'CANCELLED' => 'Cancelled',
             'CANCELLED_BY_USER' => 'Cancelled by Creator',
             'PO_CANCELLED' => 'PO / JO Cancelled',
+            'PENDING_CANCELLATION' => 'Pending Cancellation',
         ];
 
         return $statuses[$this->status] ?? str_replace('_', ' ', $this->status);
@@ -1480,6 +1486,17 @@ class ProcurementFolder extends Model
                     'tone' => 'amber',
                     'tooltip_title' => 'PR — Returned for Compliance',
                     'tooltip_detail' => $subtext ? "Returned to: {$subtext}" : 'Returned to creator for missing compliance documents.',
+                    'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
+                ],
+                'PENDING_CANCELLATION' => [
+                    'doc' => 'PR',
+                    'label' => 'Cancel Req.',
+                    'icon' => 'pending_actions',
+                    'tone' => 'amber',
+                    'tooltip_title' => 'Pending Cancellation Confirmation',
+                    'tooltip_detail' => $this->cancellation_reason
+                        ? "Reason: {$this->cancellation_reason}. Awaiting signed Cancellation Notice & GSU confirmation."
+                        : 'Awaiting signed Cancellation Notice and confirmation from Procurement Officer / GSU.',
                     'tooltip_meta' => $this->pr_number ?: $this->tracking_number,
                 ],
                 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED' => [
