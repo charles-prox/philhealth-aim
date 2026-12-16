@@ -40,6 +40,7 @@ new #[Layout('layouts.app')] class extends Component
     public bool $showPostponeModal = false;
     public bool $showCancelLifecycleModal = false;
     public bool $showSupplierRefusalModal = false;
+    public bool $showReturnRevisionModal = false;
     public ?string $lifecycleFolderId = null;
     public array $postponeEventDates = [];
     public string $lifecycleReason = '';
@@ -665,6 +666,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->showPostponeModal = false;
         $this->showCancelLifecycleModal = false;
         $this->showSupplierRefusalModal = false;
+        $this->showReturnRevisionModal = false;
         $this->lifecycleFolderId = null;
         $this->postponeEventDates = [];
         $this->lifecycleReason = '';
@@ -672,6 +674,36 @@ new #[Layout('layouts.app')] class extends Component
         $this->refusalPoId = '';
         $this->refusalPoOptions = [];
         $this->resetValidation();
+    }
+
+    public function openReturnForRevisionModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->lifecycleReason = '';
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->showSupplierRefusalModal = false;
+        $this->showReturnRevisionModal = true;
+    }
+
+    public function submitReturnForRevision(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'lifecycleReason' => 'required|string|max:1000',
+        ], [
+            'lifecycleReason.required' => 'Please enter the reason for returning this PR for revision.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $service->returnForRevision($folder, auth()->user(), $this->lifecycleReason);
+            $this->closeLifecycleModals();
+            $this->successMessage = 'Previous PR PDF archived and PR returned to creator for revision and re-routing.';
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
     }
 
     public function submitPostponement(\App\Services\DocumentLifecycleService $service): void

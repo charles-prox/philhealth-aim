@@ -413,6 +413,18 @@ new #[Layout('layouts.app')] class extends Component
         }
     }
 
+    public function recallForEdit(string $folderId, \App\Services\DocumentLifecycleService $service): void
+    {
+        try {
+            $folder = ProcurementFolder::findOrFail($folderId);
+            $service->recallForEdit($folder, auth()->user());
+            $this->editPr($folder->id);
+            $this->successMessage = 'PR recalled to Draft. You may now edit and re-sign it.';
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
     #[\Livewire\Attributes\Computed]
     public function viewingFolder()
     {

@@ -70,6 +70,8 @@ class ProcurementLog extends Model
             'CANCELLATION_REQUESTED' => 'Cancellation Requested (Pending Confirmation)',
             'CANCELLATION_WITHDRAWN' => 'Cancellation Request Withdrawn',
             'CLONED_FROM_CANCELLED' => 'Cloned as New PR from Cancelled PR',
+            'RECALLED_FOR_EDIT' => 'Recalled to Draft for Edit',
+            'RETURNED_FOR_REVISION' => 'Returned for PR Revision',
             'SUPPLIER_REFUSED_FALLBACK' => 'Supplier Refused PO — Promoted 2nd Lowest Bidder',
             'SUPPLIER_REFUSED_RECANVASS' => 'Supplier Refused PO — Returned for Re-Canvass',
             'REJECTED' => 'Returned / Rejected',

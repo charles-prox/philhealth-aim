@@ -535,6 +535,91 @@ class DocumentLifecycleService
     }
 
     /**
+     * Creator recalls a CREATOR_SIGNED PR back to DRAFT for editing before it is forwarded/received by the Recommending Officer.
+     */
+    public function recallForEdit(ProcurementFolder $folder, User $actor): ProcurementFolder
+    {
+        if ($folder->status !== 'CREATOR_SIGNED') {
+            throw new \RuntimeException('Only signed PRs that have not yet been forwarded to the Recommending Officer can be recalled for editing.');
+        }
+
+        $isAuthorized = (int) $folder->created_by_id === (int) $actor->id
+            || $actor->hasRole('System Admin');
+
+        if (!$isAuthorized) {
+            throw new \RuntimeException('Only the PR creator or System Admin may recall this PR for editing.');
+        }
+
+        DB::transaction(function () use ($folder, $actor) {
+            $folder->update([
+                'status' => 'DRAFT',
+                'requested_signed_at' => null,
+            ]);
+
+            ApprovalTask::where('document_type', ProcurementFolder::class)
+                ->where('document_id', $folder->id)
+                ->where('status', 'PENDING')
+                ->update(['status' => 'REJECTED']);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'RECALLED_FOR_EDIT',
+                'actor_id' => $actor->employee_id,
+                'remarks' => 'Creator recalled PR back to Draft for editing prior to Recommending Officer transmittal.',
+                'created_at' => now(),
+            ]);
+        });
+
+        return $folder->fresh();
+    }
+
+    /**
+     * Procurement Officer / System Admin formally returns an Approved or Canvassing PR to the creator
+     * as RETURNED_FOR_EDIT (archiving the current PR PDF and clearing downstream signatures for re-routing).
+     */
+    public function returnForRevision(ProcurementFolder $folder, User $actor, string $reason): ProcurementFolder
+    {
+        if (!$actor->hasAnyRole(['Procurement Officer', 'System Admin'])) {
+            throw new \RuntimeException('Only the Procurement Officer or System Admin may return an approved/canvassing PR for revision.');
+        }
+
+        if (!in_array($folder->status, ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC'], true)) {
+            throw new \RuntimeException('Only Approved or Canvassing PRs (before PO/JO release) can be returned for revision.');
+        }
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('Please state the reason for returning this PR for revision.');
+        }
+
+        return DB::transaction(function () use ($folder, $actor, $reason) {
+            $this->archivePrRevision(
+                folder: $folder,
+                reason: "Returned for Revision: {$reason}",
+                changes: ['previous_status' => $folder->status],
+                actorEmployeeId: $actor->employee_id,
+                clearDownstreamSignatures: true,
+            );
+
+            $folder->update([
+                'status' => 'RETURNED_FOR_EDIT',
+                'requested_signed_at' => null,
+                'returned_to_procurement_at' => null,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'RETURNED_FOR_REVISION',
+                'actor_id' => $actor->employee_id,
+                'remarks' => "Returned to creator for revision — Reason: {$reason}. Previous PR PDF archived; downstream signatures cleared for re-approval.",
+                'created_at' => now(),
+            ]);
+
+            return $folder->fresh();
+        });
+    }
+
+    /**
      * Stage-gated cancellation for a PR or issued PO/JO.
      * Generates an official Request / Notice of Cancellation PDF requiring End-User & Head of Office signatures,
      * rolls back COB/APP utilized budget, cancels active ApprovalTasks & PurchaseOrders, and logs the revision.

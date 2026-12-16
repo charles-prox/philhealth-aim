@@ -243,6 +243,12 @@
                                                                     <span>Record Supplier PO Refusal</span>
                                                                 </button>
                                                             @endif
+                                                            @if(in_array($folder->status, ['APPROVED', 'AWAITING_RFQS', 'FOR_CANVASSING', 'FOR_AOC'], true))
+                                                                <button wire:click="openReturnForRevisionModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="edit_note" class="text-[18px]" />
+                                                                    <span>Return for Revision</span>
+                                                                </button>
+                                                            @endif
                                                             <button wire:click="openCancelLifecycleModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-all whitespace-nowrap">
                                                                 <x-icon name="cancel" class="text-[18px]" />
                                                                 <span>Request Cancellation</span>
@@ -255,6 +261,14 @@
                                                                  <x-icon name="send" class="text-[18px]" />
                                                                  <span>Forward via Transmittal</span>
                                                             </a>
+                                                        @endif
+
+                                                        @if(in_array($folder->status, ['RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'], true))
+                                                            <div class="h-px bg-[#eeedf2] my-1"></div>
+                                                            <button wire:click="editPr('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-amber-50 rounded-lg transition-all whitespace-nowrap">
+                                                                <x-icon name="edit" class="text-[18px]" />
+                                                                <span>Edit &amp; Resubmit PR</span>
+                                                            </button>
                                                         @endif
 
                                                         @if($folder->status === 'DRAFT')

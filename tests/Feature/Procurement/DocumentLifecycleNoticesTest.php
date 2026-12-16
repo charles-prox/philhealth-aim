@@ -418,3 +418,52 @@ test('two-step cancellation allows withdrawal before confirmation, restricts con
         ->and((float) $cloned->total_amount)->toBe(22500.0)
         ->and($folder->fresh()->status)->toBe('CANCELLED');
 });
+
+test('creator can recall a CREATOR_SIGNED PR for edit and Procurement Officer can return an Approved PR for revision', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $signedPr = ProcurementFolder::create([
+            'tracking_number' => 'TRK-RECALL-001',
+            'status' => 'CREATOR_SIGNED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'requested_signed_at' => now(),
+            'overall_purpose' => 'Recall Test PR',
+        ]);
+
+        $approvedPr = ProcurementFolder::create([
+            'tracking_number' => 'TRK-REVRET-001',
+            'pr_number' => '2612PR-606',
+            'status' => 'APPROVED',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'recommended_signed_at' => now(),
+            'budget_signed_at' => now(),
+            'approved_signed_at' => now(),
+            'overall_purpose' => 'Return For Revision PR',
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    $service = app(DocumentLifecycleService::class);
+
+    // Creator recalls CREATOR_SIGNED PR -> back to DRAFT
+    $service->recallForEdit($signedPr, $this->creatorUser);
+    expect($signedPr->fresh()->status)->toBe('DRAFT')
+        ->and($signedPr->fresh()->requested_signed_at)->toBeNull();
+
+    // Creator cannot return an Approved PR for revision; Procurement Officer can
+    expect(fn () => $service->returnForRevision($approvedPr, $this->creatorUser, 'Need quantity change'))
+        ->toThrow(\RuntimeException::class);
+
+    $service->returnForRevision($approvedPr, $this->procUser, 'End-user requested unit price revision');
+    $approvedPr->refresh();
+    expect($approvedPr->status)->toBe('RETURNED_FOR_EDIT')
+        ->and($approvedPr->revision_no)->toBe(1)
+        ->and($approvedPr->recommended_signed_at)->toBeNull()
+        ->and($approvedPr->budget_signed_at)->toBeNull()
+        ->and($approvedPr->approved_signed_at)->toBeNull();
+});

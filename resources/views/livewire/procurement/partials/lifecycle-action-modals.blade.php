@@ -195,5 +195,48 @@
             </div>
         </div>
     @endif
+
+    {{-- 4. Return Approved / Canvassing PR for Revision Modal (GSU Desk) --}}
+    @if ($showReturnRevisionModal ?? false)
+        <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+             wire:click.self="closeLifecycleModals"
+             @keydown.escape.window="$wire.closeLifecycleModals()">
+            <div class="bg-white border border-[#c3c6d1] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden aim-scale-in my-8">
+                <div class="px-6 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-800">
+                            <x-icon name="edit_note" class="text-[20px]" />
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-[#001e40]">Return PR for Revision</h3>
+                            <p class="text-[11px] text-[#43474f]">Archives the current PR PDF as a revision snapshot, clears prior signatures, and unlocks the PR for the creator to edit and re-route.</p>
+                        </div>
+                    </div>
+                    <button type="button" wire:click="closeLifecycleModals" class="p-1.5 hover:bg-amber-100 rounded-lg text-amber-800 transition-colors">
+                        <x-icon name="close" class="text-[18px]" />
+                    </button>
+                </div>
+
+                <form wire:submit="submitReturnForRevision" class="p-6 space-y-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-[#001e40] mb-1">
+                            Revision Reason / Required Changes <span class="text-[#ba1a1a]">*</span>
+                        </label>
+                        <textarea wire:model="lifecycleReason" rows="3"
+                                  placeholder="e.g., Unit price / quantity adjustment requested by end-user prior to canvassing..."
+                                  class="w-full px-3.5 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none"></textarea>
+                        @error('lifecycleReason') <p class="text-xs font-bold text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#eeedf2]">
+                        <x-secondary-button type="button" size="sm" wire:click="closeLifecycleModals">Cancel</x-secondary-button>
+                        <x-primary-button type="submit" size="sm" icon="edit_note" wire:loading.attr="disabled">
+                            Archive &amp; Return for Revision
+                        </x-primary-button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 </div>
 @endteleport
