@@ -426,6 +426,13 @@ class CanvassAndAocWorkspace extends Component
             return;
         }
 
+        $existingHasScan = $this->editingQuotationId
+            ? Quotation::where('folder_id', $this->folder->id)
+                ->where('id', $this->editingQuotationId)
+                ->whereNotNull('scanned_rfq_attachment_id')
+                ->exists()
+            : false;
+
         $rules = [
             'selectedSupplierId' => 'required|exists:suppliers,id',
             'deliveryPeriod' => 'nullable|string|max:255',
@@ -433,7 +440,7 @@ class CanvassAndAocWorkspace extends Component
             'priceValidityText' => 'nullable|string|max:255',
             'termsOfPayment' => 'nullable|string|max:255',
             'bidRemarks' => 'nullable|string|max:500',
-            'scannedRfqFile' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'scannedRfqFile' => ($existingHasScan ? 'nullable' : 'required') . '|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ];
 
         foreach ($this->folder->nonAprPrItems() as $item) {
@@ -444,6 +451,8 @@ class CanvassAndAocWorkspace extends Component
             'selectedSupplierId.required' => 'Please select an Active Supplier.',
             'bidUnitPrices.*.required' => 'Please enter a valid unit price for every PR item.',
             'bidUnitPrices.*.min' => 'Unit price must be greater than zero.',
+            'scannedRfqFile.required' => 'Please upload the scanned signed RFQ (PDF or image) before saving this bid.',
+            'scannedRfqFile.mimes' => 'The scanned RFQ must be a PDF, JPG, or PNG file.',
         ]);
 
         // Prevent duplicate supplier bid on the same PR unless editing that quotation
@@ -805,6 +814,10 @@ class CanvassAndAocWorkspace extends Component
         $isReceivedByRegionalCanvasser = $this->folder->isReceivedByRegionalCanvasser();
         $canAccessAoc = $canFinalizeAoc && $isPrApproved && $isReceivedByRegionalCanvasser;
 
+        $editingQuotationHasScan = $this->editingQuotationId
+            ? (bool) $this->folder->quotations->firstWhere('id', $this->editingQuotationId)?->scanned_rfq_attachment_id
+            : false;
+
         return view('livewire.procurement.canvass-and-aoc-workspace', [
             'supplierOptions' => $supplierOptions,
             'disabledSupplierIds' => $disabledSupplierIds,
@@ -815,6 +828,7 @@ class CanvassAndAocWorkspace extends Component
             'canvassItems' => $this->folder->nonAprPrItems(),
             'isPrApproved' => $isPrApproved,
             'isReceivedByRegionalCanvasser' => $isReceivedByRegionalCanvasser,
+            'editingQuotationHasScan' => $editingQuotationHasScan,
         ]);
     }
 }

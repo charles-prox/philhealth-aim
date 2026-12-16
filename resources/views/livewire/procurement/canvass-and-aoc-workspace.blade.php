@@ -350,9 +350,21 @@
                             </div>
 
                             <div class="p-3 bg-white border border-[#c3c6d1] rounded-lg space-y-1.5">
-                                <label class="block text-[11px] font-bold text-[#001e40] uppercase">Upload Scanned Signed RFQ (PDF / Image)</label>
-                                <p class="text-[10px] text-[#43474f]">Saved directly into this PR's secure attachment folder ({{ $folder->tracking_number }}/rfqs/).</p>
+                                <label class="block text-[11px] font-bold text-[#001e40] uppercase">
+                                    Upload Scanned Signed RFQ (PDF / Image)
+                                    @if (!$editingQuotationHasScan)
+                                        <span class="text-[#ba1a1a]">*</span>
+                                    @endif
+                                </label>
+                                <p class="text-[10px] text-[#43474f]">
+                                    @if ($editingQuotationHasScan)
+                                        Existing scanned RFQ is already attached. Upload a new file only if you want to replace it.
+                                    @else
+                                        Required before saving. Saved directly into this PR's secure attachment folder ({{ $folder->tracking_number }}/rfqs/).
+                                    @endif
+                                </p>
                                 <input type="file" wire:model="scannedRfqFile" accept=".pdf,.jpg,.jpeg,.png"
+                                       @required(!$editingQuotationHasScan)
                                        class="block w-full text-[11px] text-[#43474f] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-[#001e40] file:text-white" />
                                 @error('scannedRfqFile') <p class="text-[11px] text-[#ba1a1a] font-bold">{{ $message }}</p> @enderror
                             </div>

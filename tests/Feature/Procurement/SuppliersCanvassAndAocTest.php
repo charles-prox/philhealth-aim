@@ -383,11 +383,15 @@ it('supports early LHIO RFQ recording, GSU grouping by request type & origin, Aw
         ->set('selectedSupplierId', $s2->id)
         ->set("bidUnitPrices.{$lhioItem1->id}", '159.00')
         ->set("bidUnitPrices.{$lhioItem2->id}", '200.00')
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq-s2.pdf', 80, 'application/pdf'))
         ->call('saveQuotation')
+        ->assertHasNoErrors()
         ->set('selectedSupplierId', $s3->id)
         ->set("bidUnitPrices.{$lhioItem1->id}", '158.00')
         ->set("bidUnitPrices.{$lhioItem2->id}", '270.00')
-        ->call('saveQuotation');
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq-s3.pdf', 80, 'application/pdf'))
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
 
     expect($lhioPr->quotations()->count())->toBe(3);
 
@@ -972,11 +976,20 @@ it('allows ordinary canvasser to save and edit RFQs before AOC signing, disables
         'unit_cost' => 400,
     ]);
 
-    // Ordinary Canvasser can record & edit RFQ before AOC is finalized
+    // Saving a new RFQ bid WITHOUT uploading a scanned signed RFQ is blocked
     Livewire::actingAs($plainCanvasser)
         ->test(CanvassAndAocWorkspace::class, ['folderId' => $unapprovedPr->id])
         ->set('selectedSupplierId', $s1->id)
         ->set("bidUnitPrices.{$uItem->id}", '350.00')
+        ->call('saveQuotation')
+        ->assertHasErrors('scannedRfqFile');
+
+    // Ordinary Canvasser can record (with required scanned RFQ) & edit RFQ (keeping existing scan) before AOC is finalized
+    Livewire::actingAs($plainCanvasser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $unapprovedPr->id])
+        ->set('selectedSupplierId', $s1->id)
+        ->set("bidUnitPrices.{$uItem->id}", '350.00')
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq-s1.pdf', 90, 'application/pdf'))
         ->call('saveQuotation')
         ->assertHasNoErrors();
 
