@@ -18,6 +18,9 @@ class PurchaseOrder extends Model
         'cancelled_at',
         'cancelled_by_id',
         'cancellation_reason',
+        'reserved_at',
+        'reserved_by_id',
+        'reservation_reason',
         'supplier_id',
         'total_amount',
         'mode_of_procurement',
@@ -30,11 +33,27 @@ class PurchaseOrder extends Model
 
     protected $casts = [
         'cancelled_at' => 'datetime',
+        'reserved_at' => 'datetime',
     ];
 
     public function isCancelled(): bool
     {
         return strtoupper((string) ($this->status ?? 'ISSUED')) === 'CANCELLED' || !is_null($this->cancelled_at);
+    }
+
+    public function isReserved(): bool
+    {
+        return strtoupper((string) ($this->status ?? 'ISSUED')) === 'RESERVED' && !$this->isCancelled();
+    }
+
+    public function isIssued(): bool
+    {
+        return !$this->isCancelled() && !$this->isReserved();
+    }
+
+    public function reservedBy()
+    {
+        return $this->belongsTo(Employee::class, 'reserved_by_id');
     }
 
     public function folder()

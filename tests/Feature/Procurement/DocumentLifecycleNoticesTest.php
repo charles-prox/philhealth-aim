@@ -467,3 +467,71 @@ test('creator can recall a CREATOR_SIGNED PR for edit and Procurement Officer ca
         ->and($approvedPr->budget_signed_at)->toBeNull()
         ->and($approvedPr->approved_signed_at)->toBeNull();
 });
+
+test('Procurement Officer can reserve a sequential PO/JO number for imminent event PRs, blocks PDF printing until issued, skips reserved number for next PO, and cancels cleanly if PR is cancelled', function () {
+    ProcurementFolder::$skipAutoDocumentGeneration = true;
+    try {
+        $tomorrow = now('Asia/Manila')->addDay()->toDateString();
+        $folder = ProcurementFolder::create([
+            'tracking_number' => 'TRK-RESV-001',
+            'pr_number' => '2612PR-707',
+            'status' => 'FOR_CANVASSING',
+            'office_id' => $this->office->id,
+            'created_by_id' => $this->creatorUser->id,
+            'requested_by_id' => $this->endUserEmp->id,
+            'overall_purpose' => 'Urgent Tomorrow Event Catering',
+            'procurement_category' => 'Catering Services',
+            'request_type' => 'STANDARD_PROCUREMENT',
+            'is_event' => true,
+            'event_start_date' => $tomorrow,
+            'event_end_date' => $tomorrow,
+        ]);
+    } finally {
+        ProcurementFolder::$skipAutoDocumentGeneration = false;
+    }
+
+    $service = app(DocumentLifecycleService::class);
+
+    // 1. Creator / non-Procurement Officer cannot reserve a PO/JO number
+    expect(fn () => $service->reserveOrderNumber($folder, $this->creatorUser, 'Unauthorized reservation attempt'))
+        ->toThrow(\RuntimeException::class);
+
+    // 2. Imminent event badge appears before reservation
+    $badgesBefore = collect($folder->fresh('purchaseOrders')->status_badges);
+    expect($badgesBefore->pluck('label')->implode(' | '))->toContain('Event');
+
+    // 3. Procurement Officer reserves the next PO number
+    $reservedPo = $service->reserveOrderNumber(
+        $folder,
+        $this->procUser,
+        'Event is tomorrow; reserving PO number while canvassing completes.'
+    );
+
+    expect($reservedPo->status)->toBe('RESERVED')
+        ->and($reservedPo->isReserved())->toBeTrue()
+        ->and($reservedPo->isIssued())->toBeFalse()
+        ->and($reservedPo->supplier_id)->toBeNull()
+        ->and($reservedPo->reserved_at)->not->toBeNull()
+        ->and($reservedPo->reserved_by_id)->toBe($this->procEmp->id);
+
+    // 4. Subsequent PO number generation automatically skips the reserved number
+    $nextNumber = PurchaseOrder::generateNextOrderNumber('PO');
+    expect($nextNumber)->not->toBe($reservedPo->po_number);
+
+    // 5. Status badges include the Reserved PO badge
+    $badgesAfter = collect($folder->fresh('purchaseOrders')->status_badges);
+    expect($badgesAfter->pluck('label')->implode(' | '))
+        ->toContain("Reserved ({$reservedPo->po_number})");
+
+    // 6. Printing a RESERVED PO PDF is strictly blocked with 403
+    $this->actingAs($this->procUser)
+        ->get(route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $reservedPo->id]))
+        ->assertForbidden();
+
+    // 7. Cancelling the PR archives the RESERVED PO as CANCELLED (number preserved for COA)
+    $service->requestCancellation($folder->fresh(), $this->creatorUser, 'Event cancelled due to typhoon');
+    $service->confirmCancellation($folder->fresh(), $this->procUser);
+
+    expect($reservedPo->fresh()->status)->toBe('CANCELLED')
+        ->and($reservedPo->fresh()->po_number)->toBe($reservedPo->po_number);
+});

@@ -306,6 +306,10 @@ class ProcurementController extends Controller
             abort(404, 'No Purchase Order or Job Order has been generated for this request yet.');
         }
 
+        if ($po->isReserved()) {
+            abort(403, "Order {$po->po_number} is currently RESERVED and cannot be printed until the PR & AOC are approved and the order is formally issued.");
+        }
+
         $orderType = strtoupper($po->order_type ?: $folder->order_document_type);
         $secureDisk = Storage::disk('secure_procurement');
         $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $folder->tracking_number);

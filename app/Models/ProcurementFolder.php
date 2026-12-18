@@ -591,7 +591,7 @@ class ProcurementFolder extends Model
 
         $grouped = [];
         $ordersBySupplier = $this->purchaseOrders
-            ->reject(fn ($po) => $po->isCancelled())
+            ->filter(fn ($po) => $po->isIssued())
             ->keyBy('supplier_id');
 
         foreach ($this->prItems as $prItem) {
@@ -1638,20 +1638,101 @@ class ProcurementFolder extends Model
             };
         }
 
-        // 4. Concurrent PO/JO badge if POs exist while status is still AWARDED (partial multi-supplier release)
+        // 4. Concurrent PO/JO badge if issued POs exist while status is still AWARDED, or if a PO/JO number is RESERVED
+        if ($this->relationLoaded('purchaseOrders')) {
+            $reservedOrders = $this->purchaseOrders->filter(fn ($po) => $po->isReserved());
+            if ($reservedOrders->isNotEmpty()) {
+                $resNumbers = $reservedOrders->pluck('po_number')->filter()->implode(', ');
+                $firstRes = $reservedOrders->first();
+                $resType = strtoupper((string) ($firstRes->order_type ?: $orderType));
+                $badges[] = [
+                    'doc' => $resType,
+                    'label' => "Reserved ({$firstRes->po_number})",
+                    'icon' => 'lock_clock',
+                    'tone' => 'indigo',
+                    'newline' => true,
+                    'tooltip_title' => ($resType === 'JO' ? 'Job Order' : 'Purchase Order') . ' Number Reserved',
+                    'tooltip_detail' => $firstRes->reservation_reason
+                        ? "Reason: {$firstRes->reservation_reason}. Cannot be printed until PR & AOC are approved and issued."
+                        : 'Sequential number reserved for imminent event. Cannot be printed until formally issued.',
+                    'tooltip_meta' => $resNumbers . ($firstRes->reserved_at ? ' · ' . $firstRes->reserved_at->format('M d, Y') : ''),
+                ];
+            }
+        }
+
         if ($status === 'AWARDED' && $poCount !== null && $poCount > 0) {
-            $badges[] = [
-                'doc' => $orderType,
-                'label' => "{$poCount} Issued",
-                'icon' => $orderType === 'JO' ? 'build' : 'receipt_long',
-                'tone' => 'emerald',
-                'tooltip_title' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . ' — Issued',
-                'tooltip_detail' => "{$poCount} order(s) generated from this awarded AOC.",
-                'tooltip_meta' => $poNumbers ?: null,
-            ];
+            $issuedCount = $this->relationLoaded('purchaseOrders')
+                ? $this->purchaseOrders->filter(fn ($po) => $po->isIssued())->count()
+                : $poCount;
+
+            if ($issuedCount > 0) {
+                $badges[] = [
+                    'doc' => $orderType,
+                    'label' => "{$issuedCount} Issued",
+                    'icon' => $orderType === 'JO' ? 'build' : 'receipt_long',
+                    'tone' => 'emerald',
+                    'tooltip_title' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . ' — Issued',
+                    'tooltip_detail' => "{$issuedCount} order(s) generated from this awarded AOC.",
+                    'tooltip_meta' => $poNumbers ?: null,
+                ];
+            }
+        }
+
+        // 5. Imminent Event Warning badge (event within <= 3 working days and no issued PO/JO yet)
+        if ($this->requiresPoJo() && !in_array($status, ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true)) {
+            $imminent = $this->imminent_event_warning;
+            if ($imminent) {
+                $badges[] = $imminent;
+            }
         }
 
         return $badges;
+    }
+
+    /**
+     * Returns an urgent warning badge array when this PR is tied to an event happening
+     * today, tomorrow, or within 3 working days and still has no issued PO/JO.
+     *
+     * @return array{doc: null, label: string, icon: string, tone: string, newline: bool, tooltip_title: string, tooltip_detail: string, tooltip_meta: string}|null
+     */
+    public function getImminentEventWarningAttribute(): ?array
+    {
+        $dates = $this->resolved_event_dates;
+        if (empty($dates)) {
+            return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Manila');
+        $today = now()->setTimezone($tz)->startOfDay();
+        $firstEventDate = \Carbon\Carbon::parse($dates[0], $tz)->startOfDay();
+
+        if ($firstEventDate->lt($today)) {
+            return null;
+        }
+
+        $calendarDays = (int) $today->diffInDays($firstEventDate, false);
+        $workingDaysAway = \App\Services\DocumentAgingService::workingDaysBetween($today, $firstEventDate);
+
+        if ($calendarDays > 0 && $workingDaysAway > 3) {
+            return null;
+        }
+
+        $label = match (true) {
+            $calendarDays === 0 => 'Event Today',
+            $calendarDays === 1 => 'Event Tomorrow',
+            default => "Event in {$workingDaysAway} wd",
+        };
+
+        return [
+            'doc' => null,
+            'label' => $label,
+            'icon' => 'warning',
+            'tone' => 'red',
+            'newline' => true,
+            'tooltip_title' => "Imminent Event Alert — {$label}",
+            'tooltip_detail' => 'Event starts ' . $firstEventDate->format('M d, Y') . ' and still has no issued PO/JO. Procurement Officer may reserve a sequential PO/JO number if needed.',
+            'tooltip_meta' => $this->formatted_event_dates ?? $firstEventDate->format('M d, Y'),
+        ];
     }
 
     public function getRequestTypeMetaAttribute(): array

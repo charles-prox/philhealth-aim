@@ -620,6 +620,66 @@ class DocumentLifecycleService
     }
 
     /**
+     * Reserve the next sequential PO or JO number for an active PR (e.g. when an event is imminent
+     * while the PR is still in approval or canvassing). Cannot be printed or released until formally issued.
+     */
+    public function reserveOrderNumber(
+        ProcurementFolder $folder,
+        User $actor,
+        string $reason,
+        ?string $customOrderType = null
+    ): PurchaseOrder {
+        if (!$actor->hasAnyRole(['Procurement Officer', 'System Admin'])) {
+            throw new \RuntimeException('Only the Procurement Officer or System Admin may reserve a PO/JO number.');
+        }
+
+        if (!$folder->requiresPoJo()) {
+            throw new \RuntimeException('Reimbursement / Petty Cash and Cash Advance requests do not require a PO or JO.');
+        }
+
+        if (in_array($folder->status, ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true)) {
+            throw new \RuntimeException('Cannot reserve a PO/JO number for a draft, already-released, or cancelled request.');
+        }
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('Please state the reason for reserving a PO/JO number (e.g., imminent event date).');
+        }
+
+        $orderType = strtoupper((string) ($customOrderType ?: $folder->order_document_type));
+        if (!in_array($orderType, ['PO', 'JO'], true)) {
+            $orderType = $folder->order_document_type;
+        }
+
+        return DB::transaction(function () use ($folder, $actor, $reason, $orderType) {
+            $now = now();
+            $reservedNumber = PurchaseOrder::generateNextOrderNumber($orderType);
+
+            $po = PurchaseOrder::create([
+                'folder_id' => $folder->id,
+                'po_number' => $reservedNumber,
+                'order_type' => $orderType,
+                'status' => 'RESERVED',
+                'supplier_id' => null,
+                'total_amount' => 0,
+                'reserved_at' => $now,
+                'reserved_by_id' => $actor->employee_id,
+                'reservation_reason' => $reason,
+            ]);
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'PO_NUMBER_RESERVED',
+                'actor_id' => $actor->employee_id,
+                'remarks' => "Reserved sequential {$orderType} No. {$reservedNumber} — Reason: {$reason}. Order cannot be printed until PR & AOC are approved and formally issued.",
+                'created_at' => $now,
+            ]);
+
+            return $po;
+        });
+    }
+
+    /**
      * Stage-gated cancellation for a PR or issued PO/JO.
      * Generates an official Request / Notice of Cancellation PDF requiring End-User & Head of Office signatures,
      * rolls back COB/APP utilized budget, cancels active ApprovalTasks & PurchaseOrders, and logs the revision.

@@ -32,15 +32,19 @@ new #[Layout('layouts.app')] class extends Component
     public string $officeFilter = 'all';
     public string $requestTypeFilter = 'all';
     public string $originGroupFilter = 'all';
+    public bool $imminentOnly = false;
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
 
-    // Lifecycle Notice Modals (Postponement, Stage-Gated Cancellation & Supplier PO Refusal)
+    // Lifecycle Notice Modals (Postponement, Stage-Gated Cancellation, Supplier PO Refusal & PO/JO Reservation)
     public bool $showPostponeModal = false;
     public bool $showCancelLifecycleModal = false;
     public bool $showSupplierRefusalModal = false;
     public bool $showReturnRevisionModal = false;
+    public bool $showReserveOrderModal = false;
+    public string $reservePreviewNumber = '';
+    public string $reserveOrderType = 'PO';
     public ?string $lifecycleFolderId = null;
     public array $postponeEventDates = [];
     public string $lifecycleReason = '';
@@ -94,6 +98,11 @@ new #[Layout('layouts.app')] class extends Component
         $this->editingFolderId = null;
         $this->successMessage = null;
         $this->errorMessage = null;
+    }
+
+    public function updatedImminentOnly(): void
+    {
+        $this->resetPage();
     }
 
     public function updatedOfficeFilter(): void
@@ -442,9 +451,12 @@ new #[Layout('layouts.app')] class extends Component
     protected function selectPoJoSupplier(string $supplierId, ProcurementFolder $folder): void
     {
         $this->poJoSupplierId = $supplierId;
-        $existing = $folder->purchaseOrders->firstWhere('supplier_id', $supplierId);
-        $this->poJoNumber = $existing?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($this->poJoOrderType);
-        $this->poJoDeliveryPeriod = $existing?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
+        $existing = $folder->purchaseOrders->first(fn ($po) => (string) $po->supplier_id === (string) $supplierId && $po->isIssued());
+        $reserved = $folder->purchaseOrders->first(fn ($po) => $po->isReserved());
+
+        $this->poJoNumber = $existing?->po_number
+            ?: ($reserved?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($this->poJoOrderType));
+        $this->poJoDeliveryPeriod = $existing?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 days');
         $this->poJoTermOfPayment = $existing?->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
         $this->poJoRemarks = (string) ($existing?->remarks ?? '');
     }
@@ -487,9 +499,11 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         $existingPoId = $award['existing_order']?->id;
+        $reservedPo = $folder->purchaseOrders->first(fn ($po) => $po->isReserved());
+        $ignoreUniqueId = $existingPoId ?: $reservedPo?->id;
 
         $this->validate([
-            'poJoNumber' => 'required|string|max:100|unique:purchase_orders,po_number,' . ($existingPoId ?: 'NULL'),
+            'poJoNumber' => 'required|string|max:100|unique:purchase_orders,po_number,' . ($ignoreUniqueId ?: 'NULL'),
             'poJoDeliveryPeriod' => 'required|string|max:100',
             'poJoTermOfPayment' => 'required|string|max:100',
             'poJoRemarks' => 'nullable|string|max:1000',
@@ -502,36 +516,52 @@ new #[Layout('layouts.app')] class extends Component
         $orderType = $folder->order_document_type;
         $actorEmpId = auth()->user()->employee_id;
 
-        $po = DB::transaction(function () use ($folder, $orderType, $targetSupplierId, $totalAmount, $actorEmpId, $awards, $award) {
-            $po = \App\Models\PurchaseOrder::updateOrCreate(
-                [
-                    'folder_id' => $folder->id,
-                    'supplier_id' => $targetSupplierId,
-                ],
-                [
-                    'po_number' => trim($this->poJoNumber),
-                    'order_type' => $orderType,
-                    'total_amount' => round($totalAmount, 2),
-                    'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
-                    'delivery_period' => trim($this->poJoDeliveryPeriod),
-                    'term_of_payment' => trim($this->poJoTermOfPayment),
-                    'remarks' => trim($this->poJoRemarks) !== '' ? trim($this->poJoRemarks) : null,
-                    'generated_by_id' => $actorEmpId,
-                ]
-            );
+        $po = DB::transaction(function () use ($folder, $orderType, $targetSupplierId, $totalAmount, $actorEmpId, $awards, $award, $existingPoId, $reservedPo) {
+            $payload = [
+                'supplier_id' => $targetSupplierId,
+                'po_number' => trim($this->poJoNumber),
+                'order_type' => $orderType,
+                'status' => 'ISSUED',
+                'total_amount' => round($totalAmount, 2),
+                'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
+                'delivery_period' => trim($this->poJoDeliveryPeriod),
+                'term_of_payment' => trim($this->poJoTermOfPayment),
+                'remarks' => trim($this->poJoRemarks) !== '' ? trim($this->poJoRemarks) : null,
+                'generated_by_id' => $actorEmpId,
+            ];
 
-            $generatedSupplierIds = $folder->purchaseOrders()->pluck('supplier_id')->map(fn ($id) => (string) $id)->all();
+            if (!$existingPoId && $reservedPo) {
+                // Consume the reserved PO/JO number instead of burning a new sequential number
+                $reservedPo->update($payload);
+                $po = $reservedPo->fresh();
+            } else {
+                $po = \App\Models\PurchaseOrder::updateOrCreate(
+                    [
+                        'folder_id' => $folder->id,
+                        'supplier_id' => $targetSupplierId,
+                    ],
+                    $payload
+                );
+            }
+
+            $generatedSupplierIds = $folder->purchaseOrders()
+                ->where('status', 'ISSUED')
+                ->whereNotNull('supplier_id')
+                ->pluck('supplier_id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
             $allSuppliersCovered = $awards->keys()->every(fn ($supId) => in_array((string) $supId, $generatedSupplierIds, true));
 
             if ($allSuppliersCovered) {
                 $folder->update(['status' => 'PO_RELEASED']);
             }
 
+            $reservedNote = (!$existingPoId && $reservedPo) ? ' (converted from reserved number)' : '';
             \App\Models\ProcurementLog::create([
                 'procurement_folder_id' => $folder->id,
                 'action' => $orderType === 'JO' ? 'JO_GENERATED' : 'PO_GENERATED',
                 'actor_id' => $actorEmpId,
-                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated for {$award['supplier']->name}.",
+                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated for {$award['supplier']->name}{$reservedNote}.",
             ]);
 
             return $po;
@@ -641,7 +671,7 @@ new #[Layout('layouts.app')] class extends Component
     public function openSupplierRefusalModal(string $folderId): void
     {
         $folder = ProcurementFolder::with('purchaseOrders.supplier')->findOrFail($folderId);
-        $activeOrders = $folder->purchaseOrders->reject(fn ($po) => $po->isCancelled());
+        $activeOrders = $folder->purchaseOrders->filter(fn ($po) => $po->isIssued());
         if ($activeOrders->isEmpty()) {
             $this->errorMessage = 'No active PO or JO found on this PR to record a supplier refusal.';
             return;
@@ -667,6 +697,8 @@ new #[Layout('layouts.app')] class extends Component
         $this->showCancelLifecycleModal = false;
         $this->showSupplierRefusalModal = false;
         $this->showReturnRevisionModal = false;
+        $this->showReserveOrderModal = false;
+        $this->reservePreviewNumber = '';
         $this->lifecycleFolderId = null;
         $this->postponeEventDates = [];
         $this->lifecycleReason = '';
@@ -674,6 +706,41 @@ new #[Layout('layouts.app')] class extends Component
         $this->refusalPoId = '';
         $this->refusalPoOptions = [];
         $this->resetValidation();
+    }
+
+    public function openReserveOrderModal(string $folderId): void
+    {
+        $folder = ProcurementFolder::with('purchaseOrders')->findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->reserveOrderType = $folder->order_document_type;
+        $this->reservePreviewNumber = \App\Models\PurchaseOrder::generateNextOrderNumber($this->reserveOrderType);
+        $this->lifecycleReason = $folder->is_event && $folder->event_start_date
+            ? 'Imminent event on ' . $folder->event_start_date->format('M d, Y') . ' — reserving ' . $this->reserveOrderType . ' number ahead of formal approval/issuance.'
+            : '';
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->showSupplierRefusalModal = false;
+        $this->showReturnRevisionModal = false;
+        $this->showReserveOrderModal = true;
+    }
+
+    public function submitReserveOrder(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'lifecycleReason' => 'required|string|max:1000',
+        ], [
+            'lifecycleReason.required' => 'Please enter a brief justification for reserving this PO/JO number.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $po = $service->reserveOrderNumber($folder, auth()->user(), $this->lifecycleReason, $this->reserveOrderType);
+            $this->closeLifecycleModals();
+            $this->successMessage = "{$po->order_type} Number {$po->po_number} reserved and locked for this PR. Subsequent PO/JO generations will skip this number until formal issuance.";
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
     }
 
     public function openReturnForRevisionModal(string $folderId): void
@@ -851,6 +918,19 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
             $query->where('office_id', (int) $this->officeFilter);
+        }
+
+        if ($this->imminentOnly) {
+            $today = now('Asia/Manila')->startOfDay()->toDateString();
+            $horizon = now('Asia/Manila')->addDays(5)->endOfDay()->toDateString();
+            $query->where('is_event', true)
+                ->whereNotNull('event_start_date')
+                ->whereBetween('event_start_date', [$today, $horizon])
+                ->whereNotIn('status', ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'CANCELLATION_PENDING', 'FOR_PAYMENT_PROCESSING'])
+                ->where(function ($q) {
+                    $q->whereNull('request_type')
+                        ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+                });
         }
 
         // Scoping for Procurement Officers (who are not Admins)

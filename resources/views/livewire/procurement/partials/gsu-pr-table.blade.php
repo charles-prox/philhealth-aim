@@ -5,6 +5,12 @@
                 <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex flex-wrap items-center justify-between gap-4">
                     <h3 class="font-bold text-[#001e40] text-lg">Office PR Registry</h3>
                     <div class="flex flex-wrap items-center gap-3">
+                        <button type="button"
+                                wire:click="$toggle('imminentOnly')"
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-all {{ $imminentOnly ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-red-400 hover:text-red-700' }}">
+                            <x-icon name="warning" class="text-[16px]" />
+                            <span>Imminent Events</span>
+                        </button>
                         @php
                             $gsuOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
                                 (string) $office->id => $office->acronym ? "{$office->acronym} — {$office->name}" : $office->name,
@@ -175,12 +181,18 @@
                                                                     <span>{{ $folder->purchaseOrder ? "Regenerate {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
                                                                 </button>
                                                             @endif
-                                                            @foreach($folder->purchaseOrders as $orderItem)
+                                                            @foreach($folder->purchaseOrders->filter(fn ($po) => $po->isIssued()) as $orderItem)
                                                                 <a href="{{ route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $orderItem->id]) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="print" class="text-[18px]" />
                                                                     <span>Print {{ $orderItem->order_type ?: $folder->order_document_type }} ({{ $orderItem->po_number }})</span>
                                                                 </a>
                                                             @endforeach
+                                                            @if($folder->requiresPoJo() && !in_array($folder->status, ['PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true))
+                                                                <button wire:click="openReserveOrderModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="lock_clock" class="text-[18px]" />
+                                                                    <span>Reserve {{ $folder->order_document_type }} Number</span>
+                                                                </button>
+                                                            @endif
                                                         @endif
 
                                                         {{-- Audit Log History (Always Available) --}}
