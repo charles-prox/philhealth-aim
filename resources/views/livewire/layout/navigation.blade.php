@@ -206,6 +206,37 @@ new class extends Component
                     Suppliers
                 </x-sidebar-link>
             @endif
+
+            @php
+                $navUserForDelivery = auth()->user();
+                $gsuHeadEmpId = \App\Services\SignatoryService::getGsuHeadSignatory();
+                $canSeeDeliveryMonitor = $navUserForDelivery->hasAnyRole([
+                    'System Admin',
+                    'Procurement Officer',
+                    'Canvasser',
+                    'Regional Canvasser',
+                    'Inventory Manager',
+                    'Inspection Committee Chairman',
+                    'Inspection Committee Member',
+                ]) || ($gsuHeadEmpId && $navUserForDelivery->employee_id === $gsuHeadEmpId);
+            @endphp
+            @if($canSeeDeliveryMonitor)
+                @php
+                    $dueDeliveryCount = \App\Models\PurchaseOrder::where('status', 'ISSUED')
+                        ->where('delivery_status', 'SERVED_TO_SUPPLIER')
+                        ->whereNotNull('delivery_due_date')
+                        ->whereDate('delivery_due_date', '<=', now('Asia/Manila')->addDays(3)->toDateString())
+                        ->count();
+                @endphp
+                <x-sidebar-link :href="route('procurement.deliveries')" :active="request()->routeIs('procurement.deliveries')" icon="local_shipping">
+                    <span class="flex items-center justify-between w-full">
+                        <span x-show="!sidebarCollapsed">PO Deliveries &amp; IAR</span>
+                        @if($dueDeliveryCount > 0)
+                            <span title="{{ $dueDeliveryCount }} PO(s) due within 3 days or overdue" class="ml-auto bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $dueDeliveryCount }}</span>
+                        @endif
+                    </span>
+                </x-sidebar-link>
+            @endif
         @endauth
 
         @hasanyrole('System Admin|Procurement Officer|Inventory Manager')

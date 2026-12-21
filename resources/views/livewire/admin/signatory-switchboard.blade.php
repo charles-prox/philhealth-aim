@@ -248,7 +248,7 @@ new #[Layout('layouts.app')] class extends Component
         // Group by: regional authority (office_id null, non-canvasser), official canvassers (RO + LHIOs), and divisional slots
         $regional = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office'])
             ->whereNull('office_id')
-            ->where('position_code', '!=', 'OFFICIAL_CANVASSER')
+            ->whereNotIn('position_code', SignatoryRegistry::NON_APPROVAL_DESK_CODES)
             ->orderByRaw("CASE position_code WHEN 'RVP' THEN 1 WHEN 'MSD_HEAD' THEN 2 WHEN 'HCDMD_CHIEF' THEN 3 WHEN 'FOD_CHIEF' THEN 4 WHEN 'BUDGET_OFFICER' THEN 5 ELSE 6 END")
             ->get();
 
@@ -256,6 +256,11 @@ new #[Layout('layouts.app')] class extends Component
             ->where('position_code', 'OFFICIAL_CANVASSER')
             ->orderByRaw('CASE WHEN office_id IS NULL THEN 0 ELSE 1 END ASC')
             ->orderBy('position_title', 'asc')
+            ->get();
+
+        $inspectionCommittee = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office'])
+            ->whereIn('position_code', SignatoryRegistry::INSPECTION_IAR_CODES)
+            ->orderByRaw("CASE position_code WHEN 'INSPECTION_CHAIRMAN' THEN 1 WHEN 'INSPECTION_MEMBER_1' THEN 2 WHEN 'INSPECTION_MEMBER_2' THEN 3 WHEN 'INSPECTION_MEMBER_3' THEN 4 WHEN 'SUPPLY_OFFICER' THEN 5 ELSE 6 END")
             ->get();
 
         $divisional = SignatoryRegistry::with(['primaryEmployee', 'oicPrimary', 'oicSecondary', 'office.parent'])
@@ -289,7 +294,7 @@ new #[Layout('layouts.app')] class extends Component
         $activeOics          = SignatoryRegistry::where('active_holder', '!=', 'PRIMARY')->count();
         $configuredAddresses = $addressOffices->filter(fn ($o) => filled($o->address))->count();
 
-        return compact('regional', 'canvassers', 'divisional', 'addressOffices', 'totalSlots', 'activeOics', 'configuredAddresses');
+        return compact('regional', 'canvassers', 'inspectionCommittee', 'divisional', 'addressOffices', 'totalSlots', 'activeOics', 'configuredAddresses');
     }
 }; ?>
 
@@ -452,6 +457,44 @@ new #[Layout('layouts.app')] class extends Component
                         <tr>
                             <td colspan="6" class="px-gutter py-10 text-center text-sm text-[#43474f]/60 italic">
                                 No Official Canvasser slots found. Run database migrations or SignatoryRegistrySeeder.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {{-- Inspection Committee & IAR Signatories --}}
+    <div x-data="{ open: true }" class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden transition-all duration-200">
+        <div @click="open = !open" class="px-6 py-4 bg-gradient-to-r from-emerald-800 to-teal-700 flex items-center gap-3 cursor-pointer select-none">
+            <x-icon name="chevron_right" class="text-white/80 text-[20px] transition-transform duration-200" x-bind:class="open ? 'rotate-90' : ''" />
+            <x-icon name="fact_check" class="text-white/90 text-[20px]" />
+            <div>
+                <h2 class="font-bold text-white text-sm uppercase tracking-wider">Inspection Committee &amp; Supply Officer (IAR)</h2>
+                <p class="text-[11px] text-white/75">Printed on every generated Inspection and Acceptance Report (IAR) upon delivery</p>
+            </div>
+            <span class="ml-auto text-xs text-white/80 font-semibold">{{ $inspectionCommittee->count() }} {{ Str::plural('slot', $inspectionCommittee->count()) }}</span>
+        </div>
+        <div x-show="open" x-transition class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">IAR Role</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Primary Holder</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">OIC 1</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">OIC 2</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center">Active Holder</th>
+                        <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Configure</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#eeedf2] text-[13px]">
+                    @forelse($inspectionCommittee as $row)
+                        @include('livewire.admin.partials.signatory-row', ['row' => $row])
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-gutter py-10 text-center text-sm text-[#43474f]/60 italic">
+                                No Inspection Committee slots found. Run database migrations or SignatoryRegistrySeeder.
                             </td>
                         </tr>
                     @endforelse

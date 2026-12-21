@@ -21,6 +21,25 @@ class PurchaseOrder extends Model
         'reserved_at',
         'reserved_by_id',
         'reservation_reason',
+        'forwarded_to_canvasser_at',
+        'canvasser_received_at',
+        'canvasser_received_by_id',
+        'served_to_supplier_at',
+        'served_by_id',
+        'supplier_received_at',
+        'supplier_receiver_name',
+        'delivery_max_days',
+        'delivery_due_date',
+        'delivery_alert_sent_at',
+        'delivery_status',
+        'dr_number',
+        'dr_date',
+        'dr_file_path',
+        'si_number',
+        'si_date',
+        'si_file_path',
+        'delivered_at',
+        'delivery_recorded_by_id',
         'supplier_id',
         'total_amount',
         'mode_of_procurement',
@@ -34,6 +53,16 @@ class PurchaseOrder extends Model
     protected $casts = [
         'cancelled_at' => 'datetime',
         'reserved_at' => 'datetime',
+        'forwarded_to_canvasser_at' => 'datetime',
+        'canvasser_received_at' => 'datetime',
+        'served_to_supplier_at' => 'datetime',
+        'supplier_received_at' => 'date',
+        'delivery_max_days' => 'integer',
+        'delivery_due_date' => 'date',
+        'delivery_alert_sent_at' => 'datetime',
+        'dr_date' => 'date',
+        'si_date' => 'date',
+        'delivered_at' => 'datetime',
     ];
 
     public function isCancelled(): bool
@@ -69,6 +98,73 @@ class PurchaseOrder extends Model
     public function generatedBy()
     {
         return $this->belongsTo(Employee::class, 'generated_by_id');
+    }
+
+    public function canvasserReceivedBy()
+    {
+        return $this->belongsTo(Employee::class, 'canvasser_received_by_id');
+    }
+
+    public function servedBy()
+    {
+        return $this->belongsTo(Employee::class, 'served_by_id');
+    }
+
+    public function deliveryRecordedBy()
+    {
+        return $this->belongsTo(Employee::class, 'delivery_recorded_by_id');
+    }
+
+    public function inspectionAcceptanceReports()
+    {
+        return $this->hasMany(InspectionAcceptanceReport::class, 'purchase_order_id')->latest('created_at');
+    }
+
+    public function latestIar()
+    {
+        return $this->hasOne(InspectionAcceptanceReport::class, 'purchase_order_id')->orderByDesc('created_at');
+    }
+
+    /**
+     * Remaining calendar days until delivery_due_date (negative = overdue).
+     */
+    public function getDeliveryDaysRemainingAttribute(): ?int
+    {
+        if (!$this->delivery_due_date || $this->delivery_status === 'DELIVERED') {
+            return null;
+        }
+
+        $today = now('Asia/Manila')->startOfDay();
+        $due = $this->delivery_due_date->copy()->timezone('Asia/Manila')->startOfDay();
+
+        return (int) $today->diffInDays($due, false);
+    }
+
+    /**
+     * Elapsed calendar days since supplier received the PO.
+     */
+    public function getDeliveryAgingDaysAttribute(): ?int
+    {
+        if (!$this->supplier_received_at) {
+            return null;
+        }
+
+        $end = $this->delivered_at
+            ? $this->delivered_at->copy()->timezone('Asia/Manila')->startOfDay()
+            : now('Asia/Manila')->startOfDay();
+
+        return max(0, (int) $this->supplier_received_at->copy()->startOfDay()->diffInDays($end, false));
+    }
+
+    public function isDeliveryDueSoonOrOverdue(): bool
+    {
+        if ($this->delivery_status !== 'SERVED_TO_SUPPLIER' || !$this->isIssued()) {
+            return false;
+        }
+
+        $remaining = $this->delivery_days_remaining;
+
+        return $remaining !== null && $remaining <= 3;
     }
 
     public static function generateNextOrderNumber(string $orderType = 'PO'): string

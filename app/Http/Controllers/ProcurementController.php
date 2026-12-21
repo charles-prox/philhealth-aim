@@ -413,4 +413,29 @@ class ProcurementController extends Controller
             'Expires' => '0',
         ]);
     }
+
+    public function viewIarPdf(\App\Models\InspectionAcceptanceReport $iar)
+    {
+        $iar->loadMissing(['folder', 'purchaseOrder']);
+        $secureDisk = Storage::disk('secure_procurement');
+
+        if (!$iar->pdf_path || !$secureDisk->exists($iar->pdf_path)) {
+            app(\App\Services\DeliveryAndIarService::class)->generateIarPdf($iar, auth()->user()?->employee_id);
+            $iar->refresh();
+        }
+
+        if (!$iar->pdf_path || !$secureDisk->exists($iar->pdf_path)) {
+            abort(404, 'Inspection and Acceptance Report PDF not found.');
+        }
+
+        $filename = 'IAR_' . preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $iar->iar_number) . '.pdf';
+
+        return $secureDisk->response($iar->pdf_path, null, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
 }

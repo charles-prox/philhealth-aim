@@ -49,6 +49,31 @@ class SignatoryRegistrySeeder extends Seeder
                 'position_title' => 'Official Canvasser — PhilHealth Regional Office X',
                 'office_id' => null,
             ],
+            [
+                'position_code' => 'INSPECTION_CHAIRMAN',
+                'position_title' => 'Chairman — Inspection Committee',
+                'office_id' => null,
+            ],
+            [
+                'position_code' => 'INSPECTION_MEMBER_1',
+                'position_title' => 'Member 1 — Inspection Committee',
+                'office_id' => null,
+            ],
+            [
+                'position_code' => 'INSPECTION_MEMBER_2',
+                'position_title' => 'Member 2 — Inspection Committee',
+                'office_id' => null,
+            ],
+            [
+                'position_code' => 'INSPECTION_MEMBER_3',
+                'position_title' => 'Member 3 — Inspection Committee',
+                'office_id' => null,
+            ],
+            [
+                'position_code' => 'SUPPLY_OFFICER',
+                'position_title' => 'Supply Officer (IAR Acceptance)',
+                'office_id' => null,
+            ],
         ];
 
         // Local Section Slots (type = SECTION)

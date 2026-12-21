@@ -394,6 +394,12 @@ class TransmittalsPortal extends Component
                 ])->orWhere(function ($approved): void {
                     $approved->where('status', 'APPROVED')
                         ->whereNull('returned_to_procurement_at');
+                })->orWhere(function ($poReleased): void {
+                    $poReleased->where('status', 'PO_RELEASED')
+                        ->whereHas('purchaseOrders', function ($po) {
+                            $po->where('status', 'ISSUED')
+                                ->where('delivery_status', 'PENDING_FORWARD');
+                        });
                 });
             })
             ->where(function ($q) use ($user, $empId) {
@@ -465,6 +471,16 @@ class TransmittalsPortal extends Component
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'AOC_APPROVED')
                             ->where('aoc_ass_signed_by_id', $empId);
+                    });
+
+                    // Procurement Officer who generated the PO/JO (forward to Canvasser for supplier serving)
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'PO_RELEASED')
+                            ->whereHas('purchaseOrders', function ($po) use ($empId) {
+                                $po->where('status', 'ISSUED')
+                                    ->where('delivery_status', 'PENDING_FORWARD')
+                                    ->where('generated_by_id', $empId);
+                            });
                     });
                 }
             });

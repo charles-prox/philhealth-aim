@@ -40,6 +40,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Regional Canvasser' => ['manage procurement'],
             'Canvasser' => ['manage procurement'],
             'Inventory Manager' => ['manage inventory', 'view inventory'],
+            'Inspection Committee Chairman' => ['view inventory', 'manage procurement'],
+            'Inspection Committee Member' => ['view inventory', 'manage procurement'],
             'Budget Officer' => ['manage budget', 'view reports'],
             'CU Admin Officer' => ['manage budget', 'manage procurement', 'view reports'],
             'Admin Head' => ['view reports', 'view inventory'],

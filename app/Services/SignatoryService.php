@@ -467,4 +467,41 @@ class SignatoryService
             'active_holder' => $data['active_holder'],
         ]);
     }
+
+    /**
+     * Resolves the Inspection Committee (Chairman + Members) and Supply Officer
+     * from Signatories & Offices (source of truth for generated IAR PDFs).
+     *
+     * @return array{chairman: ?Employee, members: \Illuminate\Support\Collection<int, Employee>, supply_officer: ?Employee}
+     */
+    public static function getInspectionCommitteeSignatories(): array
+    {
+        $chairmanId = SignatoryRegistry::getActiveSignatoryFor('INSPECTION_CHAIRMAN');
+        $chairman = $chairmanId ? Employee::find($chairmanId) : null;
+
+        $memberCodes = ['INSPECTION_MEMBER_1', 'INSPECTION_MEMBER_2', 'INSPECTION_MEMBER_3'];
+        $memberIds = collect($memberCodes)
+            ->map(fn (string $code) => SignatoryRegistry::getActiveSignatoryFor($code))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $membersById = $memberIds->isNotEmpty()
+            ? Employee::whereIn('id', $memberIds)->get()->keyBy('id')
+            : collect();
+
+        $members = $memberIds
+            ->map(fn ($id) => $membersById->get($id))
+            ->filter()
+            ->values();
+
+        $supplyOfficerId = SignatoryRegistry::getActiveSignatoryFor('SUPPLY_OFFICER');
+        $supplyOfficer = $supplyOfficerId ? Employee::find($supplyOfficerId) : null;
+
+        return [
+            'chairman' => $chairman,
+            'members' => $members,
+            'supply_officer' => $supplyOfficer,
+        ];
+    }
 }

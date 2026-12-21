@@ -393,6 +393,29 @@ class TransmittalService
                     'group_key' => 'AOC_ASS_HEAD_TO_PROCUREMENT:' . ($procOfficer?->id ?? 'GSU'),
                 ];
             })(),
+            'PO_RELEASED' => (function () use ($folder) {
+                $hasUnforwardedPo = $folder->purchaseOrders()
+                    ->where('status', 'ISSUED')
+                    ->where('delivery_status', 'PENDING_FORWARD')
+                    ->exists();
+                if (!$hasUnforwardedPo) {
+                    return null;
+                }
+
+                $canvasserId = SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', $folder->office_id)
+                    ?? SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null);
+                $canvasser = $canvasserId ? Employee::find($canvasserId) : null;
+
+                return [
+                    'stage' => 'PO_TO_CANVASSER',
+                    'to_office' => $canvasser
+                        ? ($canvasser->fullname . ' (Official Canvasser — PO Serving)')
+                        : 'Official Canvasser (PO Serving)',
+                    'to_employee_id' => $canvasserId,
+                    'to_role' => 'Canvasser',
+                    'group_key' => 'PO_TO_CANVASSER:' . ($canvasserId ?? 'CANVASSER'),
+                ];
+            })(),
             default => null,
         };
     }
@@ -433,8 +456,13 @@ class TransmittalService
             $procOfficer = in_array($stage, ['RECOMMENDING_TO_GSU', 'APPROVING_TO_GSU', 'AOC_ASS_HEAD_TO_PROCUREMENT'], true)
                 ? $this->resolveActiveProcurementOfficer()
                 : null;
-            $regionalCanvasserId = $stage === 'GSU_TO_REGIONAL_CANVASSER'
-                ? SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null)
+            $regionalCanvasserId = in_array($stage, ['GSU_TO_REGIONAL_CANVASSER', 'PO_TO_CANVASSER'], true)
+                ? (
+                    $stage === 'PO_TO_CANVASSER'
+                        ? (SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', $first->office_id)
+                            ?? SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null))
+                        : SignatoryRegistry::getActiveSignatoryFor('OFFICIAL_CANVASSER', null)
+                )
                 : null;
             $regionalCanvasser = $regionalCanvasserId ? Employee::find($regionalCanvasserId) : null;
             $gsuHeadId = $stage === 'AOC_CANVASSER_TO_GSU_HEAD' ? $this->resolveActiveGsuHeadId() : null;
@@ -589,6 +617,20 @@ class TransmittalService
                     'Procurement Officer',
                     'AOC_RETURNED_TO_PROCUREMENT',
                 ],
+                'PO_TO_CANVASSER' => [
+                    'PO_RELEASED',
+                    'PO_RELEASED',
+                    true,
+                    'General Services Unit (Procurement Officer)',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $regionalCanvasser
+                        ? ($regionalCanvasser->fullname . ' (Official Canvasser)')
+                        : 'Official Canvasser',
+                    Office::where('acronym', 'GSU')->value('id'),
+                    $regionalCanvasserId,
+                    'Canvasser',
+                    'PO_FORWARDED_TO_CANVASSER',
+                ],
                 default => throw new \InvalidArgumentException("Unsupported transmittal stage: {$stage}"),
             };
 
@@ -657,6 +699,14 @@ class TransmittalService
                 } elseif ($stage === 'AOC_ASS_HEAD_TO_PROCUREMENT') {
                     $updateFields['current_signatory_id'] = null;
                     $updateFields['aoc_returned_to_procurement_at'] = $now;
+                } elseif ($stage === 'PO_TO_CANVASSER') {
+                    $folder->purchaseOrders()
+                        ->where('status', 'ISSUED')
+                        ->where('delivery_status', 'PENDING_FORWARD')
+                        ->update([
+                            'delivery_status' => 'FORWARDED_TO_CANVASSER',
+                            'forwarded_to_canvasser_at' => $now,
+                        ]);
                 }
                 $folder->update($updateFields);
 
@@ -911,6 +961,22 @@ class TransmittalService
                 } elseif ($transmittal->stage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
                     $folder->update([
                         'aoc_returned_to_procurement_at' => $now,
+                    ]);
+                } elseif ($transmittal->stage === 'PO_TO_CANVASSER') {
+                    $folder->purchaseOrders()
+                        ->where('status', 'ISSUED')
+                        ->whereIn('delivery_status', ['PENDING_FORWARD', 'FORWARDED_TO_CANVASSER'])
+                        ->update([
+                            'delivery_status' => 'RECEIVED_BY_CANVASSER',
+                            'canvasser_received_at' => $now,
+                            'canvasser_received_by_id' => $actorEmployeeId,
+                        ]);
+
+                    ProcurementLog::create([
+                        'procurement_folder_id' => $folder->id,
+                        'action' => 'PO_RECEIVED_BY_CANVASSER',
+                        'actor_id' => $actorEmployeeId,
+                        'remarks' => "Approved PO/JO received by Canvasser under Transmittal {$transmittal->transmittal_number} for serving to supplier.",
                     ]);
                 }
 
@@ -1360,6 +1426,12 @@ class TransmittalService
             ])->orWhere(function ($approved): void {
                 $approved->where('status', 'APPROVED')
                     ->whereNull('returned_to_procurement_at');
+            })->orWhere(function ($poReleased): void {
+                $poReleased->where('status', 'PO_RELEASED')
+                    ->whereHas('purchaseOrders', function ($po) {
+                        $po->where('status', 'ISSUED')
+                            ->where('delivery_status', 'PENDING_FORWARD');
+                    });
             });
         })
             ->where(function ($q) use ($user, $empId) {
@@ -1422,6 +1494,15 @@ class TransmittalService
                     $q->orWhere(function ($sub) use ($empId) {
                         $sub->where('status', 'AOC_APPROVED')
                             ->where('aoc_ass_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'PO_RELEASED')
+                            ->whereHas('purchaseOrders', function ($po) use ($empId) {
+                                $po->where('status', 'ISSUED')
+                                    ->where('delivery_status', 'PENDING_FORWARD')
+                                    ->where('generated_by_id', $empId);
+                            });
                     });
                 }
             })

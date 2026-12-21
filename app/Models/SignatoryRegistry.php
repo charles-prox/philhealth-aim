@@ -136,13 +136,30 @@ class SignatoryRegistry extends Model
         };
     }
 
+    public const NON_APPROVAL_DESK_CODES = [
+        'OFFICIAL_CANVASSER',
+        'INSPECTION_CHAIRMAN',
+        'INSPECTION_MEMBER_1',
+        'INSPECTION_MEMBER_2',
+        'INSPECTION_MEMBER_3',
+        'SUPPLY_OFFICER',
+    ];
+
+    public const INSPECTION_IAR_CODES = [
+        'INSPECTION_CHAIRMAN',
+        'INSPECTION_MEMBER_1',
+        'INSPECTION_MEMBER_2',
+        'INSPECTION_MEMBER_3',
+        'SUPPLY_OFFICER',
+    ];
+
     public static function isEmployeeSignatory(?int $employeeId): bool
     {
         if (!$employeeId) {
             return false;
         }
 
-        return self::where('position_code', '!=', 'OFFICIAL_CANVASSER')
+        return self::whereNotIn('position_code', self::NON_APPROVAL_DESK_CODES)
             ->where(function ($q) use ($employeeId) {
                 $q->where('primary_employee_id', $employeeId)
                     ->orWhere('oic_primary_employee_id', $employeeId)
@@ -154,7 +171,7 @@ class SignatoryRegistry extends Model
     protected static function booted()
     {
         static::updating(function ($registry) {
-            if ($registry->position_code === 'OFFICIAL_CANVASSER') {
+            if (in_array($registry->position_code, self::NON_APPROVAL_DESK_CODES, true)) {
                 return;
             }
 

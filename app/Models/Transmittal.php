@@ -110,6 +110,7 @@ class Transmittal extends Model
             'AOC_CANVASSER_TO_GSU_HEAD' => 'Regional Canvasser → GSU Head (AOC + PR + RFQs)',
             'AOC_GSU_HEAD_TO_ASS_HEAD' => 'GSU Head → ASS Head (AOC Approval)',
             'AOC_ASS_HEAD_TO_PROCUREMENT' => 'ASS Head → Procurement Officer (Approved AOC)',
+            'PO_TO_CANVASSER' => 'Procurement Officer → Canvasser (Approved PO/JO for Supplier Serving)',
             'GENERAL_FORWARD' => 'General Document Transmittal',
             default => str_replace('_', ' ', (string) $this->stage),
         };

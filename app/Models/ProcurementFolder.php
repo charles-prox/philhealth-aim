@@ -580,6 +580,30 @@ class ProcurementFolder extends Model
         return $this->hasMany(PurchaseOrder::class, 'folder_id')->orderBy('po_number');
     }
 
+    public function inspectionAcceptanceReports()
+    {
+        return $this->hasMany(InspectionAcceptanceReport::class, 'folder_id')->latest('created_at');
+    }
+
+    /**
+     * Food / Catering procurements skip IAR and Delivery Receipt (DR) — only Sales Invoice is required.
+     */
+    public function isFoodCategory(): bool
+    {
+        $category = mb_strtolower(trim((string) ($this->procurement_category ?? '')));
+        if ($category === '') {
+            return false;
+        }
+
+        foreach (['catering', 'food', 'meal', 'snack', 'refreshment'] as $keyword) {
+            if (str_contains($category, $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Group awarded items on this PR by winning supplier (one supplier = one PO or JO).
      *

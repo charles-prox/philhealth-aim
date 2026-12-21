@@ -100,6 +100,14 @@ Route::get('procurement/po-jo/{folder}/pdf', [ProcurementController::class, 'vie
     ->middleware(['auth'])
     ->name('procurement.po-jo.pdf');
 
+Route::get('procurement/iar/{iar}/pdf', [ProcurementController::class, 'viewIarPdf'])
+    ->middleware(['auth'])
+    ->name('procurement.iar.pdf');
+
+Volt::route('procurement/deliveries', 'procurement.delivery-monitor')
+    ->middleware(['auth'])
+    ->name('procurement.deliveries');
+
 Route::get('procurement/apr/{folder}/blank-pdf', [ProcurementController::class, 'viewBlankAprPdf'])
     ->middleware(['auth'])
     ->name('procurement.apr.blank.pdf');
