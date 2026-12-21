@@ -166,7 +166,8 @@ new class extends Component
 
         @role('CU Admin Officer')
             @php
-                $cuPendingCount = \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count();
+                $cuPendingCount = \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count()
+                    + \App\Models\PurchaseOrder::where('status', 'ISSUED')->where('routing_status', 'PO_CU_PROCESSING')->count();
             @endphp
             <x-sidebar-link :href="route('procurement.cu-desk')" :active="request()->routeIs('procurement.cu-desk')" icon="approval">
                 <span class="flex items-center justify-between w-full">
@@ -249,6 +250,7 @@ new class extends Component
                 $canSeeDeliveryMonitor = $navUserForDelivery->hasAnyRole([
                     'System Admin',
                     'Procurement Officer',
+                    'Admin Designate',
                     'Canvasser',
                     'Regional Canvasser',
                     'Inventory Manager',
@@ -258,11 +260,7 @@ new class extends Component
             @endphp
             @if($canSeeDeliveryMonitor)
                 @php
-                    $dueDeliveryCount = \App\Models\PurchaseOrder::where('status', 'ISSUED')
-                        ->where('delivery_status', 'SERVED_TO_SUPPLIER')
-                        ->whereNotNull('delivery_due_date')
-                        ->whereDate('delivery_due_date', '<=', now('Asia/Manila')->addDays(3)->toDateString())
-                        ->count();
+                    $dueDeliveryCount = app(\App\Services\DeliveryAndIarService::class)->getGlobalDueDeliveryAlertsForUser($navUserForDelivery)->count();
                 @endphp
                 <x-sidebar-link :href="route('procurement.deliveries')" :active="request()->routeIs('procurement.deliveries')" icon="local_shipping">
                     <span class="flex items-center justify-between w-full">

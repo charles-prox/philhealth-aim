@@ -620,6 +620,66 @@ class DocumentLifecycleService
     }
 
     /**
+     * Find all active PO/JO-requiring PRs whose event date is tomorrow or already past
+     * and that do not yet have any reserved or issued PO/JO.
+     */
+    public function findUnreservedImminentEventPrs(?string $excludeFolderId = null): \Illuminate\Support\Collection
+    {
+        $cutoffDate = now('Asia/Manila')->addDay()->toDateString();
+
+        return ProcurementFolder::query()
+            ->whereNotNull('event_start_date')
+            ->whereDate('event_start_date', '<=', $cutoffDate)
+            ->whereNotIn('status', [
+                'DRAFT',
+                'PO_RELEASED',
+                'CANCELLED',
+                'CANCELLED_BY_USER',
+                'PO_CANCELLED',
+                'FOR_PAYMENT_PROCESSING',
+            ])
+            ->where(function ($q) {
+                $q->whereNull('request_type')
+                    ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+            })
+            ->when($excludeFolderId, fn ($q) => $q->where('id', '!=', $excludeFolderId))
+            ->whereDoesntHave('purchaseOrders', function ($po) {
+                $po->whereIn('status', ['RESERVED', 'ISSUED'])
+                    ->whereNull('cancelled_at');
+            })
+            ->orderBy('event_start_date', 'asc')
+            ->get(['id', 'pr_number', 'tracking_number', 'event_start_date']);
+    }
+
+    /**
+     * Throws a RuntimeException if any PR with an event tomorrow or in the past lacks a reserved PO/JO.
+     */
+    public function assertNoUnreservedImminentEvents(?string $excludeFolderId = null): void
+    {
+        $blocking = $this->findUnreservedImminentEventPrs($excludeFolderId);
+        if ($blocking->isEmpty()) {
+            return;
+        }
+
+        $summary = $blocking->take(5)
+            ->map(function (ProcurementFolder $f) {
+                $ref = $f->pr_number ?: $f->tracking_number;
+                $dateStr = $f->event_start_date?->format('M d, Y') ?? '—';
+
+                return "{$ref} ({$dateStr})";
+            })
+            ->implode(', ');
+
+        if ($blocking->count() > 5) {
+            $summary .= ' +' . ($blocking->count() - 5) . ' more';
+        }
+
+        throw new \RuntimeException(
+            "Action Blocked: There are PR(s) with an event tomorrow or already past that still have no reserved PO/JO number: {$summary}. Please reserve a PO/JO number for those PR(s) first."
+        );
+    }
+
+    /**
      * Reserve the next sequential PO or JO number for an active PR (e.g. when an event is imminent
      * while the PR is still in approval or canvassing). Cannot be printed or released until formally issued.
      */
@@ -627,7 +687,8 @@ class DocumentLifecycleService
         ProcurementFolder $folder,
         User $actor,
         string $reason,
-        ?string $customOrderType = null
+        ?string $customOrderType = null,
+        ?string $poDate = null
     ): PurchaseOrder {
         if (!$actor->hasAnyRole(['Procurement Officer', 'System Admin'])) {
             throw new \RuntimeException('Only the Procurement Officer or System Admin may reserve a PO/JO number.');
@@ -646,20 +707,38 @@ class DocumentLifecycleService
             throw new \InvalidArgumentException('Please state the reason for reserving a PO/JO number (e.g., imminent event date).');
         }
 
+        $parsedPoDate = $poDate
+            ? \Carbon\Carbon::parse($poDate, 'Asia/Manila')->startOfDay()
+            : now('Asia/Manila')->startOfDay();
+
+        if ($folder->event_start_date) {
+            $eventDate = $folder->event_start_date->copy()->timezone('Asia/Manila')->startOfDay();
+            if ($parsedPoDate->gt($eventDate)) {
+                throw new \RuntimeException(
+                    "Cannot reserve PO/JO: PO Date ({$parsedPoDate->format('M d, Y')}) cannot be past the PR's event date ({$eventDate->format('M d, Y')}). Set the PO Date on or before {$eventDate->format('M d, Y')}."
+                );
+            }
+        }
+
+        $this->assertNoUnreservedImminentEvents($folder->id);
+
         $orderType = strtoupper((string) ($customOrderType ?: $folder->order_document_type));
         if (!in_array($orderType, ['PO', 'JO'], true)) {
             $orderType = $folder->order_document_type;
         }
 
-        return DB::transaction(function () use ($folder, $actor, $reason, $orderType) {
+        return DB::transaction(function () use ($folder, $actor, $reason, $orderType, $parsedPoDate) {
             $now = now();
-            $reservedNumber = PurchaseOrder::generateNextOrderNumber($orderType);
+            $poDateStr = $parsedPoDate->toDateString();
+            $reservedNumber = PurchaseOrder::generateNextOrderNumber($orderType, $poDateStr);
 
             $po = PurchaseOrder::create([
                 'folder_id' => $folder->id,
                 'po_number' => $reservedNumber,
                 'order_type' => $orderType,
+                'po_date' => $poDateStr,
                 'status' => 'RESERVED',
+                'routing_status' => 'RESERVED',
                 'supplier_id' => null,
                 'total_amount' => 0,
                 'reserved_at' => $now,
@@ -671,7 +750,7 @@ class DocumentLifecycleService
                 'procurement_folder_id' => $folder->id,
                 'action' => 'PO_NUMBER_RESERVED',
                 'actor_id' => $actor->employee_id,
-                'remarks' => "Reserved sequential {$orderType} No. {$reservedNumber} — Reason: {$reason}. Order cannot be printed until PR & AOC are approved and formally issued.",
+                'remarks' => "Reserved sequential {$orderType} No. {$reservedNumber} (PO Date: {$parsedPoDate->format('M d, Y')}) — Reason: {$reason}. Order cannot be printed until PR & AOC are approved and formally issued.",
                 'created_at' => $now,
             ]);
 

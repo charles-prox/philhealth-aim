@@ -13,7 +13,7 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-        <script>
+        <script data-navigate-once>
             (function () {
                 function syncSidebarClass() {
                     const collapsed = localStorage.getItem('sidebar_collapsed') === 'true';
@@ -22,7 +22,10 @@
                 // Run immediately on page load
                 syncSidebarClass();
                 // Re-sync on every wire:navigate SPA navigation
-                document.addEventListener('livewire:navigated', syncSidebarClass);
+                if (!window.__aimSidebarSyncBound) {
+                    window.__aimSidebarSyncBound = true;
+                    document.addEventListener('livewire:navigated', syncSidebarClass);
+                }
             })();
         </script>
 
@@ -141,7 +144,11 @@
                                 }).finally(() => {
                                     if (this.unreadCount > 0) this.unreadCount--;
                                     if (url) {
-                                        window.location.href = url;
+                                        if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                                            window.Livewire.navigate(url);
+                                        } else {
+                                            window.location.href = url;
+                                        }
                                     }
                                 });
                             }
@@ -285,7 +292,59 @@
                     </div>
                 </header>
 
+                @php
+                    $globalDeliveryAlerts = auth()->check()
+                        ? app(\App\Services\DeliveryAndIarService::class)->getGlobalDueDeliveryAlertsForUser(auth()->user())
+                        : collect();
+                @endphp
                 <main class="flex-1 relative overflow-y-auto focus:outline-none">
+                    @if($globalDeliveryAlerts->isNotEmpty())
+                        <div class="mx-6 mt-4 px-4 py-3 rounded-xl border border-red-300 bg-gradient-to-r from-red-50 to-amber-50 shadow-sm flex flex-wrap items-center justify-between gap-3"
+                             x-data="{ dismissed: false }"
+                             x-show="!dismissed">
+                            <div class="flex items-start gap-3 flex-1 min-w-[260px]">
+                                <div class="w-8 h-8 rounded-lg bg-[#ba1a1a] text-white flex items-center justify-center shrink-0 mt-0.5">
+                                    <x-icon name="local_shipping" class="text-[18px]" />
+                                </div>
+                                <div class="text-xs text-[#1a1c1f] space-y-1">
+                                    <p class="font-extrabold text-[#ba1a1a]">
+                                        Delivery Deadline Auto-Alert ({{ $globalDeliveryAlerts->count() }} {{ \Illuminate\Support\Str::plural('PO/JO', $globalDeliveryAlerts->count()) }} due within 3 days or overdue) — Please call supplier to confirm delivery:
+                                    </p>
+                                    <div class="flex flex-wrap gap-2">
+                                        @foreach($globalDeliveryAlerts->take(3) as $alertPo)
+                                            @php
+                                                $daysLeft = $alertPo->delivery_days_remaining;
+                                                $dayBadge = $daysLeft < 0
+                                                    ? 'Overdue ' . abs($daysLeft) . 'd'
+                                                    : ($daysLeft === 0 ? 'Due TODAY' : "{$daysLeft}d left");
+                                            @endphp
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-red-200 text-[11px] font-semibold text-[#001e40]">
+                                                <strong class="font-mono">{{ $alertPo->po_number }}</strong>
+                                                <span>· {{ $alertPo->supplier?->name ?? 'Supplier' }}</span>
+                                                @if($alertPo->supplier?->contact_number)
+                                                    <span class="text-[#43474f]">({{ $alertPo->supplier->contact_number }})</span>
+                                                @endif
+                                                <span class="px-1.5 py-0.5 rounded bg-[#ba1a1a] text-white text-[9px] font-bold">{{ $dayBadge }}</span>
+                                            </span>
+                                        @endforeach
+                                        @if($globalDeliveryAlerts->count() > 3)
+                                            <span class="text-[11px] font-bold text-[#ba1a1a] self-center">+{{ $globalDeliveryAlerts->count() - 3 }} more</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <a href="{{ route('procurement.deliveries', ['filter' => 'due_soon']) }}"
+                                   wire:navigate
+                                   class="px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#1f477b] text-white text-[11px] font-bold transition-colors">
+                                    Open Delivery Monitor
+                                </a>
+                                <button type="button" @click="dismissed = true" class="p-1 text-[#43474f] hover:text-[#ba1a1a]" title="Dismiss temporarily">
+                                    <x-icon name="close" class="text-[16px]" />
+                                </button>
+                            </div>
+                        </div>
+                    @endif
                     <div class="w-full aim-fade-up">
                         {{ $slot }}
                     </div>
@@ -324,7 +383,11 @@
                      this.searchOpen = false;
                      this.searchQuery = '';
                      this.results = { folders: [], employees: [] };
-                     window.location.href = url;
+                     if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                         window.Livewire.navigate(url);
+                     } else {
+                         window.location.href = url;
+                     }
                  },
                  close() {
                      this.searchOpen = false;
@@ -455,6 +518,8 @@
 
         <x-toast />
         <x-confirm-modal />
-        <x-page-loader />
+        @persist('aim-page-loader')
+            <x-page-loader />
+        @endpersist
     </body>
 </html>

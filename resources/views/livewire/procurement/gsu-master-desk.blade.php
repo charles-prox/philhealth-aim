@@ -45,6 +45,8 @@ new #[Layout('layouts.app')] class extends Component
     public bool $showReserveOrderModal = false;
     public string $reservePreviewNumber = '';
     public string $reserveOrderType = 'PO';
+    public string $reservePoDate = '';
+    public ?string $reserveEventDateHint = null;
     public ?string $lifecycleFolderId = null;
     public array $postponeEventDates = [];
     public string $lifecycleReason = '';
@@ -63,16 +65,13 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $inlineRevisionFolderId = null;
     public string $inlineRevisionRemarks = '';
 
-    // PO / JO Generation Modal State
-    public bool $showPoJoModal = false;
+    // PO / JO Creation Wizard State
+    public bool $isCreatingPoJo = false;
     public ?string $poJoFolderId = null;
-    public string $poJoSupplierId = '';
-    public array $poJoWinningSuppliers = [];
-    public string $poJoOrderType = 'PO';
-    public string $poJoNumber = '';
-    public string $poJoDeliveryPeriod = '15 Working days';
-    public string $poJoTermOfPayment = '30 days';
-    public string $poJoRemarks = '';
+    public ?string $poJoInitialSupplierId = null;
+
+    // Approved PRs & Canvassing bulk forwarding selection
+    public array $selectedCanvassFolders = [];
 
     // Approver/Recommender: which drawer row is expanded
     public ?string $expandedDrawerId = null;
@@ -80,6 +79,28 @@ new #[Layout('layouts.app')] class extends Component
     // GSU Desk Active Tab
     #[Url(as: 'tab')]
     public string $activeTab = 'registry';
+
+    #[On('po-created')]
+    public function onPoCreated(?string $message = null, ?string $url = null): void
+    {
+        $this->isCreatingPoJo = false;
+        $this->poJoFolderId = null;
+        $this->poJoInitialSupplierId = null;
+        $this->successMessage = $message ?: 'Purchase / Job Order generated successfully.';
+        $this->errorMessage = null;
+        $this->resetPage();
+        if ($url) {
+            $this->dispatch('open-pdf', url: $url);
+        }
+    }
+
+    #[On('po-cancelled')]
+    public function onPoCancelled(): void
+    {
+        $this->isCreatingPoJo = false;
+        $this->poJoFolderId = null;
+        $this->poJoInitialSupplierId = null;
+    }
 
     #[On('pr-created')]
     public function onPrCreated()
@@ -389,6 +410,7 @@ new #[Layout('layouts.app')] class extends Component
 
     public function openPoJoModal(string $folderId, ?string $supplierId = null): void
     {
+        $this->errorMessage = null;
         $folder = ProcurementFolder::with(['purchaseOrders', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
 
         if (!$folder->requiresPoJo()) {
@@ -406,210 +428,64 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        if (!$folder->isPhilgepsAwardReadyForOrder()) {
-            $this->errorMessage = 'MPhilGEPS Award Notice Required: Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before generating a PO or JO.';
+        try {
+            app(\App\Services\DocumentLifecycleService::class)->assertNoUnreservedImminentEvents($folder->id);
+        } catch (\RuntimeException $e) {
+            $this->errorMessage = $e->getMessage();
             return;
         }
 
-        $awards = $folder->winningSupplierAwards();
-        if ($awards->isEmpty()) {
-            $this->errorMessage = 'No winning supplier awards found on this Abstract of Canvass.';
-            return;
-        }
-
-        $orderType = $folder->order_document_type;
         $this->poJoFolderId = $folder->id;
-        $this->poJoOrderType = $orderType;
-        $this->poJoWinningSuppliers = $awards->map(fn ($award, $supId) => [
-            'supplier_id' => (string) $supId,
-            'name' => $award['supplier']->name,
-            'item_count' => $award['items']->count(),
-            'total' => (float) $award['total'],
-            'existing_po_id' => $award['existing_order']?->id,
-            'existing_po_number' => $award['existing_order']?->po_number,
-        ])->values()->all();
-
-        $pendingFirst = collect($this->poJoWinningSuppliers)->first(fn ($s) => empty($s['existing_po_id']));
-        $chosenSupplierId = $supplierId
-            ?: ($pendingFirst['supplier_id'] ?? $this->poJoWinningSuppliers[0]['supplier_id']);
-
-        $this->selectPoJoSupplier($chosenSupplierId, $folder);
-        $this->resetErrorBag();
-        $this->showPoJoModal = true;
+        $this->poJoInitialSupplierId = $supplierId;
+        $this->isCreatingPr = false;
+        $this->isCreatingPoJo = true;
     }
 
-    public function updatedPoJoSupplierId(string $value): void
+    public function toggleSelectCanvassGroup(array $folderIds): void
     {
-        if ($this->poJoFolderId && $value !== '') {
-            $folder = ProcurementFolder::with(['purchaseOrders'])->find($this->poJoFolderId);
-            if ($folder) {
-                $this->selectPoJoSupplier($value, $folder);
-            }
-        }
-    }
-
-    protected function selectPoJoSupplier(string $supplierId, ProcurementFolder $folder): void
-    {
-        $this->poJoSupplierId = $supplierId;
-        $existing = $folder->purchaseOrders->first(fn ($po) => (string) $po->supplier_id === (string) $supplierId && $po->isIssued());
-        $reserved = $folder->purchaseOrders->first(fn ($po) => $po->isReserved());
-
-        $this->poJoNumber = $existing?->po_number
-            ?: ($reserved?->po_number ?: \App\Models\PurchaseOrder::generateNextOrderNumber($this->poJoOrderType));
-        $this->poJoDeliveryPeriod = $existing?->delivery_period ?: ($folder->aoc_delivery_period ?: '15 days');
-        $this->poJoTermOfPayment = $existing?->term_of_payment ?: ($folder->aoc_terms_of_payment ?: '30 days');
-        $this->poJoRemarks = (string) ($existing?->remarks ?? '');
-    }
-
-    public function closePoJoModal(): void
-    {
-        $this->showPoJoModal = false;
-        $this->poJoFolderId = null;
-        $this->poJoSupplierId = '';
-        $this->poJoWinningSuppliers = [];
-        $this->resetErrorBag();
-    }
-
-    public function generatePoOrJo(): void
-    {
-        if (!$this->poJoFolderId) {
+        $folderIds = array_values(array_unique(array_filter($folderIds)));
+        if (empty($folderIds)) {
             return;
         }
 
-        $folder = ProcurementFolder::with([
-            'office.parent',
-            'prItems',
-            'quotations.supplier',
-            'quotations.items',
-            'purchaseOrders',
-        ])->findOrFail($this->poJoFolderId);
+        $allSelected = empty(array_diff($folderIds, $this->selectedCanvassFolders));
+        if ($allSelected) {
+            $this->selectedCanvassFolders = array_values(array_diff($this->selectedCanvassFolders, $folderIds));
+        } else {
+            $this->selectedCanvassFolders = array_values(array_unique(array_merge($this->selectedCanvassFolders, $folderIds)));
+        }
+    }
 
-        if (!$folder->isPhilgepsAwardReadyForOrder()) {
-            $this->errorMessage = 'MPhilGEPS Award Notice Required: Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before generating a PO or JO.';
+    public function bulkForwardToRegionalCanvasser(\App\Services\TransmittalService $service): void
+    {
+        $this->errorMessage = null;
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->errorMessage = 'Your account must be linked to an HRIS Employee record to forward PRs.';
             return;
         }
 
-        $awards = $folder->winningSupplierAwards();
-        $targetSupplierId = $this->poJoSupplierId ?: (string) $awards->keys()->first();
-        $award = $awards->get($targetSupplierId);
-
-        if (!$award) {
-            $this->addError('poJoNumber', 'Please select a valid winning supplier from this Abstract of Canvass.');
+        $ids = array_values(array_unique(array_filter($this->selectedCanvassFolders)));
+        if (empty($ids)) {
+            $this->errorMessage = 'Select at least one Approved PR to forward to the Regional Canvasser.';
             return;
         }
 
-        $existingPoId = $award['existing_order']?->id;
-        $reservedPo = $folder->purchaseOrders->first(fn ($po) => $po->isReserved());
-        $ignoreUniqueId = $existingPoId ?: $reservedPo?->id;
+        try {
+            $transmittal = $service->createBulkTransmittal(
+                $ids,
+                'GSU_TO_REGIONAL_CANVASSER',
+                $actor->id,
+                'Bulk forwarded ' . count($ids) . ' Purchase Request(s) from GSU Procurement Desk to Regional Office Canvasser.'
+            );
 
-        $this->validate([
-            'poJoNumber' => 'required|string|max:100|unique:purchase_orders,po_number,' . ($ignoreUniqueId ?: 'NULL'),
-            'poJoDeliveryPeriod' => 'required|string|max:100',
-            'poJoTermOfPayment' => 'required|string|max:100',
-            'poJoRemarks' => 'nullable|string|max:1000',
-        ], [
-            'poJoNumber.required' => 'Order Number is required.',
-            'poJoNumber.unique' => 'This Order Number already exists.',
-        ]);
-
-        $totalAmount = (float) $award['total'];
-        $orderType = $folder->order_document_type;
-        $actorEmpId = auth()->user()->employee_id;
-
-        $po = DB::transaction(function () use ($folder, $orderType, $targetSupplierId, $totalAmount, $actorEmpId, $awards, $award, $existingPoId, $reservedPo) {
-            $payload = [
-                'supplier_id' => $targetSupplierId,
-                'po_number' => trim($this->poJoNumber),
-                'order_type' => $orderType,
-                'status' => 'ISSUED',
-                'total_amount' => round($totalAmount, 2),
-                'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
-                'delivery_period' => trim($this->poJoDeliveryPeriod),
-                'term_of_payment' => trim($this->poJoTermOfPayment),
-                'remarks' => trim($this->poJoRemarks) !== '' ? trim($this->poJoRemarks) : null,
-                'generated_by_id' => $actorEmpId,
-            ];
-
-            if (!$existingPoId && $reservedPo) {
-                // Consume the reserved PO/JO number instead of burning a new sequential number
-                $reservedPo->update($payload);
-                $po = $reservedPo->fresh();
-            } else {
-                $po = \App\Models\PurchaseOrder::updateOrCreate(
-                    [
-                        'folder_id' => $folder->id,
-                        'supplier_id' => $targetSupplierId,
-                    ],
-                    $payload
-                );
-            }
-
-            $generatedSupplierIds = $folder->purchaseOrders()
-                ->where('status', 'ISSUED')
-                ->whereNotNull('supplier_id')
-                ->pluck('supplier_id')
-                ->map(fn ($id) => (string) $id)
-                ->all();
-            $allSuppliersCovered = $awards->keys()->every(fn ($supId) => in_array((string) $supId, $generatedSupplierIds, true));
-
-            if ($allSuppliersCovered) {
-                $folder->update(['status' => 'PO_RELEASED']);
-            }
-
-            $reservedNote = (!$existingPoId && $reservedPo) ? ' (converted from reserved number)' : '';
-            \App\Models\ProcurementLog::create([
-                'procurement_folder_id' => $folder->id,
-                'action' => $orderType === 'JO' ? 'JO_GENERATED' : 'PO_GENERATED',
-                'actor_id' => $actorEmpId,
-                'remarks' => ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " ({$po->po_number}) generated for {$award['supplier']->name}{$reservedNote}.",
-            ]);
-
-            return $po;
-        });
-
-        $freshFolder = $folder->fresh([
-            'office.parent',
-            'prItems',
-            'quotations.supplier',
-            'quotations.items',
-            'purchaseOrders.supplier',
-        ]);
-
-        $disk = \Illuminate\Support\Facades\Storage::disk('secure_procurement');
-        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
-        if (!$disk->exists("{$folderDir}/generated")) {
-            $disk->makeDirectory("{$folderDir}/generated");
+            $this->selectedCanvassFolders = [];
+            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created — " . count($ids) . ' PR(s) forwarded to Regional Office Canvasser.';
+            $this->dispatch('sidebar-badges-updated');
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
         }
-
-        $safeSup = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $targetSupplierId);
-        $pdfPath = "{$folderDir}/generated/{$orderType}_{$freshFolder->id}_{$safeSup}.pdf";
-        \Spatie\LaravelPdf\Facades\Pdf::view('pdf.templates.purchase-or-job-order', [
-            'folder' => $freshFolder,
-            'po' => $po->fresh('supplier'),
-        ])->format('a4')->save($disk->path($pdfPath));
-
-        $po->update(['pdf_path' => $pdfPath]);
-
-        $freshFolder->attachments()->updateOrCreate(
-            [
-                'attachment_type' => $orderType === 'JO' ? 'SYSTEM_JO' : 'SYSTEM_PO',
-                'original_name' => "{$orderType}_{$po->po_number}.pdf",
-            ],
-            [
-                'file_path' => $pdfPath,
-                'mime_type' => 'application/pdf',
-                'file_size' => $disk->exists($pdfPath) ? $disk->size($pdfPath) : 0,
-                'uploaded_by_employee_id' => $actorEmpId,
-            ]
-        );
-
-        $this->showPoJoModal = false;
-        $this->poJoFolderId = null;
-        $this->poJoSupplierId = '';
-        $this->poJoWinningSuppliers = [];
-        $this->successMessage = ($orderType === 'JO' ? 'Job Order' : 'Purchase Order') . " {$po->po_number} generated for {$award['supplier']->name}!";
-        $this->dispatch('sidebar-badges-updated');
-        $this->dispatch('open-pdf', url: route('procurement.po-jo.pdf', ['folder' => $freshFolder->id, 'po' => $po->id]));
     }
 
     public function forwardToRegionalCanvasser(string $folderId, \App\Services\TransmittalService $service): void
@@ -699,6 +575,8 @@ new #[Layout('layouts.app')] class extends Component
         $this->showReturnRevisionModal = false;
         $this->showReserveOrderModal = false;
         $this->reservePreviewNumber = '';
+        $this->reservePoDate = '';
+        $this->reserveEventDateHint = null;
         $this->lifecycleFolderId = null;
         $this->postponeEventDates = [];
         $this->lifecycleReason = '';
@@ -708,14 +586,25 @@ new #[Layout('layouts.app')] class extends Component
         $this->resetValidation();
     }
 
+    public function updatedReservePoDate(string $value): void
+    {
+        if ($value !== '') {
+            $this->reservePreviewNumber = \App\Models\PurchaseOrder::generateNextOrderNumber($this->reserveOrderType, $value);
+        }
+    }
+
     public function openReserveOrderModal(string $folderId): void
     {
         $folder = ProcurementFolder::with('purchaseOrders')->findOrFail($folderId);
         $this->resetValidation();
         $this->lifecycleFolderId = $folder->id;
         $this->reserveOrderType = $folder->order_document_type;
-        $this->reservePreviewNumber = \App\Models\PurchaseOrder::generateNextOrderNumber($this->reserveOrderType);
-        $this->lifecycleReason = $folder->is_event && $folder->event_start_date
+        $this->reservePoDate = now('Asia/Manila')->toDateString();
+        $this->reserveEventDateHint = $folder->event_start_date
+            ? $folder->event_start_date->format('M d, Y')
+            : null;
+        $this->reservePreviewNumber = \App\Models\PurchaseOrder::generateNextOrderNumber($this->reserveOrderType, $this->reservePoDate);
+        $this->lifecycleReason = $folder->event_start_date
             ? 'Imminent event on ' . $folder->event_start_date->format('M d, Y') . ' — reserving ' . $this->reserveOrderType . ' number ahead of formal approval/issuance.'
             : '';
         $this->showPostponeModal = false;
@@ -728,14 +617,16 @@ new #[Layout('layouts.app')] class extends Component
     public function submitReserveOrder(\App\Services\DocumentLifecycleService $service): void
     {
         $this->validate([
+            'reservePoDate' => 'required|date',
             'lifecycleReason' => 'required|string|max:1000',
         ], [
+            'reservePoDate.required' => 'Please specify the PO/JO Date.',
             'lifecycleReason.required' => 'Please enter a brief justification for reserving this PO/JO number.',
         ]);
 
         try {
             $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
-            $po = $service->reserveOrderNumber($folder, auth()->user(), $this->lifecycleReason, $this->reserveOrderType);
+            $po = $service->reserveOrderNumber($folder, auth()->user(), $this->lifecycleReason, $this->reserveOrderType, $this->reservePoDate);
             $this->closeLifecycleModals();
             $this->successMessage = "{$po->order_type} Number {$po->po_number} reserved and locked for this PR. Subsequent PO/JO generations will skip this number until formal issuance.";
         } catch (\Throwable $e) {
@@ -923,8 +814,7 @@ new #[Layout('layouts.app')] class extends Component
         if ($this->imminentOnly) {
             $today = now('Asia/Manila')->startOfDay()->toDateString();
             $horizon = now('Asia/Manila')->addDays(5)->endOfDay()->toDateString();
-            $query->where('is_event', true)
-                ->whereNotNull('event_start_date')
+            $query->whereNotNull('event_start_date')
                 ->whereBetween('event_start_date', [$today, $horizon])
                 ->whereNotIn('status', ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'CANCELLATION_PENDING', 'FOR_PAYMENT_PROCESSING'])
                 ->where(function ($q) {
@@ -1070,14 +960,14 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr') }">
-    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'GSU Procurement Desk')
+<div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr'), isCreatingPoJo: $wire.entangle('isCreatingPoJo') }">
+    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : ($isCreatingPoJo ? 'Create PO / JO' : 'GSU Procurement Desk'))
 
     @push('header_actions')
         @if($isCreatingPr)
             <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
-        @elseif(auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Office Head']) && $appGateCleared)
-            <x-primary-button icon="add" x-on:click="$dispatch('open-new-pr')">New PR</x-primary-button>
+        @elseif($isCreatingPoJo)
+            <x-primary-button variant="secondary" icon="arrow_back" wire:click="onPoCancelled">Back to Registry</x-primary-button>
         @endif
     @endpush
 
@@ -1085,8 +975,15 @@ new #[Layout('layouts.app')] class extends Component
              x-on:open-pdf.window="window.open($event.detail.url, '_blank')"
              x-on:open-new-pr.window="$wire.openNewPr()">
 
+            @if($isCreatingPoJo && $poJoFolderId)
+                @livewire('procurement.po-jo-creation-wizard', [
+                    'folderId' => $poJoFolderId,
+                    'supplierId' => $poJoInitialSupplierId,
+                ], key('pojo-wizard-' . $poJoFolderId . '-' . ($poJoInitialSupplierId ?? 'default')))
+            @endif
+
             {{-- PR Registry Workspace --}}
-            <div x-show="!isCreatingPr"
+            <div x-show="!isCreatingPr && !isCreatingPoJo"
                  x-transition:enter="transition ease-out duration-300"
                  x-transition:enter-start="opacity-0 translate-y-4"
                  x-transition:enter-end="opacity-100 translate-y-0"
@@ -1142,79 +1039,5 @@ new #[Layout('layouts.app')] class extends Component
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.lifecycle-action-modals')
         @include('livewire.procurement.partials.folder-details-modal')
-
-        {{-- PO / JO Generation Modal --}}
-        @teleport('body')
-        <div>
-        @if($showPoJoModal)
-            <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
-                 wire:click.self="closePoJoModal"
-                 @keydown.escape.window="$wire.closePoJoModal()">
-                <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden aim-scale-in">
-                    <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
-                        <div>
-                            <h3 class="text-base font-bold text-[#001e40]">
-                                Generate {{ $poJoOrderType === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)' }}
-                            </h3>
-                            <p class="text-xs text-[#43474f] mt-0.5">
-                                {{ $poJoOrderType === 'JO' ? 'Repairs & Maintenance category automatically generates a Job Order.' : 'Supplies, Catering Services & other categories generate a Purchase Order.' }}
-                            </p>
-                        </div>
-                        <x-icon-button wire:click="closePoJoModal" icon="close" variant="tertiary" size="sm" tooltip="Close" />
-                    </div>
-
-                    <form wire:submit="generatePoOrJo" class="p-6 space-y-4">
-                        @if(count($poJoWinningSuppliers) > 0)
-                            <div>
-                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">
-                                    Winning Supplier ({{ count($poJoWinningSuppliers) }} {{ \Illuminate\Support\Str::plural('supplier', count($poJoWinningSuppliers)) }} on AOC) *
-                                </label>
-                                @php
-                                    $supplierSelectOpts = collect($poJoWinningSuppliers)->mapWithKeys(fn ($s) => [
-                                        $s['supplier_id'] => $s['name'] . ' — ' . $s['item_count'] . ' item(s) · ₱' . number_format($s['total'], 2) . ($s['existing_po_number'] ? " [{$s['existing_po_number']}]" : ' [Pending]'),
-                                    ])->all();
-                                @endphp
-                                <x-form-select wire:model.live="poJoSupplierId" :options="$supplierSelectOpts" size="sm" />
-                            </div>
-                        @endif
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">
-                                {{ $poJoOrderType === 'JO' ? 'Job Order No. *' : 'Purchase Order No. *' }}
-                            </label>
-                            <input type="text" wire:model="poJoNumber" class="w-full px-3 py-2 text-xs font-mono font-bold border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
-                            @error('poJoNumber') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Delivery Period *</label>
-                                <input type="text" wire:model="poJoDeliveryPeriod" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
-                                @error('poJoDeliveryPeriod') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Term of Payment *</label>
-                                <input type="text" wire:model="poJoTermOfPayment" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none" />
-                                @error('poJoTermOfPayment') <p class="text-xs text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
-                            </div>
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Remarks (Optional)</label>
-                            <textarea wire:model="poJoRemarks" rows="2" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-xl focus:ring-2 focus:ring-[#001e40] outline-none"></textarea>
-                        </div>
-
-                        <div class="pt-3 border-t border-[#eeedf2] flex items-center justify-end gap-3">
-                            <x-secondary-button type="button" wire:click="closePoJoModal">Cancel</x-secondary-button>
-                            <x-primary-button type="submit" wire:loading.attr="disabled" icon="receipt_long">
-                                Generate &amp; Print {{ $poJoOrderType }}
-                            </x-primary-button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        @endif
-        </div>
-        @endteleport
 
 </div>

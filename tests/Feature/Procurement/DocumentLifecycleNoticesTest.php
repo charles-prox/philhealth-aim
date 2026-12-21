@@ -482,7 +482,6 @@ test('Procurement Officer can reserve a sequential PO/JO number for imminent eve
             'overall_purpose' => 'Urgent Tomorrow Event Catering',
             'procurement_category' => 'Catering Services',
             'request_type' => 'STANDARD_PROCUREMENT',
-            'is_event' => true,
             'event_start_date' => $tomorrow,
             'event_end_date' => $tomorrow,
         ]);

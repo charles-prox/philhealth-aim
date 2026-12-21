@@ -10,6 +10,7 @@ class TransmittalItem extends Model
     protected $fillable = [
         'transmittal_id',
         'procurement_folder_id',
+        'purchase_order_id',
         'item_remarks',
         'received_at',
         'received_by_id',
@@ -28,6 +29,11 @@ class TransmittalItem extends Model
     public function folder(): BelongsTo
     {
         return $this->belongsTo(ProcurementFolder::class, 'procurement_folder_id');
+    }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
     }
 
     public function receivedBy(): BelongsTo

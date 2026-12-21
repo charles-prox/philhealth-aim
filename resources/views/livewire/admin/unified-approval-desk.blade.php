@@ -4,6 +4,7 @@ use Livewire\Volt\Component;
 use App\Models\ApprovalTask;
 use App\Models\Office;
 use App\Models\ProcurementFolder;
+use App\Models\PurchaseOrder;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 
@@ -38,7 +39,7 @@ new #[Layout('layouts.app')] class extends Component
             $tasks = $query->whereIn('status', ['SIGNED', 'REJECTED'])->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
         }
 
-        // Batch-load ProcurementFolder records with End-User & Office relations to avoid N+1 queries
+        // Batch-load ProcurementFolder & PurchaseOrder records to avoid N+1 queries
         $folderIds = $tasks
             ->where('document_type', ProcurementFolder::class)
             ->pluck('document_id')
@@ -47,18 +48,39 @@ new #[Layout('layouts.app')] class extends Component
             ->values();
 
         $folders = $folderIds->isNotEmpty()
-            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office', 'currentSignatory', 'purchaseOrders', 'transmittals'])
+            ? ProcurementFolder::with(['requestedBy', 'creator.employee', 'office', 'currentSignatory', 'purchaseOrders', 'transmittals', 'prItems'])
                 ->withCount('quotations')
                 ->whereIn('id', $folderIds)
                 ->get()
                 ->keyBy('id')
             : collect();
 
-        $tasks->each(function (ApprovalTask $task) use ($folders) {
-            $folder = $task->document_type === ProcurementFolder::class
-                ? $folders->get($task->document_id)
-                : null;
-            $task->setRelation('resolvedFolder', $folder);
+        $poIds = $tasks
+            ->where('document_type', PurchaseOrder::class)
+            ->pluck('document_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $orders = $poIds->isNotEmpty()
+            ? PurchaseOrder::with(['folder.requestedBy', 'folder.creator.employee', 'folder.office', 'supplier'])
+                ->whereIn('id', $poIds)
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        $tasks->each(function (ApprovalTask $task) use ($folders, $orders) {
+            if ($task->document_type === ProcurementFolder::class) {
+                $task->setRelation('resolvedFolder', $folders->get($task->document_id));
+                $task->setRelation('resolvedOrder', null);
+            } elseif ($task->document_type === PurchaseOrder::class) {
+                $order = $orders->get($task->document_id);
+                $task->setRelation('resolvedOrder', $order);
+                $task->setRelation('resolvedFolder', $order?->folder);
+            } else {
+                $task->setRelation('resolvedFolder', null);
+                $task->setRelation('resolvedOrder', null);
+            }
         });
 
         if ($this->officeFilter !== 'all' && $this->officeFilter !== '') {
@@ -188,14 +210,15 @@ new #[Layout('layouts.app')] class extends Component
             </button>
         </div>
 
-        <x-skeleton variant="table" :rows="5" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
+        <x-skeleton variant="table" :rows="5" :cols="8" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
         <div wire:loading.remove wire:target="activeTab, officeFilter" class="overflow-x-auto custom-scrollbar">
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
                     <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
                         <th class="p-table-cell-padding">Document Type</th>
-                        <th class="p-table-cell-padding">Tracking / PR No.</th>
+                        <th class="p-table-cell-padding">Tracking / PR / PO No.</th>
                         <th class="p-table-cell-padding">End-User / Office</th>
+                        <th class="p-table-cell-padding text-right">Total Amount</th>
                         <th class="p-table-cell-padding">Transmittal &amp; Receipt</th>
                         <th class="p-table-cell-padding">Date Forwarded</th>
                         <th class="p-table-cell-padding">Status</th>
@@ -206,8 +229,14 @@ new #[Layout('layouts.app')] class extends Component
                     @forelse($this->tasks as $task)
                         @php
                             $resolvedFolder = $task->getRelation('resolvedFolder');
-                            $endUserText = $resolvedFolder?->end_user_name ?? '—';
-                            $officeSubtext = $resolvedFolder?->office_display_label ?? $task->originating_office ?? '—';
+                            $resolvedOrder = $task->getRelation('resolvedOrder');
+                            $endUserText = $resolvedOrder?->supplier?->name ?? ($resolvedFolder?->end_user_name ?? '—');
+                            $officeSubtext = $resolvedOrder
+                                ? ('PR: ' . ($resolvedFolder?->pr_number ?: $resolvedFolder?->tracking_number) . ' · ' . ($resolvedFolder?->office_display_label ?? $task->originating_office ?? '—'))
+                                : ($resolvedFolder?->office_display_label ?? $task->originating_office ?? '—');
+                            $docAmount = $resolvedOrder
+                                ? (float) $resolvedOrder->total_amount
+                                : (float) ($resolvedFolder?->prItems?->sum('estimated_total_cost') ?? 0);
                         @endphp
                         <tr class="hover:bg-[#f4f3f8] transition-colors">
                             <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $task->document_label }}</td>
@@ -215,6 +244,9 @@ new #[Layout('layouts.app')] class extends Component
                             <td class="p-table-cell-padding">
                                 <div class="font-bold text-[#001e40] leading-snug">{{ $endUserText }}</div>
                                 <div class="text-[11px] text-[#43474f] mt-0.5">{{ $officeSubtext }}</div>
+                            </td>
+                            <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                {{ $docAmount > 0 ? '₱' . number_format($docAmount, 2) : '—' }}
                             </td>
                             <td class="p-table-cell-padding">
                                 <div class="flex flex-col gap-1">
@@ -236,7 +268,9 @@ new #[Layout('layouts.app')] class extends Component
                             </td>
                             <td class="p-table-cell-padding text-xs text-[#43474f]/70">{{ $task->created_at->format('M d, Y h:i A') }}</td>
                             <td class="p-table-cell-padding">
-                                @if($resolvedFolder)
+                                @if($resolvedOrder)
+                                    <x-status-badges :badges="[$resolvedOrder->routing_status_badge]" />
+                                @elseif($resolvedFolder)
                                     @if($activeTab === 'HISTORY')
                                         @php
                                             $taskBadges = $resolvedFolder->status_badges;
@@ -300,7 +334,7 @@ new #[Layout('layouts.app')] class extends Component
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="p-16 text-center text-[#43474f]/60 italic">
+                            <td colspan="8" class="p-16 text-center text-[#43474f]/60 italic">
                                 <div class="flex flex-col items-center gap-3">
                                     <x-icon :name="$activeTab === 'PENDING' ? 'task_alt' : 'history'" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">

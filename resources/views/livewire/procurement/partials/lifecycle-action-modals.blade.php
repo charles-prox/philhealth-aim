@@ -261,9 +261,23 @@
                 </div>
 
                 <form wire:submit="submitReserveOrder" class="p-6 space-y-4">
-                    <div class="p-3.5 bg-[#f9f9fe] border border-[#eeedf2] rounded-xl flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-[#43474f]">Next Sequential {{ $reserveOrderType ?? 'PO' }} No.</span>
-                        <span class="font-mono text-sm font-bold text-[#001e40] bg-white px-3 py-1 rounded-lg border border-[#c3c6d1]">{{ $reservePreviewNumber ?? '—' }}</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="p-3 bg-[#f9f9fe] border border-[#eeedf2] rounded-xl flex flex-col justify-between">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-[#43474f]">Next Sequential {{ $reserveOrderType ?? 'PO' }} No.</span>
+                            <span class="font-mono text-sm font-bold text-[#001e40] mt-1">{{ $reservePreviewNumber ?? '—' }}</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-[#001e40] mb-1">
+                                {{ $reserveOrderType ?? 'PO' }} Date <span class="text-[#ba1a1a]">*</span>
+                            </label>
+                            <input type="date" wire:model.live="reservePoDate"
+                                   class="w-full px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg text-xs font-semibold focus:ring-2 focus:ring-[#001e40] outline-none" />
+                            @if (!empty($reserveEventDateHint))
+                                <p class="text-[10px] text-amber-800 font-semibold mt-1">Event Date: {{ $reserveEventDateHint }} (PO Date must not exceed Event Date)</p>
+                            @endif
+                            @error('reservePoDate') <p class="text-xs font-bold text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
+                        </div>
                     </div>
 
                     <div>

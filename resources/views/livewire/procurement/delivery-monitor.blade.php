@@ -7,6 +7,7 @@ use App\Services\TransmittalService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -17,11 +18,17 @@ new #[Layout('layouts.app')] class extends Component
     use WithPagination;
 
     public string $search = '';
+
+    #[Url(as: 'filter')]
     public string $statusFilter = 'all';
+
+    public string $originFilter = 'all';
+
     public ?string $successMessage = null;
+
     public ?string $errorMessage = null;
 
-    // Modal 1: Mark Served to Supplier
+    // Modal 1: Mark Supplier Receipt & Start Aging
     public bool $showServeModal = false;
     public ?string $activePoId = null;
     public string $activePoNumber = '';
@@ -53,6 +60,7 @@ new #[Layout('layouts.app')] class extends Component
         $allowed = $user->hasAnyRole([
             'System Admin',
             'Procurement Officer',
+            'Admin Designate',
             'Canvasser',
             'Regional Canvasser',
             'Inventory Manager',
@@ -64,7 +72,6 @@ new #[Layout('layouts.app')] class extends Component
             abort(403, 'Unauthorized access to PO Delivery & IAR Monitor.');
         }
 
-        // Auto-scan for POs within 3 days of max delivery deadline (rate-limited to every 15 mins)
         if (Cache::add('aim_po_delivery_alert_scan', true, now()->addMinutes(15))) {
             $deliveryService->checkAndSendDeliveryAlerts();
         }
@@ -80,7 +87,12 @@ new #[Layout('layouts.app')] class extends Component
         $this->resetPage();
     }
 
-    public function forwardPoToCanvasser(string $poId, TransmittalService $transmittalService): void
+    public function updatedOriginFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function forwardPoToServing(string $poId, TransmittalService $transmittalService): void
     {
         $this->errorMessage = null;
         $actor = auth()->user()->employee;
@@ -90,15 +102,25 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         try {
-            $po = PurchaseOrder::with('folder')->findOrFail($poId);
-            $transmittal = $transmittalService->createBulkTransmittal(
-                [$po->folder_id],
-                'PO_TO_CANVASSER',
+            $po = PurchaseOrder::with('folder.office')->findOrFail($poId);
+            if (!$po->isPoApprovedForDelivery()) {
+                throw new \RuntimeException('This PO/JO must complete CU → Budget → MSD → RVP approval before forwarding for supplier serving.');
+            }
+
+            $isLhio = (bool) $po->folder?->isFromLhio();
+            $stage = $isLhio ? 'PO_TO_LHIO_END_USER' : 'PO_TO_CANVASSER';
+
+            $transmittal = $transmittalService->createBulkPoTransmittal(
+                [$po->id],
+                $stage,
                 $actor->id,
-                "Forwarded approved {$po->order_type} {$po->po_number} to Official Canvasser for serving to supplier."
+                $isLhio
+                    ? "Returned approved {$po->order_type} {$po->po_number} to LHIO End-User for canvasser serving & supplier signature."
+                    : "Forwarded approved {$po->order_type} {$po->po_number} to Official Canvasser for supplier acknowledgement & signature."
             );
 
-            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created — {$po->order_type} {$po->po_number} forwarded to Canvasser.";
+            $targetDesc = $isLhio ? 'LHIO End-User' : 'Official Canvasser';
+            $this->successMessage = "Transmittal {$transmittal->transmittal_number} created — {$po->order_type} {$po->po_number} forwarded to {$targetDesc}.";
             $this->dispatch('sidebar-badges-updated');
             $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
         } catch (\Throwable $e) {
@@ -126,7 +148,7 @@ new #[Layout('layouts.app')] class extends Component
             'supplierReceivedDate' => 'required|date',
             'supplierReceiverName' => 'nullable|string|max:150',
         ], [
-            'supplierReceivedDate.required' => 'Please enter the date the supplier received the PO/JO.',
+            'supplierReceivedDate.required' => 'Please enter the date the supplier received & acknowledged the PO/JO.',
         ]);
 
         try {
@@ -139,7 +161,7 @@ new #[Layout('layouts.app')] class extends Component
             );
 
             $this->closeModals();
-            $this->successMessage = "{$updated->order_type} {$updated->po_number} marked as served to supplier. Delivery countdown active (Due: " . $updated->delivery_due_date?->format('M d, Y') . ').';
+            $this->successMessage = "{$updated->order_type} {$updated->po_number} supplier receipt recorded. Delivery aging countdown started (Due: " . $updated->delivery_due_date?->format('M d, Y') . ').';
             $this->dispatch('sidebar-badges-updated');
         } catch (\Throwable $e) {
             $this->addError('supplierReceivedDate', $e->getMessage());
@@ -247,14 +269,39 @@ new #[Layout('layouts.app')] class extends Component
 
     public function with(): array
     {
+        $user = auth()->user();
+        $gsuHeadId = SignatoryService::getGsuHeadSignatory();
+        $isGlobalViewer = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Regional Canvasser', 'Inventory Manager', 'Inspection Committee Chairman', 'Inspection Committee Member'])
+            || ($gsuHeadId && (int) $user->employee_id === (int) $gsuHeadId);
+        $isAdminOrProc = $user->hasAnyRole(['System Admin', 'Procurement Officer']);
+
         $today = now('Asia/Manila')->startOfDay();
         $thresholdDate = $today->copy()->addDays(3)->toDateString();
 
-        $query = PurchaseOrder::with(['folder.office', 'supplier', 'latestIar', 'servedBy'])
+        $query = PurchaseOrder::with(['folder.office.parent', 'folder.creator', 'supplier', 'latestIar', 'servedBy'])
             ->where('status', 'ISSUED');
 
-        if ($this->statusFilter === 'awaiting_serve') {
-            $query->whereIn('delivery_status', ['PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER']);
+        if (!$isGlobalViewer && $user->hasRole('Admin Designate') && $user->office_id) {
+            $query->whereHas('folder', fn ($fq) => $fq->where('office_id', $user->office_id));
+        }
+
+        if ($this->originFilter === 'regional') {
+            $query->whereHas('folder.office', function ($oq) {
+                $oq->where(DB::raw("LOWER(COALESCE(acronym, ''))"), 'not like', 'lhio%')
+                    ->where(DB::raw("LOWER(COALESCE(name, ''))"), 'not like', '%local health insurance office%');
+            });
+        } elseif ($this->originFilter === 'lhio') {
+            $query->whereHas('folder.office', function ($oq) {
+                $oq->where(DB::raw("LOWER(COALESCE(acronym, ''))"), 'like', 'lhio%')
+                    ->orWhere(DB::raw("LOWER(COALESCE(name, ''))"), 'like', '%local health insurance office%');
+            });
+        }
+
+        if ($this->statusFilter === 'in_routing') {
+            $query->whereNotIn('routing_status', ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT']);
+        } elseif ($this->statusFilter === 'awaiting_serve') {
+            $query->whereIn('routing_status', ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT'])
+                ->whereIn('delivery_status', ['PENDING_APPROVAL', 'PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER', 'FORWARDED_TO_LHIO_END_USER', 'RECEIVED_BY_LHIO_END_USER']);
         } elseif ($this->statusFilter === 'monitoring') {
             $query->where('delivery_status', 'SERVED_TO_SUPPLIER');
         } elseif ($this->statusFilter === 'due_soon') {
@@ -269,18 +316,19 @@ new #[Layout('layouts.app')] class extends Component
             $term = '%' . mb_strtolower(trim($this->search)) . '%';
             $query->where(function ($q) use ($term) {
                 $q->where(DB::raw('LOWER(po_number)'), 'like', $term)
-                    ->orWhere(DB::raw('LOWER(COALESCE(dr_number, \'\'))'), 'like', $term)
-                    ->orWhere(DB::raw('LOWER(COALESCE(si_number, \'\'))'), 'like', $term)
+                    ->orWhere(DB::raw("LOWER(COALESCE(obligation_number, ''))"), 'like', $term)
+                    ->orWhere(DB::raw("LOWER(COALESCE(dr_number, ''))"), 'like', $term)
+                    ->orWhere(DB::raw("LOWER(COALESCE(si_number, ''))"), 'like', $term)
                     ->orWhereHas('supplier', fn ($sq) => $sq->where(DB::raw('LOWER(name)'), 'like', $term))
                     ->orWhereHas('folder', fn ($fq) => $fq
-                        ->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', $term)
-                        ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', $term));
+                        ->where(DB::raw("LOWER(COALESCE(pr_number, ''))"), 'like', $term)
+                        ->orWhere(DB::raw("LOWER(COALESCE(overall_purpose, ''))"), 'like', $term));
             });
         }
 
         $orders = $query->orderByRaw("CASE
             WHEN delivery_status = 'SERVED_TO_SUPPLIER' AND delivery_due_date IS NOT NULL THEN 0
-            WHEN delivery_status IN ('RECEIVED_BY_CANVASSER', 'FORWARDED_TO_CANVASSER', 'PENDING_FORWARD') THEN 1
+            WHEN routing_status IN ('PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT') AND delivery_status != 'DELIVERED' THEN 1
             ELSE 2
         END ASC")
             ->orderBy('delivery_due_date', 'asc')
@@ -288,20 +336,25 @@ new #[Layout('layouts.app')] class extends Component
             ->paginate(12);
 
         $base = PurchaseOrder::where('status', 'ISSUED');
+        if (!$isGlobalViewer && $user->hasRole('Admin Designate') && $user->office_id) {
+            $base->whereHas('folder', fn ($fq) => $fq->where('office_id', $user->office_id));
+        }
+
         $kpis = [
-            'awaiting_serve' => (clone $base)->whereIn('delivery_status', ['PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER'])->count(),
+            'awaiting_serve' => (clone $base)
+                ->whereIn('routing_status', ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT'])
+                ->whereIn('delivery_status', ['PENDING_APPROVAL', 'PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER', 'FORWARDED_TO_LHIO_END_USER', 'RECEIVED_BY_LHIO_END_USER'])
+                ->count(),
             'monitoring' => (clone $base)->where('delivery_status', 'SERVED_TO_SUPPLIER')->count(),
             'due_soon' => (clone $base)->where('delivery_status', 'SERVED_TO_SUPPLIER')->whereNotNull('delivery_due_date')->whereDate('delivery_due_date', '<=', $thresholdDate)->count(),
             'delivered' => (clone $base)->whereIn('delivery_status', ['DELIVERED', 'PARTIALLY_DELIVERED'])->count(),
         ];
 
-        $user = auth()->user();
-
         return [
             'orders' => $orders,
             'kpis' => $kpis,
-            'canForwardPo' => $user->hasAnyRole(['System Admin', 'Procurement Officer']),
-            'canServePo' => $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Canvasser', 'Regional Canvasser']),
+            'isAdminOrProc' => $isAdminOrProc,
+            'canForwardPo' => $isAdminOrProc,
             'canRecordDelivery' => $user->hasAnyRole([
                 'System Admin',
                 'Procurement Officer',
@@ -336,9 +389,9 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Minimal Standard KPI Strip --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <x-kpi-card label="Awaiting Serving" :value="$kpis['awaiting_serve']" icon="send" color="navy" sub="To Canvasser / Supplier" />
-        <x-kpi-card label="In Delivery (Aging)" :value="$kpis['monitoring']" icon="local_shipping" color="teal" sub="Served to Supplier" />
-        <x-kpi-card label="Due ≤ 3 Days / Overdue" :value="$kpis['due_soon']" icon="warning" color="red" sub="Auto-alert threshold" />
+        <x-kpi-card label="Approved · Awaiting Serving" :value="$kpis['awaiting_serve']" icon="send" color="navy" sub="LHIO / Non-LHIO Serving" />
+        <x-kpi-card label="In Delivery (Aging)" :value="$kpis['monitoring']" icon="local_shipping" color="teal" sub="Supplier acknowledged PO" />
+        <x-kpi-card label="Due ≤ 3 Days / Overdue" :value="$kpis['due_soon']" icon="warning" color="red" sub="Call supplier to confirm" />
         <x-kpi-card label="Delivered & IAR" :value="$kpis['delivered']" icon="fact_check" color="emerald" sub="DR / S.I. recorded" />
     </div>
 
@@ -349,8 +402,21 @@ new #[Layout('layouts.app')] class extends Component
                 <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input type="text"
                        wire:model.live.debounce.300ms="search"
-                       placeholder="Search PO/JO No., PR No., Supplier, DR, S.I..."
+                       placeholder="Search PO/JO No., Obligation, PR, Supplier, DR, S.I..."
                        class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]" />
+            </div>
+
+            <div class="w-48">
+                <x-form-select
+                    wire:model.live="originFilter"
+                    size="sm"
+                    icon="apartment"
+                    :options="[
+                        'all' => 'All Origins (RO & LHIO)',
+                        'regional' => 'Regional / Non-LHIO',
+                        'lhio' => 'LHIO Offices',
+                    ]"
+                />
             </div>
 
             <div class="w-52">
@@ -359,8 +425,9 @@ new #[Layout('layouts.app')] class extends Component
                     size="sm"
                     :options="[
                         'all' => 'All Issued POs / JOs',
-                        'awaiting_serve' => 'Awaiting Serving',
-                        'monitoring' => 'In Delivery (Monitoring)',
+                        'in_routing' => 'In CU/Budget/MSD/RVP Routing',
+                        'awaiting_serve' => 'Approved · Awaiting Serving',
+                        'monitoring' => 'In Delivery (Aging Active)',
                         'due_soon' => 'Due ≤ 3 Days / Overdue',
                         'delivered' => 'Delivered / IAR Ready',
                     ]"
@@ -386,9 +453,10 @@ new #[Layout('layouts.app')] class extends Component
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="bg-[#f4f3f8] border-b border-[#c3c6d1] text-[10px] font-bold uppercase tracking-wider text-[#001e40]">
-                        <th class="px-4 py-3">PO / JO &amp; PR</th>
-                        <th class="px-4 py-3">Supplier &amp; Purpose</th>
-                        <th class="px-4 py-3">Serving &amp; Delivery Aging</th>
+                        <th class="px-4 py-3">PO / JO &amp; Obligation</th>
+                        <th class="px-4 py-3">Supplier, Office &amp; Origin</th>
+                        <th class="px-4 py-3 text-right">Total Amount</th>
+                        <th class="px-4 py-3">Approval &amp; Delivery Aging</th>
                         <th class="px-4 py-3">DR / Invoice / IAR</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -397,28 +465,33 @@ new #[Layout('layouts.app')] class extends Component
                     @forelse($orders as $po)
                         @php
                             $folder = $po->folder;
+                            $isLhio = (bool) $folder?->isFromLhio();
                             $isFood = (bool) $folder?->isFoodCategory();
                             $remaining = $po->delivery_days_remaining;
                             $aging = $po->delivery_aging_days;
                             $iar = $po->latestIar;
+                            $currentUser = auth()->user();
+                            $canRecordReceiptHere = $po->isPoApprovedForDelivery() && (
+                                $isAdminOrProc || ($isLhio && $currentUser->hasRole('Admin Designate') && ((int) $currentUser->office_id === (int) $folder?->office_id || (int) $currentUser->id === (int) $folder?->created_by_id))
+                            );
                         @endphp
                         <tr class="hover:bg-[#f9f9fe] transition-colors">
                             <td class="px-4 py-3 align-top">
                                 <div class="font-mono font-bold text-[#001e40]">{{ $po->po_number }}</div>
+                                @if($po->obligation_number)
+                                    <div class="text-[10px] font-mono text-teal-800 font-semibold mt-0.5">Ob: {{ $po->obligation_number }}</div>
+                                @endif
                                 <div class="text-[10px] text-[#43474f] mt-0.5">
                                     PR: <span class="font-semibold">{{ $folder?->pr_number ?: $folder?->tracking_number }}</span>
                                 </div>
-                                <div class="text-[10px] font-semibold text-[#001e40]/80 mt-0.5">
-                                    ₱{{ number_format((float) $po->total_amount, 2) }}
-                                </div>
                             </td>
 
-                            <td class="px-4 py-3 align-top max-w-[280px]">
+                            <td class="px-4 py-3 align-top max-w-[270px]">
                                 <div class="font-bold text-[#1a1c1f] truncate">{{ $po->supplier?->name ?? '—' }}</div>
-                                <div class="text-[11px] text-[#43474f] line-clamp-2 mt-0.5">{{ $folder?->overall_purpose }}</div>
+                                <div class="text-[11px] text-[#43474f] line-clamp-1 mt-0.5">{{ $po->purpose ?: $folder?->overall_purpose }}</div>
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-[#eeedf2] text-[#43474f] text-[9px] font-bold">
-                                        {{ $folder?->office?->acronym ?? $folder?->requesting_unit ?? 'Office' }}
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold {{ $isLhio ? 'bg-indigo-50 border border-indigo-200 text-indigo-800' : 'bg-[#eeedf2] text-[#001e40]' }}">
+                                        {{ $isLhio ? 'LHIO' : 'Non-LHIO / RO' }} · {{ $folder?->office?->acronym ?? $folder?->requesting_unit ?? 'Office' }}
                                     </span>
                                     @if($isFood)
                                         <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9px] font-bold">
@@ -429,52 +502,52 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                             </td>
 
+                            <td class="px-4 py-3 align-top text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                ₱{{ number_format((float) $po->total_amount, 2) }}
+                            </td>
+
                             <td class="px-4 py-3 align-top">
-                                @if($po->delivery_status === 'PENDING_FORWARD')
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                                        Pending Forward to Canvasser
-                                    </span>
-                                @elseif($po->delivery_status === 'FORWARDED_TO_CANVASSER')
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
-                                        Forwarded to Canvasser
-                                    </span>
-                                    <div class="text-[10px] text-[#43474f] mt-1">Awaiting Canvasser receipt on Transmittals</div>
-                                @elseif($po->delivery_status === 'RECEIVED_BY_CANVASSER')
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                                        With Canvasser · Ready to Serve
+                                @if(!$po->isPoApprovedForDelivery())
+                                    <x-status-badges :badges="[$po->routing_status_badge]" />
+                                    <div class="text-[10px] text-[#43474f] mt-1">Must finish CU → Budget → MSD → RVP approval first</div>
+                                @elseif(in_array($po->delivery_status, ['PENDING_APPROVAL', 'PENDING_FORWARD'], true))
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[10px] font-bold">
+                                        {{ $isLhio ? 'Approved · Return to LHIO End-User' : 'Approved · Forward to Canvasser' }}
                                     </span>
                                     <div class="text-[10px] text-[#43474f] mt-1">Term: {{ $po->delivery_period ?: '15 days' }}</div>
+                                @elseif(in_array($po->delivery_status, ['FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER', 'FORWARDED_TO_LHIO_END_USER', 'RECEIVED_BY_LHIO_END_USER'], true))
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                                        {{ $isLhio ? 'With LHIO · Awaiting Supplier Ack.' : 'With Canvasser · Awaiting Signed PO' }}
+                                    </span>
+                                    <div class="text-[10px] text-[#43474f] mt-1">
+                                        {{ $isLhio ? 'LHIO Admin Designate records supplier receipt date' : 'Return signed PO to Procurement to start aging' }}
+                                    </div>
                                 @elseif($po->delivery_status === 'SERVED_TO_SUPPLIER')
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         @if($remaining !== null && $remaining < 0)
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-[#ba1a1a] border border-red-300 text-[10px] font-extrabold">
                                                 <x-icon name="warning" class="text-[12px]" />
-                                                Overdue by {{ abs($remaining) }}d
+                                                Overdue {{ abs($remaining) }}d — Call Supplier
                                             </span>
                                         @elseif($remaining !== null && $remaining <= 3)
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
                                                 <x-icon name="schedule" class="text-[12px]" />
-                                                {{ $remaining === 0 ? 'Due TODAY' : "Due in {$remaining}d" }}
+                                                {{ $remaining === 0 ? 'Due TODAY' : "{$remaining}d left" }} — Call Supplier
                                             </span>
                                         @else
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
                                                 In Delivery · {{ $remaining }}d left
                                             </span>
                                         @endif
-                                        @if($po->delivery_alert_sent_at)
-                                            <span title="Auto-alert sent {{ $po->delivery_alert_sent_at->timezone('Asia/Manila')->format('M d, g:i A') }}" class="text-[9px] font-bold text-[#ba1a1a]">
-                                                Alert Sent
-                                            </span>
-                                        @endif
                                     </div>
                                     <div class="text-[10px] text-[#43474f] mt-1">
-                                        Served: <strong>{{ $po->supplier_received_at?->format('M d, Y') }}</strong>
+                                        Ack: <strong>{{ $po->supplier_received_at?->format('M d, Y') }}</strong>
                                         @if($aging !== null)
                                             · Aging: <strong>{{ $aging }}d / {{ $po->delivery_max_days ?? 15 }}d</strong>
                                         @endif
                                     </div>
                                     <div class="text-[10px] text-[#43474f]">
-                                        Max Due: <strong>{{ $po->delivery_due_date?->format('M d, Y') }}</strong>
+                                        Due: <strong>{{ $po->delivery_due_date?->format('M d, Y') }}</strong>
                                     </div>
                                 @else
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
@@ -502,21 +575,21 @@ new #[Layout('layouts.app')] class extends Component
 
                             <td class="px-4 py-3 align-top text-right">
                                 <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
-                                    @if($canForwardPo && $po->delivery_status === 'PENDING_FORWARD')
+                                    @if($canForwardPo && $po->isPoApprovedForDelivery() && in_array($po->delivery_status, ['PENDING_APPROVAL', 'PENDING_FORWARD'], true))
                                         <button type="button"
-                                                wire:click="forwardPoToCanvasser('{{ $po->id }}')"
+                                                wire:click="forwardPoToServing('{{ $po->id }}')"
                                                 class="px-2.5 py-1.5 rounded-lg bg-[#001e40] text-white text-[10px] font-bold hover:bg-[#1f477b] inline-flex items-center gap-1">
                                             <x-icon name="send" class="text-[13px]" />
-                                            Forward to Canvasser
+                                            {{ $isLhio ? 'Return to LHIO End-User' : 'Forward to Canvasser' }}
                                         </button>
                                     @endif
 
-                                    @if($canServePo && in_array($po->delivery_status, ['PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER'], true))
+                                    @if($canRecordReceiptHere && in_array($po->delivery_status, ['PENDING_APPROVAL', 'PENDING_FORWARD', 'FORWARDED_TO_CANVASSER', 'RECEIVED_BY_CANVASSER', 'FORWARDED_TO_LHIO_END_USER', 'RECEIVED_BY_LHIO_END_USER'], true))
                                         <button type="button"
                                                 wire:click="openServeModal('{{ $po->id }}')"
                                                 class="px-2.5 py-1.5 rounded-lg bg-teal-700 text-white text-[10px] font-bold hover:bg-teal-800 inline-flex items-center gap-1">
                                             <x-icon name="local_shipping" class="text-[13px]" />
-                                            Mark Served
+                                            Record Supplier Receipt Date
                                         </button>
                                     @endif
 
@@ -547,7 +620,7 @@ new #[Layout('layouts.app')] class extends Component
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-6 py-12 text-center text-xs text-[#43474f]/70 italic">
+                            <td colspan="6" class="px-6 py-12 text-center text-xs text-[#43474f]/70 italic">
                                 No issued Purchase Orders or Job Orders match this filter yet.
                             </td>
                         </tr>
@@ -563,14 +636,14 @@ new #[Layout('layouts.app')] class extends Component
         @endif
     </div>
 
-    {{-- Modal 1: Mark PO Served to Supplier --}}
+    {{-- Modal 1: Record Supplier Acknowledgement & Start Aging --}}
     @if($showServeModal)
         @teleport('body')
             <div class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#001e40]/45 backdrop-blur-sm">
                 <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#c3c6d1] overflow-hidden">
                     <div class="px-5 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] text-white flex items-center justify-between">
                         <div>
-                            <h3 class="text-sm font-bold">Mark PO / JO Served to Supplier</h3>
+                            <h3 class="text-sm font-bold">Record Supplier PO Acknowledgement</h3>
                             <p class="text-[11px] text-white/75">{{ $activePoNumber }} · {{ $activeSupplierName }}</p>
                         </div>
                         <button type="button" wire:click="closeModals" class="text-white/80 hover:text-white"><x-icon name="close" class="text-[20px]" /></button>
@@ -578,20 +651,20 @@ new #[Layout('layouts.app')] class extends Component
                     <form wire:submit.prevent="submitServeToSupplier" class="p-5 space-y-4">
                         <div class="p-3 rounded-xl bg-[#f4f3f8] border border-[#eeedf2] text-[11px] text-[#43474f]">
                             Delivery term on PO: <strong class="text-[#001e40]">{{ $activeDeliveryPeriod }}</strong>.
-                            Auto-alerts will be sent to the <strong>Procurement Officer, System Admin, and GSU Head</strong> 3 days before the max delivery deadline.
+                            Recording the date signed/received by the supplier starts delivery aging. Global alerts will trigger <strong>3 days before</strong> the max delivery deadline advising to call the supplier.
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-[#001e40] mb-1">Date Received by Supplier <span class="text-[#ba1a1a]">*</span></label>
+                            <label class="block text-xs font-bold text-[#001e40] mb-1">Date Received / Signed by Supplier <span class="text-[#ba1a1a]">*</span></label>
                             <input type="date" wire:model="supplierReceivedDate" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]" />
                             @error('supplierReceivedDate') <p class="text-[11px] text-[#ba1a1a] mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-[#001e40] mb-1">Supplier Representative Name (Optional)</label>
-                            <input type="text" wire:model="supplierReceiverName" placeholder="Name of supplier personnel who signed receipt" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]" />
+                            <input type="text" wire:model="supplierReceiverName" placeholder="Name of supplier personnel who signed Conforme" class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]" />
                         </div>
                         <div class="flex justify-end gap-2 pt-2 border-t border-[#eeedf2]">
                             <x-secondary-button type="button" wire:click="closeModals">Cancel</x-secondary-button>
-                            <x-primary-button type="submit">Confirm Served &amp; Start Aging</x-primary-button>
+                            <x-primary-button type="submit">Start Delivery Aging</x-primary-button>
                         </div>
                     </form>
                 </div>

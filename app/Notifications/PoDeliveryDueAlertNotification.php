@@ -31,22 +31,24 @@ class PoDeliveryDueAlertNotification extends Notification
         $this->po->loadMissing(['folder', 'supplier']);
         $docType = strtoupper((string) ($this->po->order_type ?: 'PO'));
         $supplierName = $this->po->supplier?->name ?? 'Supplier';
+        $contact = trim((string) ($this->po->supplier?->contact_number ?? ''));
+        $callAdvice = 'Please call ' . $supplierName . ($contact !== '' ? " ({$contact})" : '') . ' to confirm delivery.';
         $dueText = $this->po->delivery_due_date?->format('M d, Y') ?? 'N/A';
 
         if ($this->daysRemaining < 0) {
             $overdueDays = abs($this->daysRemaining);
             $title = "{$docType} {$this->po->po_number} Delivery Overdue ({$overdueDays}d)";
             $message = "{$supplierName} is overdue by {$overdueDays} " . \Illuminate\Support\Str::plural('day', $overdueDays)
-                . " (due {$dueText}). Follow up immediately with the supplier.";
+                . " (due {$dueText}). {$callAdvice}";
             $tone = 'red';
         } elseif ($this->daysRemaining === 0) {
             $title = "{$docType} {$this->po->po_number} Delivery Due TODAY";
-            $message = "{$supplierName} is scheduled to complete delivery today ({$dueText}).";
+            $message = "{$supplierName} is scheduled to complete delivery today ({$dueText}). {$callAdvice}";
             $tone = 'red';
         } else {
             $title = "{$docType} {$this->po->po_number} Delivery Due in {$this->daysRemaining} " . \Illuminate\Support\Str::plural('Day', $this->daysRemaining);
             $message = "{$supplierName} has {$this->daysRemaining} " . \Illuminate\Support\Str::plural('day', $this->daysRemaining)
-                . " remaining before the max delivery deadline ({$dueText}).";
+                . " left before the max delivery deadline ({$dueText}). {$callAdvice}";
             $tone = 'amber';
         }
 

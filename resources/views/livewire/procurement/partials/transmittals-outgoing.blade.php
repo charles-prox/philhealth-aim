@@ -12,6 +12,7 @@
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Transmittal No.</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">From → To</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-center">Documents</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Total Amount</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Sent</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Receipt Status</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
@@ -29,6 +30,17 @@
                             <div class="text-[11px] text-[#001e40] font-bold">→ {{ $trm->to_office }}</div>
                         </td>
                         <td class="p-table-cell-padding text-center font-bold text-[#001e40]">{{ $trm->folders->count() }}</td>
+                        <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                            @php
+                                $sentTotal = $trm->items->sum(fn ($it) => $it->purchase_order_id && $it->purchaseOrder
+                                    ? (float) $it->purchaseOrder->total_amount
+                                    : (float) ($it->folder?->prItems->sum('estimated_total_cost') ?? 0));
+                                if ($sentTotal <= 0 && $trm->folders->isNotEmpty()) {
+                                    $sentTotal = $trm->folders->sum(fn ($f) => (float) $f->prItems->sum('estimated_total_cost'));
+                                }
+                            @endphp
+                            ₱{{ number_format($sentTotal, 2) }}
+                        </td>
                         <td class="p-table-cell-padding text-xs text-[#43474f]">{{ $trm->forwarded_at?->format('M d, Y h:i A') }}</td>
                         <td class="p-table-cell-padding">
                             @if ($trm->received_at)
@@ -57,7 +69,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-16 text-center">
+                        <td colspan="7" class="px-6 py-16 text-center">
                             <div class="flex flex-col items-center gap-2 text-[#43474f]">
                                 <x-icon name="outbox" class="text-[48px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40]">No Sent Transmittals</p>

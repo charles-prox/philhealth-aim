@@ -33,8 +33,9 @@ class DeliveryAndIarService
     }
 
     /**
-     * Records that the Canvasser served the approved PO/JO to the supplier and the supplier received it.
-     * Starts the delivery aging countdown and immediately checks if the 3-day auto-alert should fire.
+     * Records the supplier acknowledgement / PO received date and starts the delivery aging countdown.
+     * - LHIO PO: LHIO Admin Designate (from that PR's office), Procurement Officer, or System Admin.
+     * - Non-LHIO (Regional Office) PO: Procurement Officer or System Admin once physical signed PO returns.
      */
     public function markServedToSupplier(
         PurchaseOrder $po,
@@ -43,11 +44,27 @@ class DeliveryAndIarService
         ?string $supplierReceiverName = null
     ): PurchaseOrder {
         if (!$po->isIssued()) {
-            throw new \RuntimeException('Only issued (non-cancelled, non-reserved) PO/JO records can be served to a supplier.');
+            throw new \RuntimeException('Only issued (non-cancelled, non-reserved) PO/JO records can be marked as received by supplier.');
         }
 
-        if (!$actor->hasAnyRole(['System Admin', 'Procurement Officer', 'Canvasser', 'Regional Canvasser'])) {
-            throw new \RuntimeException('Only the Canvasser, Regional Canvasser, Procurement Officer, or System Admin can mark a PO/JO as served to the supplier.');
+        if (!$po->isPoApprovedForDelivery()) {
+            throw new \RuntimeException("{$po->order_type} {$po->po_number} must finish CU → Budget → MSD → RVP approval before delivery aging can begin.");
+        }
+
+        $po->loadMissing('folder.office');
+        $isLhio = (bool) $po->folder?->isFromLhio();
+        $isAdminOrProc = $actor->hasAnyRole(['System Admin', 'Procurement Officer']);
+
+        if ($isLhio) {
+            $isOwnLhioDesignate = $actor->hasRole('Admin Designate')
+                && ((int) $actor->office_id === (int) $po->folder?->office_id || (int) $actor->id === (int) $po->folder?->created_by_id);
+            if (!$isAdminOrProc && !$isOwnLhioDesignate) {
+                throw new \RuntimeException('For LHIO POs, only the LHIO Admin Designate (from the requesting office), Procurement Officer, or System Admin may record the supplier receipt date.');
+            }
+        } else {
+            if (!$isAdminOrProc) {
+                throw new \RuntimeException('For Regional/Non-LHIO POs, only the Procurement Officer or System Admin may record the supplier receipt date after the physical signed PO is returned.');
+            }
         }
 
         $receivedDate = Carbon::parse($supplierReceivedDate, 'Asia/Manila')->startOfDay();
@@ -65,12 +82,12 @@ class DeliveryAndIarService
                 'delivery_status' => 'SERVED_TO_SUPPLIER',
             ]);
 
-            $receiverNote = $supplierReceiverName ? " (received by {$supplierReceiverName})" : '';
+            $receiverNote = $supplierReceiverName ? " (signed by {$supplierReceiverName})" : '';
             ProcurementLog::create([
                 'procurement_folder_id' => $po->folder_id,
                 'action' => 'PO_SERVED_TO_SUPPLIER',
                 'actor_id' => $actor->employee_id,
-                'remarks' => "{$po->order_type} {$po->po_number} served to {$po->supplier?->name} on {$receivedDate->format('M d, Y')}{$receiverNote}. Max delivery: {$maxDays} days (Due: {$dueDate->format('M d, Y')}).",
+                'remarks' => "{$po->order_type} {$po->po_number} acknowledged & received by {$po->supplier?->name} on {$receivedDate->format('M d, Y')}{$receiverNote}. Delivery aging started ({$maxDays} days max · Due: {$dueDate->format('M d, Y')}).",
             ]);
 
             return $po->fresh(['folder', 'supplier']);
@@ -84,17 +101,14 @@ class DeliveryAndIarService
 
     /**
      * Scans all active served POs that are within 3 days before their max delivery deadline (or overdue)
-     * and dispatches automatic database alerts to:
-     *   - Procurement Officer(s)
-     *   - System Admin(s)
-     *   - Active GSU Head (from Signatories & Offices)
+     * and dispatches automatic database alerts to Procurement Officer, System Admin, GSU Head (+ LHIO creator).
      */
     public function checkAndSendDeliveryAlerts(): int
     {
         $today = now('Asia/Manila')->startOfDay();
         $thresholdDate = $today->copy()->addDays(3)->toDateString();
 
-        $dueOrders = PurchaseOrder::with(['folder', 'supplier'])
+        $dueOrders = PurchaseOrder::with(['folder.creator', 'supplier'])
             ->where('status', 'ISSUED')
             ->where('delivery_status', 'SERVED_TO_SUPPLIER')
             ->whereNotNull('delivery_due_date')
@@ -106,13 +120,13 @@ class DeliveryAndIarService
             return 0;
         }
 
-        $recipients = $this->resolveAlertRecipients();
-        if ($recipients->isEmpty()) {
-            return 0;
-        }
-
         $notifiedCount = 0;
         foreach ($dueOrders as $po) {
+            $recipients = $this->resolveAlertRecipientsForPo($po);
+            if ($recipients->isEmpty()) {
+                continue;
+            }
+
             $due = $po->delivery_due_date->copy()->timezone('Asia/Manila')->startOfDay();
             $daysRemaining = (int) $today->diffInDays($due, false);
 
@@ -128,22 +142,88 @@ class DeliveryAndIarService
     }
 
     /**
-     * Resolves unique User recipients for PO delivery alerts:
-     * Procurement Officer, System Admin, and active GSU Head.
+     * Resolves unique User recipients for a specific PO delivery alert:
+     * Procurement Officer, System Admin, active GSU Head, and (for LHIO POs) the LHIO Admin Designate/creator.
      */
-    public function resolveAlertRecipients(): \Illuminate\Support\Collection
+    public function resolveAlertRecipientsForPo(PurchaseOrder $po): \Illuminate\Support\Collection
     {
-        $roleUsers = User::role(['Procurement Officer', 'System Admin'])->get();
+        $roleUsers = User::role(['Procurement Officer', 'System Admin'])->where('is_active', true)->get();
 
         $gsuHeadEmpId = SignatoryService::getGsuHeadSignatory();
         $gsuHeadUsers = $gsuHeadEmpId
-            ? User::where('employee_id', $gsuHeadEmpId)->get()
+            ? User::where('employee_id', $gsuHeadEmpId)->where('is_active', true)->get()
             : collect();
+
+        $lhioUsers = collect();
+        if ($po->folder && $po->folder->isFromLhio()) {
+            if ($po->folder->created_by_id) {
+                $lhioUsers = User::where('id', $po->folder->created_by_id)->where('is_active', true)->get();
+            }
+            if ($po->folder->office_id) {
+                $lhioUsers = $lhioUsers->merge(
+                    User::role('Admin Designate')->where('office_id', $po->folder->office_id)->where('is_active', true)->get()
+                );
+            }
+        }
 
         return $roleUsers
             ->concat($gsuHeadUsers)
+            ->concat($lhioUsers)
             ->unique('id')
             ->values();
+    }
+
+    /**
+     * Backward-compatible alias returning global alert recipients.
+     */
+    public function resolveAlertRecipients(): \Illuminate\Support\Collection
+    {
+        $roleUsers = User::role(['Procurement Officer', 'System Admin'])->where('is_active', true)->get();
+        $gsuHeadEmpId = SignatoryService::getGsuHeadSignatory();
+        $gsuHeadUsers = $gsuHeadEmpId
+            ? User::where('employee_id', $gsuHeadEmpId)->where('is_active', true)->get()
+            : collect();
+
+        return $roleUsers->concat($gsuHeadUsers)->unique('id')->values();
+    }
+
+    /**
+     * Returns active undelivered POs within <= 3 days of max delivery deadline (or overdue)
+     * for global in-app banner alerts across all pages, triggering a rate-limited notification scan.
+     */
+    public function getGlobalDueDeliveryAlertsForUser(?User $user): \Illuminate\Support\Collection
+    {
+        if (!$user) {
+            return collect();
+        }
+
+        $gsuHeadEmpId = SignatoryService::getGsuHeadSignatory();
+        $isGlobalViewer = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Regional Canvasser'])
+            || ($gsuHeadEmpId && (int) $user->employee_id === (int) $gsuHeadEmpId);
+        $isScopedViewer = !$isGlobalViewer && $user->hasAnyRole(['Admin Designate', 'Canvasser', 'Inventory Manager']);
+
+        if (!$isGlobalViewer && !$isScopedViewer) {
+            return collect();
+        }
+
+        if (\Illuminate\Support\Facades\Cache::add('aim_global_po_delivery_alert_scan', true, now()->addMinutes(15))) {
+            $this->checkAndSendDeliveryAlerts();
+        }
+
+        $today = now('Asia/Manila')->startOfDay();
+        $thresholdDate = $today->copy()->addDays(3)->toDateString();
+
+        $query = PurchaseOrder::with(['folder.office', 'supplier'])
+            ->where('status', 'ISSUED')
+            ->where('delivery_status', 'SERVED_TO_SUPPLIER')
+            ->whereNotNull('delivery_due_date')
+            ->whereDate('delivery_due_date', '<=', $thresholdDate);
+
+        if ($isScopedViewer && $user->office_id) {
+            $query->whereHas('folder', fn ($fq) => $fq->where('office_id', $user->office_id));
+        }
+
+        return $query->orderBy('delivery_due_date', 'asc')->get();
     }
 
     /**

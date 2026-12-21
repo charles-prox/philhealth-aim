@@ -3,6 +3,7 @@
 use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
+use App\Livewire\Procurement\PoJoCreationWizard;
 use App\Livewire\Procurement\SupplierManagement;
 use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\AppHeader;
@@ -704,7 +705,7 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     ]);
     $catItem = PrItem::create([
         'folder_id' => $cateringPr->id,
-        'item_desc' => 'AM Snacks (Stakeholders)',
+        'item_description_override' => 'AM Snacks (Stakeholders)',
         'unit' => 'pax',
         'total_qty' => 50,
         'unit_cost' => 150,
@@ -748,15 +749,16 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     $t3 = $transmittalService->createBulkTransmittal([$cateringPr->id], 'AOC_ASS_HEAD_TO_PROCUREMENT', $this->assHeadEmp->id);
     expect($cateringPr->fresh()->status)->toBe('AWARDED');
 
-    // Catering category -> PO generated
+    // Catering category -> PO generated via 3-step PoJoCreationWizard
     expect($cateringPr->fresh()->order_document_type)->toBe('PO');
-    Volt::actingAs($this->procUser)
-        ->test('procurement.gsu-master-desk')
-        ->call('openPoJoModal', $cateringPr->id)
-        ->assertSet('poJoOrderType', 'PO')
-        ->call('generatePoOrJo')
+    Livewire::actingAs($this->procUser)
+        ->test(PoJoCreationWizard::class, ['folderId' => $cateringPr->id])
+        ->assertSet('orderType', 'PO')
+        ->set('checkAbcApproved', true)
+        ->set('checkApprovedPr', true)
+        ->call('finalizeOrder')
         ->assertHasNoErrors()
-        ->assertDispatched('open-pdf');
+        ->assertDispatched('po-created');
 
     $cateringFresh = $cateringPr->fresh(['purchaseOrder.supplier', 'office.parent', 'prItems', 'quotations.items']);
     expect($cateringFresh->status)->toBe('PO_RELEASED')
@@ -779,7 +781,7 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     ]);
     $repItem = PrItem::create([
         'folder_id' => $repairsPr->id,
-        'item_desc' => 'Wheel Alignment',
+        'item_description_override' => 'Wheel Alignment',
         'unit' => 'lot',
         'total_qty' => 1,
         'unit_cost' => 1926,
@@ -798,11 +800,12 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     ]);
 
     expect($repairsPr->order_document_type)->toBe('JO');
-    Volt::actingAs($this->procUser)
-        ->test('procurement.gsu-master-desk')
-        ->call('openPoJoModal', $repairsPr->id)
-        ->assertSet('poJoOrderType', 'JO')
-        ->call('generatePoOrJo')
+    Livewire::actingAs($this->procUser)
+        ->test(PoJoCreationWizard::class, ['folderId' => $repairsPr->id])
+        ->assertSet('orderType', 'JO')
+        ->set('checkAbcApproved', true)
+        ->set('checkApprovedPr', true)
+        ->call('finalizeOrder')
         ->assertHasNoErrors();
 
     $repFresh = $repairsPr->fresh(['purchaseOrder.supplier', 'office.parent', 'prItems', 'quotations.items']);
@@ -848,8 +851,8 @@ it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-suppl
         'status' => 'AWARDED',
         'overall_purpose' => 'Multi-supplier award test',
     ]);
-    $mItem1 = PrItem::create(['folder_id' => $multiPr->id, 'item_desc' => 'Item A', 'unit' => 'pc', 'total_qty' => 2, 'unit_cost' => 100]);
-    $mItem2 = PrItem::create(['folder_id' => $multiPr->id, 'item_desc' => 'Item B', 'unit' => 'pc', 'total_qty' => 3, 'unit_cost' => 200]);
+    $mItem1 = PrItem::create(['folder_id' => $multiPr->id, 'item_description_override' => 'Item A', 'unit' => 'pc', 'total_qty' => 2, 'unit_cost' => 100]);
+    $mItem2 = PrItem::create(['folder_id' => $multiPr->id, 'item_description_override' => 'Item B', 'unit' => 'pc', 'total_qty' => 3, 'unit_cost' => 200]);
 
     $qA = Quotation::create(['folder_id' => $multiPr->id, 'supplier_id' => $s1->id, 'is_winning_bid' => true]);
     QuotationItem::create(['quotation_id' => $qA->id, 'pr_item_id' => $mItem1->id, 'unit_price' => 90, 'total_price' => 180, 'is_awarded' => true]);
@@ -861,21 +864,23 @@ it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-suppl
         ->and(PurchaseOrder::generateNextOrderNumber('JO'))->toBe("{$yy}J-001");
 
     // Generate PO for Supplier 1 -> stays AWARDED until Supplier 2 also has a PO
-    Volt::actingAs($this->procUser)
-        ->test('procurement.gsu-master-desk')
-        ->call('openPoJoModal', $multiPr->id, $s1->id)
-        ->assertSet('poJoNumber', "{$yy}P-001")
-        ->call('generatePoOrJo')
+    Livewire::actingAs($this->procUser)
+        ->test(PoJoCreationWizard::class, ['folderId' => $multiPr->id, 'supplierId' => $s1->id])
+        ->assertSet('poNumber', "{$yy}P-001")
+        ->set('checkAbcApproved', true)
+        ->set('checkApprovedPr', true)
+        ->call('finalizeOrder')
         ->assertHasNoErrors();
 
     expect($multiPr->fresh()->status)->toBe('AWARDED');
 
     // Generate PO for Supplier 2 -> now both suppliers covered -> PO_RELEASED
-    Volt::actingAs($this->procUser)
-        ->test('procurement.gsu-master-desk')
-        ->call('openPoJoModal', $multiPr->id, $s2->id)
-        ->assertSet('poJoNumber', "{$yy}P-002")
-        ->call('generatePoOrJo')
+    Livewire::actingAs($this->procUser)
+        ->test(PoJoCreationWizard::class, ['folderId' => $multiPr->id, 'supplierId' => $s2->id])
+        ->assertSet('poNumber', "{$yy}P-002")
+        ->set('checkAbcApproved', true)
+        ->set('checkApprovedPr', true)
+        ->call('finalizeOrder')
         ->assertHasNoErrors();
 
     expect($multiPr->fresh()->status)->toBe('PO_RELEASED')

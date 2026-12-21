@@ -34,6 +34,8 @@ class TransmittalsPortal extends Component
 
     public array $selectedWorkflowFolders = [];
 
+    public array $selectedWorkflowPos = [];
+
     public array $selectedDocuments = [];
 
     public string $recipientMode = 'employee'; // 'employee' | 'office'
@@ -483,15 +485,8 @@ class TransmittalsPortal extends Component
                             ->where('aoc_ass_signed_by_id', $empId);
                     });
 
-                    // Procurement Officer who generated the PO/JO (forward to Canvasser for supplier serving)
-                    $q->orWhere(function ($sub) use ($empId) {
-                        $sub->where('status', 'PO_RELEASED')
-                            ->whereHas('purchaseOrders', function ($po) use ($empId) {
-                                $po->where('status', 'ISSUED')
-                                    ->where('delivery_status', 'PENDING_FORWARD')
-                                    ->where('generated_by_id', $empId);
-                            });
-                    });
+                    // Procurement Officer who generated the PO/JO (wait for RVP return before post-approval serving)
+                    // Note: PO_CREATED / PO_CU_STAMPED / PO_BUDGET_SIGNED / PO_MSD_SIGNED / PO_APPROVED / PO_RETURNED_TO_PROCUREMENT are listed in workflowForwardablePos()
                 }
             });
 
@@ -509,6 +504,121 @@ class TransmittalsPortal extends Component
         }
 
         return $query->latest('updated_at');
+    }
+
+    protected function workflowForwardablePosQuery()
+    {
+        $user = auth()->user();
+        $empId = $user->employee_id;
+        if (!$empId) {
+            return \App\Models\PurchaseOrder::whereRaw('1 = 0');
+        }
+
+        $query = \App\Models\PurchaseOrder::with(['folder.office', 'folder.requestedBy', 'folder.creator.employee', 'supplier'])
+            ->where('status', 'ISSUED')
+            ->where(function ($q) use ($user, $empId) {
+                $q->where(function ($s) use ($empId) {
+                    $s->where('routing_status', 'PO_CREATED')
+                        ->where('generated_by_id', $empId);
+                })->orWhere(function ($s) use ($empId) {
+                    $s->where('routing_status', 'PO_CU_STAMPED')
+                        ->where('cu_stamped_by_id', $empId);
+                })->orWhere(function ($s) use ($empId) {
+                    $s->where('routing_status', 'PO_BUDGET_SIGNED')
+                        ->where('budget_signed_by_id', $empId);
+                })->orWhere(function ($s) use ($empId) {
+                    $s->where('routing_status', 'PO_MSD_SIGNED')
+                        ->where('msd_signed_by_id', $empId);
+                })->orWhere(function ($s) use ($empId) {
+                    $s->where('routing_status', 'PO_APPROVED')
+                        ->where('rvp_signed_by_id', $empId);
+                });
+
+                if ($user->hasRole('Procurement Officer')) {
+                    $q->orWhere(function ($s) {
+                        $s->where('routing_status', 'PO_RETURNED_TO_PROCUREMENT')
+                            ->where('delivery_status', 'PENDING_FORWARD');
+                    });
+                }
+            });
+
+        if (trim($this->docSearch) !== '') {
+            $term = '%' . strtolower(trim($this->docSearch)) . '%';
+            $query->where(function ($q) use ($term) {
+                $q->where(DB::raw('LOWER(po_number)'), 'like', $term)
+                    ->orWhere(DB::raw('LOWER(COALESCE(obligation_number, \'\'))'), 'like', $term)
+                    ->orWhereHas('supplier', fn ($sq) => $sq->where(DB::raw('LOWER(name)'), 'like', $term))
+                    ->orWhereHas('folder', fn ($fq) => $fq->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', $term));
+            });
+        }
+
+        return $query->latest('updated_at');
+    }
+
+    public function toggleSelectAllWorkflowPos(): void
+    {
+        $ids = $this->workflowForwardablePosQuery()->pluck('id')->all();
+
+        if (!empty($ids) && count($this->selectedWorkflowPos) === count($ids)) {
+            $this->selectedWorkflowPos = [];
+        } else {
+            $this->selectedWorkflowPos = $ids;
+        }
+    }
+
+    public function forwardWorkflowPosSelected(TransmittalService $service): void
+    {
+        $this->validate([
+            'selectedWorkflowPos' => 'required|array|min:1',
+            'forwardRemarks' => 'nullable|string|max:500',
+        ], [
+            'selectedWorkflowPos.required' => 'Please select at least one PO / JO to forward.',
+            'selectedWorkflowPos.min' => 'Please select at least one PO / JO to forward.',
+        ]);
+
+        $actor = auth()->user()->employee;
+        if (!$actor) {
+            $this->dispatch('toast', type: 'error', message: 'Your account must be linked to an HRIS Employee profile to create a transmittal.');
+            return;
+        }
+
+        $orders = \App\Models\PurchaseOrder::with(['folder.office', 'folder.creator.employee', 'folder.requestedBy'])
+            ->whereIn('id', $this->selectedWorkflowPos)
+            ->get();
+
+        $metas = $orders->map(fn ($po) => $service->resolvePoForwardMeta($po))->filter();
+        if ($metas->count() !== $orders->count()) {
+            $this->dispatch('toast', type: 'error', message: 'One or more selected POs/JOs are no longer ready for forwarding.');
+            return;
+        }
+
+        if ($metas->pluck('group_key')->unique()->count() > 1) {
+            $this->addError('selectedWorkflowPos', 'Selected POs/JOs have different next recipients. Group items going to the same officer/office together.');
+            return;
+        }
+
+        try {
+            $transmittal = $service->createBulkPoTransmittal(
+                $this->selectedWorkflowPos,
+                $metas->first()['stage'],
+                $actor->id,
+                $this->forwardRemarks
+            );
+
+            $count = count($this->selectedWorkflowPos);
+            $this->selectedWorkflowPos = [];
+            $this->forwardRemarks = '';
+            $this->lastCreatedTransmittalId = $transmittal->id;
+            $this->lastCreatedTransmittalNumber = $transmittal->transmittal_number;
+            $this->lastCreatedTransmittalTo = $transmittal->to_office;
+            $this->activeTab = 'outgoing';
+
+            $this->dispatch('sidebar-badges-updated');
+            $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} PO/JO(s). Print 2 copies for signature.");
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Throwable $e) {
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
     }
 
     protected function eligibleDocumentsQuery()
@@ -571,6 +681,11 @@ class TransmittalsPortal extends Component
             fn ($f) => [$f->id => $service->resolveWorkflowForwardMeta($f)]
         );
 
+        $workflowForwardablePos = $this->workflowForwardablePosQuery()->get();
+        $workflowPoMetaMap = $workflowForwardablePos->mapWithKeys(
+            fn ($po) => [$po->id => $service->resolvePoForwardMeta($po)]
+        );
+
         $outgoingQuery = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'folders.office', 'folders.prItems'])
             ->latest('forwarded_at');
 
@@ -628,6 +743,8 @@ class TransmittalsPortal extends Component
             'receivingTransmittal' => $receivingTransmittal,
             'workflowForwardable' => $workflowForwardable,
             'workflowMetaMap' => $workflowMetaMap,
+            'workflowForwardablePos' => $workflowForwardablePos,
+            'workflowPoMetaMap' => $workflowPoMetaMap,
             'outgoingTransmittals' => $outgoingTransmittals,
             'eligibleDocuments' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? $this->eligibleDocumentsQuery()->get() : collect(),
             'employees' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Employee::orderBy('fullname')->get(['id', 'fullname', 'designation', 'office_division']) : collect(),

@@ -1,6 +1,8 @@
 {{-- Audit Timeline Log --}}
 @php
-    $docForAging = $task->document instanceof \App\Models\ProcurementFolder ? $task->document : null;
+    $docForAging = $task->document instanceof \App\Models\ProcurementFolder
+        ? $task->document
+        : ($task->document instanceof \App\Models\PurchaseOrder ? $task->document->folder : null);
     $timelineAging = $docForAging
         ? \App\Services\DocumentAgingService::buildAuditTrailAging($docForAging)
         : ['total_working_days' => 0, 'longest_stage' => null, 'log_deltas' => []];

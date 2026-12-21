@@ -12,6 +12,7 @@
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Transmittal No.</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">From</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Documents Included</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Total Amount</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Forwarded</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
@@ -44,6 +45,17 @@
                             @if ($trm->remarks)
                                 <p class="text-[11px] text-[#43474f] italic mt-1 truncate max-w-xs">{{ $trm->remarks }}</p>
                             @endif
+                        </td>
+                        <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                            @php
+                                $trmTotal = $trm->items->sum(fn ($it) => $it->purchase_order_id && $it->purchaseOrder
+                                    ? (float) $it->purchaseOrder->total_amount
+                                    : (float) ($it->folder?->prItems->sum('estimated_total_cost') ?? 0));
+                                if ($trmTotal <= 0 && $trm->folders->isNotEmpty()) {
+                                    $trmTotal = $trm->folders->sum(fn ($f) => (float) $f->prItems->sum('estimated_total_cost'));
+                                }
+                            @endphp
+                            ₱{{ number_format($trmTotal, 2) }}
                         </td>
                         <td class="p-table-cell-padding text-xs text-[#43474f]">
                             {{ $trm->forwarded_at?->format('M d, Y h:i A') }}
@@ -97,7 +109,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-16 text-center">
+                        <td colspan="7" class="px-6 py-16 text-center">
                             <div class="flex flex-col items-center gap-2 text-[#43474f]">
                                 <x-icon name="move_to_inbox" class="text-[48px] text-[#c3c6d1]" />
                                 <p class="font-bold text-[#001e40]">No Incoming Transmittals</p>

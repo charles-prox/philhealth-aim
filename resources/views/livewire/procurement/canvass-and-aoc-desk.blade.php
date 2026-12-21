@@ -65,7 +65,7 @@
             </button>
         </div>
 
-        <x-skeleton variant="table" :rows="5" :cols="6" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
+        <x-skeleton variant="table" :rows="5" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="activeTab, officeFilter" />
         <div wire:loading.remove wire:target="activeTab, officeFilter" class="overflow-x-auto custom-scrollbar">
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
@@ -73,6 +73,7 @@
                         <th class="p-table-cell-padding">PR / AOC No.</th>
                         <th class="p-table-cell-padding">End-User / Origin</th>
                         <th class="p-table-cell-padding">Purpose</th>
+                        <th class="p-table-cell-padding text-right">Total Amount</th>
                         <th class="p-table-cell-padding text-center">RFQs</th>
                         <th class="p-table-cell-padding">Status</th>
                         <th class="p-table-cell-padding text-right">Actions</th>
@@ -92,6 +93,9 @@
                                 <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->origin_group_label }} · {{ $folder->office_display_label }}</div>
                             </td>
                             <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $folder->overall_purpose ?: '—' }}</td>
+                            <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                ₱{{ number_format((float) $folder->prItems->sum('estimated_total_cost'), 2) }}
+                            </td>
                             <td class="p-table-cell-padding text-center">
                                 @php $rfqCount = $folder->quotations->count(); @endphp
                                 <button type="button"
@@ -126,7 +130,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="p-16 text-center text-[#43474f]/60 italic">
+                            <td colspan="7" class="p-16 text-center text-[#43474f]/60 italic">
                                 <div class="flex flex-col items-center gap-3">
                                     <x-icon :name="$activeTab === 'PENDING' ? 'task_alt' : 'history'" class="text-[48px] text-[#c3c6d1]" />
                                     <p class="font-bold text-[#001e40]">

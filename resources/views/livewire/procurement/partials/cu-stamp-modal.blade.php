@@ -105,5 +105,97 @@
         </div>
     </div>
 @endif
+
+{{-- PO / JO Obligation Number Stamp Modal --}}
+@if ($showPoStampModal && $stampingPo)
+    <div class="fixed inset-0 bg-[#001e40]/55 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+         wire:click.self="closePoStampModal"
+         @keydown.escape.window="$wire.closePoStampModal()">
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col aim-scale-in">
+            <div class="px-6 py-4 border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-base font-bold text-[#001e40] font-mono">
+                        CU Obligation Stamp — {{ $stampingPo->order_type }} {{ $stampingPo->po_number }}
+                    </h3>
+                    <p class="text-xs text-[#43474f] mt-0.5">
+                        {{ $stampingPo->supplier?->name ?? 'Supplier' }} · PR {{ $stampingPo->folder?->pr_number ?: $stampingPo->folder?->tracking_number }} · Total: ₱{{ number_format((float) $stampingPo->total_amount, 2) }}
+                    </p>
+                </div>
+                <x-icon-button wire:click="closePoStampModal" icon="close" variant="tertiary" size="sm" tooltip="Close" />
+            </div>
+
+            <div class="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+                <div class="lg:col-span-7 border-b lg:border-b-0 lg:border-r border-[#c3c6d1] bg-[#f4f3f8] min-h-[380px] relative">
+                    <iframe src="{{ route('procurement.po-jo.pdf', ['folder' => $stampingPo->folder_id, 'po' => $stampingPo->id]) }}" class="w-full h-full min-h-[460px] border-0"></iframe>
+                </div>
+
+                <form wire:submit.prevent="applyPoCuStamp" class="lg:col-span-5 p-6 flex flex-col gap-4 justify-between">
+                    <div class="space-y-4">
+                        <div class="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-[#001b3c] leading-relaxed">
+                            <p class="font-bold flex items-center gap-1.5 mb-1">
+                                <x-icon name="approval" class="text-[16px]" />
+                                Unique Obligation Number Required
+                            </p>
+                            Stamp the unique Obligation Number and verify expense/budget codes before forwarding this {{ $stampingPo->order_type }} to the Budget Officer.
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Obligation Number (Unique per PO/JO) <span class="text-[#ba1a1a]">*</span></label>
+                            <input type="text" wire:model="poObligationNumber" required placeholder="e.g. ORS-2026-12-0045"
+                                   class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-mono font-bold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                            @error('poObligationNumber') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Within the COB Year <span class="text-[#ba1a1a]">*</span></label>
+                            <input type="text" wire:model.live.debounce.300ms="budgetCobYear" required
+                                   class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                            @error('budgetCobYear') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Expense / Account Code <span class="text-[#ba1a1a]">*</span></label>
+                            @if(!empty($accountCodeOptions))
+                                <x-form-select
+                                    label=""
+                                    placeholder="Select Account Code for FY {{ $budgetCobYear ?: now()->year }}..."
+                                    icon="account_balance_wallet"
+                                    searchable
+                                    wrap
+                                    wire:model="budgetCode"
+                                    :options="$accountCodeOptions"
+                                    :error="$errors->first('budgetCode')"
+                                />
+                            @else
+                                <input type="text" wire:model="budgetCode" required
+                                       class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                                @error('budgetCode') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                            @endif
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Budget / PPA Code <span class="text-[#ba1a1a]">*</span></label>
+                            <input type="text" wire:model="budgetPpaCode" required
+                                   class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"/>
+                            @error('budgetPpaCode') <span class="text-xs text-[#ba1a1a] font-bold">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#001e40] uppercase tracking-wider mb-1">Remarks (Optional)</label>
+                            <textarea wire:model="budgetRemarks" rows="2" class="w-full px-3 py-2 bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg text-xs focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-[#eeedf2] flex items-center justify-end gap-3">
+                        <x-secondary-button type="button" wire:click="closePoStampModal">Cancel</x-secondary-button>
+                        <x-primary-button type="submit" wire:loading.attr="disabled" icon="approval">
+                            Stamp Obligation No.
+                        </x-primary-button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+@endif
 </div>
 @endteleport

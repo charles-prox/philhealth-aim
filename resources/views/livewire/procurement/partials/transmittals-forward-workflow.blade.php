@@ -64,6 +64,76 @@
     </table>
 </div>
 
+@if ($workflowForwardablePos->isNotEmpty())
+    <div class="border-t-2 border-[#001e40]/20 bg-[#f4f3f8]/60 px-4 py-2.5 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-[#001e40] flex items-center gap-1.5">
+            <x-icon name="receipt_long" class="text-[16px]" />
+            <span>Purchase Orders &amp; Job Orders Ready to Forward ({{ $workflowForwardablePos->count() }})</span>
+        </span>
+    </div>
+    <div class="overflow-x-auto custom-scrollbar max-h-[340px] overflow-y-auto">
+        <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 z-10">
+                <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
+                    <th class="p-table-cell-padding w-10 text-center">
+                        <input type="checkbox" wire:click="toggleSelectAllWorkflowPos"
+                               @checked($workflowForwardablePos->isNotEmpty() && count($selectedWorkflowPos) === $workflowForwardablePos->count())
+                               class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                    </th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PO / JO &amp; PR No.</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Supplier &amp; Office</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Current Status</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Forward To (Next Officer)</th>
+                    <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Total Amount</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-[#c3c6d1] text-[13px] bg-white">
+                @foreach ($workflowForwardablePos as $poItem)
+                    @php $poMeta = $workflowPoMetaMap[$poItem->id] ?? null; @endphp
+                    <tr class="hover:bg-[#f4f3f8] transition-colors">
+                        <td class="p-table-cell-padding text-center">
+                            <input type="checkbox" wire:model.live="selectedWorkflowPos" value="{{ $poItem->id }}"
+                                   class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
+                        </td>
+                        <td class="p-table-cell-padding">
+                            <div class="font-mono font-bold text-[#001e40]">{{ $poItem->po_number }}</div>
+                            <div class="font-mono text-[11px] text-[#43474f]">PR: {{ $poItem->folder?->pr_number ?: $poItem->folder?->tracking_number }}</div>
+                        </td>
+                        <td class="p-table-cell-padding">
+                            <div class="font-bold text-[#001e40]">{{ $poItem->supplier?->name ?? '—' }}</div>
+                            <div class="text-[11px] text-[#43474f]">{{ $poItem->folder?->office_display_label }}</div>
+                        </td>
+                        <td class="p-table-cell-padding">
+                            <x-status-badges :badges="[$poItem->routing_status_badge]" />
+                        </td>
+                        <td class="p-table-cell-padding text-xs font-bold text-[#001e40]">
+                            → {{ $poMeta['to_office'] ?? 'Next Officer' }}
+                        </td>
+                        <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40]">
+                            ₱{{ number_format((float) $poItem->total_amount, 2) }}
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe] flex flex-col gap-3">
+        @error('selectedWorkflowPos') <p class="text-xs font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
+        <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <input type="text" wire:model="forwardRemarks" placeholder="Optional PO/JO forwarding remarks..."
+                   class="flex-1 px-4 py-2.5 bg-white border border-[#c3c6d1] rounded-lg text-xs focus:ring-2 focus:ring-[#001e40] outline-none"/>
+
+            <button type="button"
+                    @disabled(empty($selectedWorkflowPos))
+                    wire:click="forwardWorkflowPosSelected"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#1f477b] hover:bg-[#001e40] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none">
+                <x-icon name="send" class="text-[18px]" />
+                <span>Forward Selected PO/JO ({{ count($selectedWorkflowPos) }})</span>
+            </button>
+        </div>
+    </div>
+@endif
+
 @if ($workflowForwardable->isNotEmpty())
     <div class="p-gutter border-t border-[#c3c6d1] bg-[#f9f9fe] flex flex-col gap-3">
         @error('selectedWorkflowFolders') <p class="text-xs font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror

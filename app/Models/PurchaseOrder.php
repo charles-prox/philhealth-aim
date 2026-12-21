@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use NumberFormatter;
@@ -14,7 +15,30 @@ class PurchaseOrder extends Model
         'folder_id',
         'po_number',
         'order_type',
+        'po_date',
+        'purpose',
+        'items_json',
+        'pre_checklist',
+        'philgeps_award_reference_number',
         'status',
+        'routing_status',
+        'obligation_number',
+        'budget_cob_year',
+        'budget_code',
+        'budget_ppa_code',
+        'budget_remarks',
+        'cu_received_at',
+        'cu_received_by_id',
+        'cu_stamped_at',
+        'cu_stamped_by_id',
+        'budget_signed_at',
+        'budget_signed_by_id',
+        'msd_signed_at',
+        'msd_signed_by_id',
+        'rvp_signed_at',
+        'rvp_signed_by_id',
+        'returned_to_procurement_at',
+        'current_signatory_id',
         'cancelled_at',
         'cancelled_by_id',
         'cancellation_reason',
@@ -51,6 +75,15 @@ class PurchaseOrder extends Model
     ];
 
     protected $casts = [
+        'po_date' => 'date',
+        'items_json' => 'array',
+        'pre_checklist' => 'array',
+        'cu_received_at' => 'datetime',
+        'cu_stamped_at' => 'datetime',
+        'budget_signed_at' => 'datetime',
+        'msd_signed_at' => 'datetime',
+        'rvp_signed_at' => 'datetime',
+        'returned_to_procurement_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'reserved_at' => 'datetime',
         'forwarded_to_canvasser_at' => 'datetime',
@@ -125,6 +158,115 @@ class PurchaseOrder extends Model
         return $this->hasOne(InspectionAcceptanceReport::class, 'purchase_order_id')->orderByDesc('created_at');
     }
 
+    public function cuReceivedBy()
+    {
+        return $this->belongsTo(Employee::class, 'cu_received_by_id');
+    }
+
+    public function cuStampedBy()
+    {
+        return $this->belongsTo(Employee::class, 'cu_stamped_by_id');
+    }
+
+    public function budgetSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'budget_signed_by_id');
+    }
+
+    public function msdSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'msd_signed_by_id');
+    }
+
+    public function rvpSignedBy()
+    {
+        return $this->belongsTo(Employee::class, 'rvp_signed_by_id');
+    }
+
+    public function currentSignatory()
+    {
+        return $this->belongsTo(Employee::class, 'current_signatory_id');
+    }
+
+    public function transmittalItems()
+    {
+        return $this->hasMany(TransmittalItem::class, 'purchase_order_id');
+    }
+
+    public function attachments()
+    {
+        return $this->hasMany(ProcurementAttachment::class, 'procurement_folder_id', 'folder_id');
+    }
+
+    public function logs()
+    {
+        return $this->hasMany(ProcurementLog::class, 'procurement_folder_id', 'folder_id');
+    }
+
+    public function isPoApprovedForDelivery(): bool
+    {
+        return $this->isIssued() && in_array($this->routing_status, ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT'], true);
+    }
+
+    public function getRoutingStatusLabelAttribute(): string
+    {
+        if ($this->isCancelled()) {
+            return 'PO / JO Cancelled';
+        }
+        if ($this->isReserved()) {
+            return "Reserved ({$this->po_number})";
+        }
+
+        return match ($this->routing_status) {
+            'PO_CREATED' => 'Created · Forward to CU',
+            'PO_FOR_CU_RECEIVING' => 'For CU Receipt',
+            'PO_CU_PROCESSING' => 'CU Obligation Stamping',
+            'PO_CU_STAMPED' => 'CU Stamped · Forward to Budget',
+            'PO_BUDGET_REVIEW' => 'For Budget Officer Review',
+            'PO_BUDGET_SIGNED' => 'Budget Signed · Forward to MSD',
+            'PO_MSD_REVIEW' => 'For MSD Head Review',
+            'PO_MSD_SIGNED' => 'MSD Signed · Forward to RVP',
+            'PO_RVP_REVIEW' => 'For RVP Final Approval',
+            'PO_APPROVED' => 'RVP Approved · Return to GSU',
+            'PO_RETURNED_TO_PROCUREMENT' => 'Approved PO · With Procurement',
+            default => str_replace('_', ' ', (string) ($this->routing_status ?: 'PO_CREATED')),
+        };
+    }
+
+    /**
+     * @return array{doc: string, label: string, icon: string, tone: string, tooltip: string, newline: bool}
+     */
+    public function getRoutingStatusBadgeAttribute(): array
+    {
+        $docType = strtoupper((string) ($this->order_type ?: 'PO'));
+        $tone = match ($this->routing_status) {
+            'PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT' => 'emerald',
+            'PO_CU_STAMPED', 'PO_BUDGET_SIGNED', 'PO_MSD_SIGNED' => 'teal',
+            'PO_CREATED' => 'blue',
+            'RESERVED' => 'indigo',
+            'CANCELLED' => 'red',
+            default => 'amber',
+        };
+
+        $tooltip = $this->obligation_number
+            ? "{$docType} {$this->po_number} · Obligation No.: {$this->obligation_number}"
+            : "{$docType} {$this->po_number}";
+
+        return [
+            'doc' => $docType,
+            'label' => $this->routing_status_label,
+            'icon' => $this->isPoApprovedForDelivery() ? 'verified_user' : 'receipt_long',
+            'tone' => $tone,
+            'tooltip' => $tooltip,
+            'newline' => false,
+        ];
+    }
+
+    public function applyPoSignature(int $actorEmployeeId, ?array $budgetEdits = null): void
+    {
+        app(\App\Services\PoRoutingService::class)->applySignature($this, $actorEmployeeId, $budgetEdits);
+    }
+
     /**
      * Remaining calendar days until delivery_due_date (negative = overdue).
      */
@@ -167,10 +309,11 @@ class PurchaseOrder extends Model
         return $remaining !== null && $remaining <= 3;
     }
 
-    public static function generateNextOrderNumber(string $orderType = 'PO'): string
+    public static function generateNextOrderNumber(string $orderType = 'PO', ?string $poDate = null): string
     {
-        $year2 = substr(now()->format('y'), -2);
-        $month2 = now()->format('m');
+        $refDate = $poDate ? Carbon::parse($poDate, 'Asia/Manila') : now('Asia/Manila');
+        $year2 = substr($refDate->format('y'), -2);
+        $month2 = $refDate->format('m');
         $letter = strtoupper($orderType) === 'JO' ? 'J' : 'P';
         $likePattern = $year2 . '__' . $letter . '-%';
 

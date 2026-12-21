@@ -27,6 +27,16 @@
                     :options="$originGroupOptions"
                 />
             </div>
+
+            @if (!empty($selectedCanvassFolders))
+                <x-primary-button type="button"
+                                  size="sm"
+                                  icon="send"
+                                  wire:click="bulkForwardToRegionalCanvasser"
+                                  wire:loading.attr="disabled">
+                    Forward Selected to Canvasser ({{ count($selectedCanvassFolders) }})
+                </x-primary-button>
+            @endif
         </div>
     </div>
 
@@ -42,6 +52,18 @@
 
                 <div class="divide-y divide-[#c3c6d1]">
                     @foreach ($originGroups as $originLabel => $items)
+                        @php
+                            $forwardableGroupIds = $items
+                                ->filter(function ($f) {
+                                    $rfqs = $f->quotations->count();
+                                    $lhio = $f->isFromLhio();
+                                    return (!$lhio || $rfqs >= 3) && in_array($f->status, ['APPROVED', 'AWAITING_RFQS'], true);
+                                })
+                                ->pluck('id')
+                                ->values()
+                                ->all();
+                            $groupAllChecked = !empty($forwardableGroupIds) && empty(array_diff($forwardableGroupIds, $selectedCanvassFolders));
+                        @endphp
                         <div class="bg-[#f9f9fe]/60">
                             <div class="px-4 py-2 bg-[#eeedf2] border-b border-[#c3c6d1] flex items-center justify-between">
                                 <div class="flex items-center gap-2 text-xs font-bold text-[#001e40]">
@@ -58,9 +80,19 @@
                                 <table class="w-full text-left border-collapse">
                                     <thead>
                                         <tr class="border-b border-[#eeedf2] text-[11px] font-bold text-[#43474f] uppercase tracking-wider">
+                                            <th class="p-table-cell-padding w-10 text-center">
+                                                @if (!empty($forwardableGroupIds))
+                                                    <input type="checkbox"
+                                                           wire:click='toggleSelectCanvassGroup(@json($forwardableGroupIds))'
+                                                           @checked($groupAllChecked)
+                                                           title="Select all forwardable PRs in {{ $originLabel }}"
+                                                           class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]" />
+                                                @endif
+                                            </th>
                                             <th class="p-table-cell-padding">PR / Tracking No.</th>
                                             <th class="p-table-cell-padding">End-User / Office</th>
                                             <th class="p-table-cell-padding">Purpose</th>
+                                            <th class="p-table-cell-padding text-right">Total Amount</th>
                                             <th class="p-table-cell-padding text-center">RFQs Attached</th>
                                             <th class="p-table-cell-padding">Status</th>
                                             <th class="p-table-cell-padding text-right">Actions</th>
@@ -71,9 +103,20 @@
                                             @php
                                                 $rfqCount = $folder->quotations->count();
                                                 $isLhio = $folder->isFromLhio();
-                                                $canForwardRegional = !$isLhio || $rfqCount >= 3;
+                                                $canForwardRegional = (!$isLhio || $rfqCount >= 3) && in_array($folder->status, ['APPROVED', 'AWAITING_RFQS'], true);
+                                                $totalAmt = (float) $folder->prItems->sum('estimated_total_cost');
                                             @endphp
                                             <tr class="hover:bg-[#f4f3f8] transition-colors">
+                                                <td class="p-table-cell-padding text-center">
+                                                    @if ($canForwardRegional)
+                                                        <input type="checkbox"
+                                                               wire:model.live="selectedCanvassFolders"
+                                                               value="{{ $folder->id }}"
+                                                               class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]" />
+                                                    @else
+                                                        <span class="text-[#c3c6d1]" title="Complete 3 RFQs or reach forwardable stage first">—</span>
+                                                    @endif
+                                                </td>
                                                 <td class="p-table-cell-padding">
                                                     <div class="font-mono font-bold text-[#001e40]">{{ $folder->pr_number ?: $folder->tracking_number }}</div>
                                                     @if ($folder->pr_number)
@@ -85,6 +128,9 @@
                                                     <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
                                                 </td>
                                                 <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $folder->overall_purpose ?: '—' }}</td>
+                                                <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                                    ₱{{ number_format($totalAmt, 2) }}
+                                                </td>
                                                 <td class="p-table-cell-padding text-center">
                                                     @if ($rfqCount >= 3)
                                                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -100,40 +146,114 @@
                                                     <x-status-badges :folder="$folder" />
                                                 </td>
                                                 <td class="p-table-cell-padding text-right">
-                                                    <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                                                        <a href="{{ route('procurement.canvass', $folder->id) }}"
-                                                           wire:navigate
-                                                           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] text-[11px] font-bold transition-colors">
-                                                            <x-icon name="gavel" class="text-[14px]" />
-                                                            <span>{{ auth()->user()->canBuildAoc() ? 'RFQs & AOC' : 'Record RFQs' }}</span>
-                                                        </a>
+                                                    <div class="relative inline-block text-left"
+                                                         x-data="{
+                                                             open: false,
+                                                             top: 0,
+                                                             left: 0,
+                                                             place() {
+                                                                 const rect = this.$refs.trigger.getBoundingClientRect();
+                                                                 const menu = this.$refs.menu;
+                                                                 const menuW = menu ? (menu.offsetWidth || 240) : 240;
+                                                                 const menuH = menu ? (menu.offsetHeight || 220) : 220;
+                                                                 const pad = 12;
+                                                                 const gap = 6;
+                                                                 let top;
+                                                                 if (rect.bottom + gap + menuH <= window.innerHeight - pad) {
+                                                                     top = rect.bottom + gap;
+                                                                 } else if (rect.top - gap - menuH >= pad) {
+                                                                     top = rect.top - gap - menuH;
+                                                                 } else {
+                                                                     top = Math.max(pad, window.innerHeight - menuH - pad);
+                                                                 }
+                                                                 const left = Math.max(pad, Math.min(rect.right - menuW, window.innerWidth - menuW - pad));
+                                                                 this.top = top;
+                                                                 this.left = left;
+                                                             },
+                                                             toggle() {
+                                                                 this.open = !this.open;
+                                                                 if (this.open) {
+                                                                     this.place();
+                                                                     this.$nextTick(() => this.place());
+                                                                 }
+                                                             }
+                                                         }"
+                                                         @resize.window="if (open) place()"
+                                                         @scroll.window="if (open) place()">
+                                                        <button type="button"
+                                                                x-ref="trigger"
+                                                                @click="toggle()"
+                                                                class="p-1.5 hover:bg-[#eeedf2] rounded-lg text-[#43474f] hover:text-[#001e40] transition-all flex items-center justify-center"
+                                                                title="Actions">
+                                                            <x-icon name="more_vert" class="text-[20px]" />
+                                                        </button>
 
-                                                        @if ($folder->requiresPoJo() && !$folder->purchaseOrders->contains(fn ($po) => $po->isReserved() || $po->isIssued()))
-                                                            <button type="button"
-                                                                    wire:click="openReserveOrderModal('{{ $folder->id }}')"
-                                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold transition-colors">
-                                                                <x-icon name="lock_clock" class="text-[14px]" />
-                                                                <span>Reserve {{ $folder->order_document_type }}</span>
-                                                            </button>
-                                                        @endif
+                                                        <template x-teleport="body">
+                                                            <div x-show="open"
+                                                                 x-ref="menu"
+                                                                 @click.outside="open = false"
+                                                                 @keydown.escape.window="open = false"
+                                                                 x-transition:enter="transition ease-out duration-150"
+                                                                 x-transition:enter-start="opacity-0 scale-95"
+                                                                 x-transition:enter-end="opacity-100 scale-100"
+                                                                 x-transition:leave="transition ease-in duration-75"
+                                                                 x-transition:leave-start="opacity-100 scale-100"
+                                                                 x-transition:leave-end="opacity-0 scale-95"
+                                                                 class="fixed z-[99999] w-60 max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar rounded-xl shadow-xl bg-white border border-[#c3c6d1]"
+                                                                 style="display: none;"
+                                                                 :style="`top: ${top}px; left: ${left}px;`"
+                                                                 @click="open = false">
+                                                                <div class="p-1.5 space-y-1 text-left">
+                                                                    <a href="{{ route('procurement.canvass', $folder->id) }}"
+                                                                       wire:navigate
+                                                                       class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
+                                                                        <x-icon name="gavel" class="text-[18px]" />
+                                                                        <span>{{ auth()->user()->canBuildAoc() ? 'RFQs & AOC' : 'Record RFQs' }}</span>
+                                                                    </a>
 
-                                                        @if ($isLhio && $rfqCount < 3 && $folder->status === 'APPROVED')
-                                                            <button type="button"
-                                                                    wire:click="markAwaitingRfqs('{{ $folder->id }}')"
-                                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors">
-                                                                <x-icon name="pending_actions" class="text-[14px]" />
-                                                                <span>Set Awaiting RFQs</span>
-                                                            </button>
-                                                        @endif
+                                                                    @if ($folder->requiresPoJo() && !$folder->purchaseOrders->contains(fn ($po) => $po->isReserved() || $po->isIssued()))
+                                                                        <button type="button"
+                                                                                wire:click="openReserveOrderModal('{{ $folder->id }}')"
+                                                                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50 rounded-lg transition-all whitespace-nowrap">
+                                                                            <x-icon name="lock_clock" class="text-[18px]" />
+                                                                            <span>Reserve {{ $folder->order_document_type }} Number</span>
+                                                                        </button>
+                                                                    @endif
 
-                                                        @if ($canForwardRegional && in_array($folder->status, ['APPROVED', 'AWAITING_RFQS'], true))
-                                                            <button type="button"
-                                                                    wire:click="forwardToRegionalCanvasser('{{ $folder->id }}')"
-                                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#003366] text-white text-[11px] font-bold transition-colors">
-                                                                <x-icon name="send" class="text-[14px]" />
-                                                                <span>{{ $isLhio ? 'Forward for AOC' : 'Forward to Canvasser' }}</span>
-                                                            </button>
-                                                        @endif
+                                                                    @if ($isLhio && $rfqCount < 3 && $folder->status === 'APPROVED')
+                                                                        <button type="button"
+                                                                                wire:click="markAwaitingRfqs('{{ $folder->id }}')"
+                                                                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 rounded-lg transition-all whitespace-nowrap">
+                                                                            <x-icon name="pending_actions" class="text-[18px]" />
+                                                                            <span>Set Awaiting RFQs</span>
+                                                                        </button>
+                                                                    @endif
+
+                                                                    @if ($canForwardRegional)
+                                                                        <button type="button"
+                                                                                wire:click="forwardToRegionalCanvasser('{{ $folder->id }}')"
+                                                                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
+                                                                            <x-icon name="send" class="text-[18px]" />
+                                                                            <span>{{ $isLhio ? 'Forward for AOC' : 'Forward to Canvasser' }}</span>
+                                                                        </button>
+                                                                    @endif
+
+                                                                    <button type="button"
+                                                                            wire:click="viewDetails('{{ $folder->id }}')"
+                                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
+                                                                        <x-icon name="info" class="text-[18px]" />
+                                                                        <span>View PR Details</span>
+                                                                    </button>
+
+                                                                    <button type="button"
+                                                                            wire:click="viewHistory('{{ $folder->id }}')"
+                                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
+                                                                        <x-icon name="history" class="text-[18px]" />
+                                                                        <span>View Audit Trail</span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </template>
                                                     </div>
                                                 </td>
                                             </tr>

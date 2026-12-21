@@ -78,7 +78,7 @@ new #[Layout('layouts.app')] class extends Component
     public function updatedSelectedQueueFolderId(string $value)
     {
         if ($value !== '' && $value !== (string) $this->folder->id) {
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $value]);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $value], navigate: true);
         }
     }
 
@@ -228,7 +228,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($nextFolder) {
             session()->flash('success', "Verified & assigned official PR Number {$assignedNo}! Automatically moved to next pending request ({$nextFolder->tracking_number}).");
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id]);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
         }
 
         $this->folder->refresh();
@@ -280,7 +280,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($nextFolder) {
             session()->flash('success', "PR {$returnedRef} returned for compliance. Automatically moved to next pending request ({$nextFolder->tracking_number}).");
-            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id]);
+            return $this->redirectRoute('procurement.gsu.review', ['folderId' => $nextFolder->id], navigate: true);
         }
 
         $this->folder->refresh();
@@ -353,6 +353,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="flex items-center gap-1.5">
                 @if($prevPending)
                     <a href="{{ route('procurement.gsu.review', $prevPending->id) }}"
+                       wire:navigate
                        title="Previous Pending Document ({{ $prevPending->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_left" class="text-[18px]" />
@@ -376,6 +377,7 @@ new #[Layout('layouts.app')] class extends Component
 
                 @if($nextPending)
                     <a href="{{ route('procurement.gsu.review', $nextPending->id) }}"
+                       wire:navigate
                        title="Next Pending Document ({{ $nextPending->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_right" class="text-[18px]" />

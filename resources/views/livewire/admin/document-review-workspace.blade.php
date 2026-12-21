@@ -13,6 +13,7 @@ new #[Layout('layouts.app')] class extends Component
     public int $activeTab = 0;
     
     public bool $isBudgetOfficer = false;
+    public string $budgetObligationNumber = '';
     public string $budgetPpaCode = '';
     public string $budgetCode = '';
     public string $budgetCobYear = '';
@@ -50,11 +51,22 @@ new #[Layout('layouts.app')] class extends Component
             && $this->task->document_label !== 'Agency Procurement Request (APR)';
         $this->budgetConfirmed = false;
         if ($this->isBudgetOfficer) {
-            $folder = $this->task->document;
-            $this->budgetPpaCode = (string) ($folder->budget_ppa_code ?: ($folder->prItems->first()?->cobItem?->sub_ppa_code ?? $folder->prItems->first()?->cobItem?->ppa_code ?? ''));
-            $this->budgetCode = (string) ($folder->budget_code ?: ($folder->prItems->first()?->cobItem?->account ?? $folder->prItems->first()?->cobItem?->exp_desc ?? ''));
-            $this->budgetCobYear = (string) ($folder->budget_cob_year ?: (\App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year));
-            $this->budgetRemarks = (string) ($folder->budget_remarks ?? '');
+            $docModel = $this->task->document;
+            if ($docModel instanceof \App\Models\PurchaseOrder) {
+                $folder = $docModel->folder;
+                $this->budgetObligationNumber = (string) ($docModel->obligation_number ?? '');
+                $this->budgetPpaCode = (string) ($docModel->budget_ppa_code ?: ($folder?->budget_ppa_code ?? ''));
+                $this->budgetCode = (string) ($docModel->budget_code ?: ($folder?->budget_code ?? ''));
+                $this->budgetCobYear = (string) ($docModel->budget_cob_year ?: ($folder?->budget_cob_year ?: (\App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year)));
+                $this->budgetRemarks = (string) ($docModel->budget_remarks ?: ($folder?->budget_remarks ?? ''));
+            } else {
+                $folder = $docModel;
+                $this->budgetObligationNumber = '';
+                $this->budgetPpaCode = (string) ($folder->budget_ppa_code ?: ($folder->prItems->first()?->cobItem?->sub_ppa_code ?? $folder->prItems->first()?->cobItem?->ppa_code ?? ''));
+                $this->budgetCode = (string) ($folder->budget_code ?: ($folder->prItems->first()?->cobItem?->account ?? $folder->prItems->first()?->cobItem?->exp_desc ?? ''));
+                $this->budgetCobYear = (string) ($folder->budget_cob_year ?: (\App\Models\BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year));
+                $this->budgetRemarks = (string) ($folder->budget_remarks ?? '');
+            }
         }
 
         // Security Guard: Check if the logged in user is the target signatory
@@ -70,14 +82,16 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
-        // Auto-select SYSTEM_APR / SYSTEM_AOC / SYSTEM_PR tab
+        // Auto-select SYSTEM_PO / SYSTEM_JO / SYSTEM_APR / SYSTEM_AOC / SYSTEM_PR tab
         $sortedAttachments = $this->reviewAttachments;
         $doc = $this->task->document;
-        $preferredType = $this->task->document_label === 'Agency Procurement Request (APR)'
-            ? 'SYSTEM_APR'
-            : (($doc instanceof \App\Models\ProcurementFolder && in_array($doc->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true))
-                ? 'SYSTEM_AOC'
-                : 'SYSTEM_PR');
+        $preferredType = ($doc instanceof \App\Models\PurchaseOrder)
+            ? ($doc->order_type === 'JO' ? 'SYSTEM_JO' : 'SYSTEM_PO')
+            : ($this->task->document_label === 'Agency Procurement Request (APR)'
+                ? 'SYSTEM_APR'
+                : (($doc instanceof \App\Models\ProcurementFolder && in_array($doc->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true))
+                    ? 'SYSTEM_AOC'
+                    : 'SYSTEM_PR'));
 
         foreach ($sortedAttachments as $index => $attach) {
             if ($attach->attachment_type === $preferredType) {
@@ -90,7 +104,7 @@ new #[Layout('layouts.app')] class extends Component
     public function updatedSelectedQueueTaskId(string $value)
     {
         if ($value !== '' && (int) $value !== (int) $this->task->id) {
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => (int) $value]);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => (int) $value], navigate: true);
         }
     }
 
@@ -98,6 +112,30 @@ new #[Layout('layouts.app')] class extends Component
     public function reviewAttachments()
     {
         $document = $this->task->document;
+        if ($document instanceof \App\Models\PurchaseOrder) {
+            $poTargetName = "{$document->order_type}_{$document->po_number}.pdf";
+
+            return $document->attachments
+                ->reject(function ($attach) use ($poTargetName) {
+                    if ($attach->attachment_type === 'SYSTEM_RFQ') {
+                        return true;
+                    }
+                    if (in_array($attach->attachment_type, ['SYSTEM_PO', 'SYSTEM_JO'], true) && $attach->original_name !== $poTargetName) {
+                        return true;
+                    }
+
+                    return false;
+                })
+                ->sortBy(fn ($attach) => match ($attach->attachment_type) {
+                    'SYSTEM_PO', 'SYSTEM_JO' => 0,
+                    'SYSTEM_AOC' => 1,
+                    'SYSTEM_PR' => 2,
+                    'SYSTEM_ABC' => 3,
+                    default => 5,
+                })
+                ->values();
+        }
+
         $isAprReview = $this->task->document_label === 'Agency Procurement Request (APR)';
         $isAocReview = !$isAprReview && $document instanceof \App\Models\ProcurementFolder
             && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true);
@@ -156,7 +194,7 @@ new #[Layout('layouts.app')] class extends Component
 
         return ApprovalTask::where('target_employee_id', $employeeId)
             ->where('status', 'PENDING')
-            ->with(['document.office'])
+            ->with(['document'])
             ->orderBy('created_at', 'asc')
             ->orderBy('id', 'asc')
             ->get()
@@ -221,57 +259,92 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($this->task->status !== 'PENDING') {
             session()->flash('error', "This task has already been processed.");
-            return $this->redirectRoute('admin.unified-desk');
+            return $this->redirectRoute('admin.unified-desk', navigate: true);
         }
+
+        $isPoReview = $this->task->document instanceof \App\Models\PurchaseOrder;
 
         if ($this->isBudgetOfficer) {
             if (empty($this->task->document->cu_stamped_at)) {
-                $this->addError('budgetConfirmed', 'This PR must be stamped by a CU Admin Officer before the Budget Officer can confirm and sign.');
+                $this->addError('budgetConfirmed', ($isPoReview ? 'This PO/JO' : 'This PR') . ' must be stamped by a CU Admin Officer before the Budget Officer can confirm and sign.');
                 return;
             }
 
-            $this->validate([
+            $budgetRules = [
                 'budgetCobYear' => 'required|string|max:50',
                 'budgetCode' => 'required|string|max:255',
                 'budgetPpaCode' => 'required|string|max:100',
                 'budgetRemarks' => 'nullable|string|max:1000',
                 'budgetConfirmed' => 'accepted',
-            ], [
+            ];
+            if ($isPoReview) {
+                $budgetRules['budgetObligationNumber'] = 'required|string|max:100|unique:purchase_orders,obligation_number,' . $this->task->document->id;
+            }
+
+            $this->validate($budgetRules, [
+                'budgetObligationNumber.required' => 'Obligation Number is required.',
+                'budgetObligationNumber.unique' => 'This Obligation Number is already assigned to another PO/JO.',
                 'budgetCobYear.required' => 'Operational Rule: Fund C.O.R / COB Year is required.',
                 'budgetCode.required' => 'Operational Rule: Account / Expense Code is required.',
                 'budgetPpaCode.required' => 'Operational Rule: Charge To / PPA Code is required.',
-                'budgetConfirmed.accepted' => 'Please confirm that budget availability has been verified in your budget system before signing the PR stamp and ABC.',
+                'budgetConfirmed.accepted' => 'Please confirm that budget availability has been verified in your budget system before signing.',
             ]);
         }
 
-        \DB::transaction(function () {
-            $document = $this->task->document;
+        if ($isPoReview) {
+            $budgetEdits = $this->isBudgetOfficer ? [
+                'obligation_number' => $this->budgetObligationNumber,
+                'budget_cob_year' => $this->budgetCobYear,
+                'budget_code' => $this->budgetCode,
+                'budget_ppa_code' => $this->budgetPpaCode,
+                'budget_remarks' => $this->budgetRemarks,
+            ] : null;
 
-            if ($this->isBudgetOfficer) {
-                $document->update([
-                    'budget_cob_year' => trim($this->budgetCobYear),
-                    'budget_code' => trim($this->budgetCode),
-                    'budget_ppa_code' => trim($this->budgetPpaCode),
-                    'budget_remarks' => trim($this->budgetRemarks) !== '' ? trim($this->budgetRemarks) : null,
-                ]);
-                $document->refresh();
-            }
-
-            // Execute the model's signature footprint (APR review vs AOC review vs PR approval)
-            if ($this->task->document_label === 'Agency Procurement Request (APR)' && $document instanceof \App\Models\ProcurementFolder) {
-                $document->applyAprSignature(auth()->user()->employee_id);
-            } elseif ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
-                $document->applyAocSignature(auth()->user()->employee_id);
-            } else {
-                $document->applySignature(auth()->user()->employee_id);
-            }
-
+            app(\App\Services\PoRoutingService::class)->applySignature(
+                $this->task->document,
+                auth()->user()->employee_id,
+                $budgetEdits
+            );
             $this->task->update(['status' => 'SIGNED']);
-        });
+        } else {
+            \DB::transaction(function () {
+                $document = $this->task->document;
 
-        $freshStatus = $this->task->document->fresh()?->status;
+                if ($this->isBudgetOfficer) {
+                    $document->update([
+                        'budget_cob_year' => trim($this->budgetCobYear),
+                        'budget_code' => trim($this->budgetCode),
+                        'budget_ppa_code' => trim($this->budgetPpaCode),
+                        'budget_remarks' => trim($this->budgetRemarks) !== '' ? trim($this->budgetRemarks) : null,
+                    ]);
+                    $document->refresh();
+                }
+
+                // Execute the model's signature footprint (APR review vs AOC review vs PR approval)
+                if ($this->task->document_label === 'Agency Procurement Request (APR)' && $document instanceof \App\Models\ProcurementFolder) {
+                    $document->applyAprSignature(auth()->user()->employee_id);
+                } elseif ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
+                    $document->applyAocSignature(auth()->user()->employee_id);
+                } else {
+                    $document->applySignature(auth()->user()->employee_id);
+                }
+
+                $this->task->update(['status' => 'SIGNED']);
+            });
+        }
+
+        $freshDoc = $this->task->document->fresh();
+        $freshStatus = $freshDoc instanceof \App\Models\PurchaseOrder ? $freshDoc->routing_status : $freshDoc?->status;
         $signedRef = $this->task->tracking_number;
-        $needsForward = in_array($freshStatus, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED', 'AOC_GSU_SIGNED', 'AOC_APPROVED'], true);
+        $needsForward = in_array($freshStatus, [
+            'RECOMMENDED_SIGNED',
+            'BUDGET_SIGNED',
+            'AOC_GSU_SIGNED',
+            'AOC_APPROVED',
+            'PO_BUDGET_SIGNED',
+            'PO_MSD_SIGNED',
+            'PO_APPROVED',
+        ], true);
         $nextTask = $this->findNextPendingTask($this->task->id);
 
         $this->dispatch('sidebar-badges-updated');
@@ -279,7 +352,7 @@ new #[Layout('layouts.app')] class extends Component
         if ($nextTask) {
             $forwardHint = $needsForward ? ' Forward signed documents via Transmittals when finished.' : '';
             session()->flash('success', "Document {$signedRef} approved & signed! Moved to next pending document ({$nextTask->tracking_number}).{$forwardHint}");
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id]);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
         }
 
         $this->task->refresh();
@@ -317,7 +390,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($this->task->status !== 'PENDING') {
             session()->flash('error', "This task has already been processed.");
-            return $this->redirectRoute('admin.unified-desk');
+            return $this->redirectRoute('admin.unified-desk', navigate: true);
         }
 
         \DB::transaction(function () {
@@ -391,7 +464,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($nextTask) {
             session()->flash('success', "Document {$rejectedRef} returned/rejected. Moved to next pending document ({$nextTask->tracking_number}).");
-            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id]);
+            return $this->redirectRoute('admin.document-workspace', ['taskId' => $nextTask->id], navigate: true);
         }
 
         $this->task->refresh();
@@ -436,14 +509,18 @@ new #[Layout('layouts.app')] class extends Component
         foreach ($pendingTasks as $qTask) {
             $qOffice = ($qTask->document instanceof \App\Models\ProcurementFolder)
                 ? ($qTask->document->office?->acronym ?: \Illuminate\Support\Str::limit($qTask->document->requesting_unit ?? 'PR', 14))
-                : 'DOC';
+                : (($qTask->document instanceof \App\Models\PurchaseOrder)
+                    ? ($qTask->document->folder?->office?->acronym ?: ($qTask->document->order_type ?? 'PO'))
+                    : 'DOC');
             $receiptTag = $qTask->isReceived() ? 'Received' : 'Pending Receipt';
             $pendingTaskOptions[(string) $qTask->id] = "{$qTask->tracking_number} — {$qOffice} · {$receiptTag}";
         }
         if (!isset($pendingTaskOptions[(string) $task->id])) {
             $currOffice = ($task->document instanceof \App\Models\ProcurementFolder)
                 ? ($task->document->office?->acronym ?: \Illuminate\Support\Str::limit($task->document->requesting_unit ?? 'PR', 14))
-                : 'DOC';
+                : (($task->document instanceof \App\Models\PurchaseOrder)
+                    ? ($task->document->folder?->office?->acronym ?: ($task->document->order_type ?? 'PO'))
+                    : 'DOC');
             $pendingTaskOptions[(string) $task->id] = "{$task->tracking_number} — {$currOffice}";
         }
     @endphp
@@ -473,6 +550,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="flex items-center gap-1.5">
                 @if($prevPendingTask)
                     <a href="{{ route('admin.document-workspace', $prevPendingTask->id) }}"
+                       wire:navigate
                        title="Previous Pending Document ({{ $prevPendingTask->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_left" class="text-[18px]" />
@@ -496,6 +574,7 @@ new #[Layout('layouts.app')] class extends Component
 
                 @if($nextPendingTask)
                     <a href="{{ route('admin.document-workspace', $nextPendingTask->id) }}"
+                       wire:navigate
                        title="Next Pending Document ({{ $nextPendingTask->tracking_number }})"
                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] transition-colors">
                         <x-icon name="chevron_right" class="text-[18px]" />
@@ -532,6 +611,9 @@ new #[Layout('layouts.app')] class extends Component
                     @foreach($allAttachments as $index => $attach)
                         @php
                             $displayName = match($attach->attachment_type) {
+                                'SYSTEM_PO' => 'Purchase Order (PO)',
+                                'SYSTEM_JO' => 'Job Order (JO)',
+                                'SYSTEM_AOC' => 'Abstract of Canvass',
                                 'SYSTEM_PR' => 'Purchase Request',
                                 'SYSTEM_COVER_LETTER' => 'Cover Letter',
                                 'SYSTEM_ABC' => 'ABC',
@@ -638,7 +720,8 @@ new #[Layout('layouts.app')] class extends Component
                                     Please review and act on the oldest pending document in your queue before processing this request.
                                 </p>
                                 <div class="pt-2">
-                                    <a href="{{ route('admin.document-workspace', $oldestPendingTask->id) }}" 
+                                    <a href="{{ route('admin.document-workspace', $oldestPendingTask->id) }}"
+                                       wire:navigate
                                        class="w-full inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-all text-xs active:scale-95">
                                         <x-icon name="arrow_right_alt" class="text-[14px]" />
                                         Open Oldest Document ({{ $oldestPendingTask->tracking_number }})
@@ -670,6 +753,16 @@ new #[Layout('layouts.app')] class extends Component
                                                 $budgetYearInt = is_numeric($budgetCobYear) ? (int) $budgetCobYear : null;
                                                 $budgetAccountOptions = \App\Models\AccountCode::groupedOptionsForYear($budgetYearInt, $budgetCode);
                                             @endphp
+                                            @if($task->document instanceof \App\Models\PurchaseOrder)
+                                                <div>
+                                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Obligation Number (Unique per PO/JO) <span class="text-red-600">*</span></label>
+                                                    <input type="text"
+                                                           wire:model="budgetObligationNumber"
+                                                           class="w-full text-xs px-3 py-2 bg-white border border-[#c3c6d1] rounded-lg outline-none focus:ring-1 focus:ring-[#001e40] font-mono font-bold"
+                                                           placeholder="e.g. ORS-2026-12-0045" />
+                                                    @error('budgetObligationNumber') <span class="text-[10px] text-[#ba1a1a] font-bold mt-0.5 block">{{ $message }}</span> @enderror
+                                                </div>
+                                            @endif
                                             <div>
                                                 <label class="block text-[10px] font-bold uppercase tracking-wider text-[#43474f] mb-1">Fund C.O.R (COB Year) <span class="text-red-600">*</span></label>
                                                 <input type="text"
@@ -835,7 +928,7 @@ new #[Layout('layouts.app')] class extends Component
                                 </div>
                             @endif
                             <div class="flex flex-col gap-2 pt-1">
-                                @if($needsTransmittalForward || in_array($task->document?->status, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true))
+                                @if($needsTransmittalForward || in_array($task->document?->status, ['RECOMMENDED_SIGNED', 'BUDGET_SIGNED'], true) || ($task->document instanceof \App\Models\PurchaseOrder && in_array($task->document->routing_status, ['PO_BUDGET_SIGNED', 'PO_MSD_SIGNED', 'PO_APPROVED'], true)))
                                     <a href="{{ route('transmittals.index', ['tab' => 'forward']) }}" wire:navigate
                                        class="w-full inline-flex items-center justify-center gap-2 bg-[#001e40] hover:bg-[#003272] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition-all">
                                         <x-icon name="send" class="text-[16px]" />

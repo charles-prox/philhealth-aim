@@ -143,6 +143,7 @@ test('approved PO forwards to Canvasser, tracks delivery aging, triggers 3-day a
         'po_number' => '2612P-176',
         'order_type' => 'PO',
         'status' => 'ISSUED',
+        'routing_status' => 'PO_RETURNED_TO_PROCUREMENT',
         'supplier_id' => $this->supplier->id,
         'total_amount' => 2000.00,
         'delivery_period' => '15 days',
@@ -165,10 +166,10 @@ test('approved PO forwards to Canvasser, tracks delivery aging, triggers 3-day a
     expect($po->fresh()->delivery_status)->toBe('RECEIVED_BY_CANVASSER')
         ->and($po->fresh()->canvasser_received_by_id)->toBe($this->canvasserEmp->id);
 
-    // 3. Canvasser serves PO to supplier 13 days ago (so 15-day max delivery is due in 2 days <= 3-day threshold!)
+    // 3. Procurement Officer records supplier receipt 13 days ago (so 15-day max delivery is due in 2 days <= 3-day threshold!)
     $deliveryService = app(DeliveryAndIarService::class);
     $servedDate = now('Asia/Manila')->subDays(13)->toDateString();
-    $servedPo = $deliveryService->markServedToSupplier($po->fresh(), $this->canvasserUser, $servedDate, 'Juan Dela Cruz');
+    $servedPo = $deliveryService->markServedToSupplier($po->fresh(), $this->procUser, $servedDate, 'Juan Dela Cruz');
 
     expect($servedPo->delivery_status)->toBe('SERVED_TO_SUPPLIER')
         ->and($servedPo->delivery_max_days)->toBe(15)

@@ -195,9 +195,11 @@
         }
     }
 
-    $itemsForOrder = $awardedQuotItems->isNotEmpty()
-        ? $folder->prItems->filter(fn ($prItem) => $awardedQuotItems->has((string) $prItem->id))->values()
-        : $folder->prItems;
+    $itemsForOrder = !empty($po->items_json)
+        ? collect($po->items_json)->map(fn ($row) => (object) $row)->values()
+        : ($awardedQuotItems->isNotEmpty()
+            ? $folder->prItems->filter(fn ($prItem) => $awardedQuotItems->has((string) $prItem->id))->values()
+            : $folder->prItems);
 
     $officeName = $folder->office?->acronym ?: ($folder->office?->name ?: ($folder->requesting_unit ?: 'PRO X'));
     $deliveryPeriod = $po->delivery_period ?: ($folder->aoc_delivery_period ?: '15 Working days');
@@ -280,7 +282,7 @@
             <td>Address :</td>
             <td class="meta-line">{{ $supplier?->address ?: '—' }}</td>
             <td style="text-align: right;">Date :</td>
-            <td class="meta-line">{{ ($po->created_at ?? now())->format('m/d/Y') }}</td>
+            <td class="meta-line">{{ ($po->po_date ?? $po->created_at ?? now())->format('m/d/Y') }}</td>
         </tr>
         <tr>
             <td>Tel. Fax No. :</td>
@@ -326,17 +328,28 @@
                 @php $grandTotal = 0.0; @endphp
                 @foreach ($itemsForOrder as $idx => $item)
                     @php
-                        $awardedQi = $awardedQuotItems->get((string) $item->id);
-                        $qty = (float) ($item->quantity ?: 1);
-                        $unitPrice = $awardedQi ? (float) $awardedQi->unit_price : (float) ($item->estimated_unit_cost ?? 0);
-                        $lineTotal = $awardedQi ? (float) $awardedQi->total_price : ($qty * $unitPrice);
+                        $isJsonItem = empty($item->id) && isset($item->description);
+                        if ($isJsonItem) {
+                            $qty = (float) ($item->qty ?: 1);
+                            $unitDesc = (string) ($item->unit ?? '');
+                            $itemDesc = (string) ($item->description ?? '');
+                            $unitPrice = (float) ($item->unit_price ?? 0);
+                            $lineTotal = (float) ($item->total_price ?? ($qty * $unitPrice));
+                        } else {
+                            $awardedQi = $awardedQuotItems->get((string) $item->id);
+                            $qty = (float) ($item->quantity ?: 1);
+                            $unitDesc = (string) ($item->unit ?? '');
+                            $itemDesc = (string) ($item->item_desc ?? '');
+                            $unitPrice = $awardedQi ? (float) $awardedQi->unit_price : (float) ($item->estimated_unit_cost ?? 0);
+                            $lineTotal = $awardedQi ? (float) $awardedQi->total_price : ($qty * $unitPrice);
+                        }
                         $grandTotal += $lineTotal;
                     @endphp
                     <tr>
                         <td style="text-align: center;">{{ $idx + 1 }}</td>
                         <td style="text-align: center;">{{ fmod($qty, 1.0) === 0.0 ? number_format($qty, 0) : number_format($qty, 2) }}</td>
-                        <td style="text-align: center;">{{ $item->unit }}</td>
-                        <td>{{ $item->item_desc }}</td>
+                        <td style="text-align: center;">{{ $unitDesc }}</td>
+                        <td>{{ $itemDesc }}</td>
                         <td style="text-align: right;">{{ number_format($unitPrice, 2) }}</td>
                         <td style="text-align: right;">{{ number_format($lineTotal, 2) }}</td>
                     </tr>
@@ -346,8 +359,8 @@
                     <td></td>
                     <td></td>
                     <td style="padding-top: 6px; padding-bottom: 6px;">
-                        @if ($folder->overall_purpose)
-                            <div style="font-weight: bold;">{{ $folder->overall_purpose }}</div>
+                        @if ($po->purpose ?: $folder->overall_purpose)
+                            <div style="font-weight: bold;">{{ $po->purpose ?: $folder->overall_purpose }}</div>
                         @endif
                         <div style="margin-top: 4px; font-weight: bold;">P.R. No.: {{ $folder->pr_number ?: $folder->tracking_number }}</div>
                         <div style="font-weight: bold;">Requesting Unit: {{ $officeName }}</div>
@@ -387,12 +400,17 @@
             <tr>
                 <td style="width: 52%;"></td>
                 <td style="width: 48%; text-align: center;">
-                    <div style="text-align: left; margin-bottom: 26px;">Very truly yours,</div>
+                    <div style="text-align: left; margin-bottom: {{ $po->msd_signed_at ? '8px' : '26px' }};">Very truly yours,</div>
+                    @if ($po->msd_signed_at)
+                        <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 2px 6px; display: inline-block; margin-bottom: 4px;">
+                            <strong>DIGITALLY SIGNED</strong> · {{ $po->msd_signed_at->timezone('Asia/Manila')->format('M d, Y h:i A') }}
+                        </div>
+                    @endif
                     <div style="font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 2px;">
-                        {{ $msdHead?->fullname ?? 'Officer-in-Charge, Management Services Division' }}
+                        {{ ($po->msdSignedBy?->fullname ?: $msdHead?->fullname) ?? 'Officer-in-Charge, Management Services Division' }}
                     </div>
                     <div style="font-size: 8.5px; margin-top: 2px;">
-                        {{ $msdHead?->designation ?? 'Officer-in-Charge, Management Services Division' }}
+                        {{ ($po->msdSignedBy?->designation ?: $msdHead?->designation) ?? 'Officer-in-Charge, Management Services Division' }}
                     </div>
                 </td>
             </tr>
@@ -405,11 +423,20 @@
                 <td style="width: 14%; font-weight: bold;">Php {{ number_format((float) $po->total_amount, 2) }}</td>
                 <td rowspan="2" style="width: 40%; text-align: center;">
                     <div style="text-align: left; font-weight: bold;">APPROVED:</div>
-                    <div style="margin-top: 30px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 2px;">
-                        {{ $rvpEmp?->fullname ?? 'Acting Regional Vice President, PRO X' }}
-                    </div>
+                    @if ($po->rvp_signed_at)
+                        <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 2px 6px; display: inline-block; margin-top: 10px; margin-bottom: 4px;">
+                            <strong>DIGITALLY SIGNED</strong> · {{ $po->rvp_signed_at->timezone('Asia/Manila')->format('M d, Y h:i A') }}
+                        </div>
+                        <div style="font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 2px;">
+                            {{ ($po->rvpSignedBy?->fullname ?: $rvpEmp?->fullname) ?? 'Acting Regional Vice President, PRO X' }}
+                        </div>
+                    @else
+                        <div style="margin-top: 30px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 2px;">
+                            {{ $rvpEmp?->fullname ?? 'Acting Regional Vice President, PRO X' }}
+                        </div>
+                    @endif
                     <div style="font-size: 8px; margin-top: 2px;">
-                        {{ $rvpEmp?->designation ?? 'Acting Regional Vice President, PRO X' }}<br>
+                        {{ ($po->rvpSignedBy?->designation ?: $rvpEmp?->designation) ?? 'Acting Regional Vice President, PRO X' }}<br>
                         <strong>HEAD OF THE AGENCY</strong><br>
                         or Authorized Representative
                     </div>
@@ -417,29 +444,44 @@
             </tr>
             <tr>
                 <td colspan="3" style="text-align: center; padding: 8px;">
-                    <div style="margin-top: 22px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; display: inline-block; min-width: 200px; padding-bottom: 2px;">
-                        {{ $budgetOfficer?->fullname ?? 'Budget Officer' }}
-                    </div>
+                    @if ($po->budget_signed_at)
+                        <div style="font-family: 'Courier New', monospace; font-size: 7.5px; color: #1e3a8a; line-height: 1.2; border: 1px dashed #1e3a8a; padding: 2px 6px; display: inline-block; margin-top: 6px; margin-bottom: 4px;">
+                            <strong>DIGITALLY SIGNED</strong> · {{ $po->budget_signed_at->timezone('Asia/Manila')->format('M d, Y h:i A') }}
+                        </div>
+                        <div style="font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; display: inline-block; min-width: 200px; padding-bottom: 2px;">
+                            {{ ($po->budgetSignedBy?->fullname ?: $budgetOfficer?->fullname) ?? 'Budget Officer' }}
+                        </div>
+                    @else
+                        <div style="margin-top: 22px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #000; display: inline-block; min-width: 200px; padding-bottom: 2px;">
+                            {{ $budgetOfficer?->fullname ?? 'Budget Officer' }}
+                        </div>
+                    @endif
                     <div style="font-size: 8px; margin-top: 2px;">
-                        {{ $budgetOfficer?->designation ?? 'Fiscal Examiner - A' }}
+                        {{ ($po->budgetSignedBy?->designation ?: $budgetOfficer?->designation) ?? 'Fiscal Examiner - A' }}
                     </div>
 
                     <table class="cob-mini">
+                        @if ($po->obligation_number)
+                            <tr>
+                                <td style="width: 34%; font-weight: bold; text-align: left;">Obligation No.:</td>
+                                <td style="text-align: left; font-weight: bold;">{{ $po->obligation_number }}</td>
+                            </tr>
+                        @endif
                         <tr>
                             <td style="width: 34%; font-weight: bold; text-align: left;">Within the COB:</td>
-                            <td style="text-align: left;">{{ $folder->budget_cob_year ?: '' }}</td>
+                            <td style="text-align: left;">{{ $po->budget_cob_year ?: ($folder->budget_cob_year ?: '') }}</td>
                         </tr>
                         <tr>
                             <td style="font-weight: bold; text-align: left;">Expense Code:</td>
-                            <td style="text-align: left;">{{ $folder->budget_code ?: '' }}</td>
+                            <td style="text-align: left;">{{ $po->budget_code ?: ($folder->budget_code ?: '') }}</td>
                         </tr>
                         <tr>
                             <td style="font-weight: bold; text-align: left;">Budget:</td>
-                            <td style="text-align: left;">{{ $folder->budget_ppa_code ?: '' }}</td>
+                            <td style="text-align: left;">{{ $po->budget_ppa_code ?: ($folder->budget_ppa_code ?: '') }}</td>
                         </tr>
                         <tr>
                             <td style="font-weight: bold; text-align: left;">Remarks:</td>
-                            <td style="text-align: left;">{{ $folder->budget_remarks ?: '' }}</td>
+                            <td style="text-align: left;">{{ $po->budget_remarks ?: ($folder->budget_remarks ?: '') }}</td>
                         </tr>
                     </table>
                 </td>

@@ -33,7 +33,7 @@
                         <x-primary-button variant="secondary" icon="download" class="!px-3" />
                     </div>
                 </div>
-                <x-skeleton variant="table" :rows="6" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" />
+                <x-skeleton variant="table" :rows="6" :cols="8" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" />
                 <div wire:loading.remove wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
                     <table class="w-full text-left border-collapse">
                         <thead>
@@ -43,6 +43,7 @@
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Requested</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Purpose</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Total Amount</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Status</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider text-right">Actions</th>
                             </tr>
@@ -76,6 +77,9 @@
                                         <!-- Custom Hover Tooltip (Scrollable) -->
                                         <div class="absolute left-0 top-full mt-1 hidden group-hover:block w-80 max-h-32 overflow-y-auto bg-white text-[#43474f] text-[12px] leading-relaxed p-3 rounded-lg shadow-lg border border-[#c3c6d1] z-50 whitespace-pre-line custom-scrollbar">{{ trim($folder->overall_purpose) ?: 'No purpose specified' }}</div>
                                     @endif
+                                </td>
+                                <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                    ₱{{ number_format((float) $folder->prItems->sum('estimated_total_cost'), 2) }}
                                 </td>
                                 <td class="p-table-cell-padding">
                                     <x-status-badges :folder="$folder" />
@@ -322,7 +326,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="7" class="px-6 py-20 text-center">
+                                <td colspan="8" class="px-6 py-20 text-center">
                                     <div class="flex flex-col items-center gap-3 text-[#43474f]">
                                         <x-icon name="receipt_long" class="text-[56px] text-[#c3c6d1]" />
                                         @if($search)

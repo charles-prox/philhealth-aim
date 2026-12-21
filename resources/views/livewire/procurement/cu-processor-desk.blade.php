@@ -171,5 +171,88 @@
         </div>
     </div>
 
+    {{-- PO / JO Obligation Stamping Queue --}}
+    @if($poOrders->isNotEmpty())
+        <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm overflow-hidden">
+            <div class="p-gutter border-b border-[#c3c6d1] bg-[#f9f9fe] flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="font-h2 text-h2 text-[#001e40]">PO / JO Obligation Number Stamping</h3>
+                    <p class="text-xs text-[#43474f] mt-0.5">Receive forwarded POs/JOs on Transmittals first, then stamp a unique Obligation Number before forwarding to the Budget Officer.</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-[#001e40] text-white text-[10px] font-bold">{{ $poOrders->count() }} {{ \Illuminate\Support\Str::plural('order', $poOrders->count()) }}</span>
+            </div>
+
+            <div class="overflow-x-auto custom-scrollbar">
+                <table class="w-full border-collapse text-left bg-white">
+                    <thead>
+                        <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
+                            <th class="p-table-cell-padding">PO / JO &amp; PR No.</th>
+                            <th class="p-table-cell-padding">Supplier &amp; Office</th>
+                            <th class="p-table-cell-padding">Obligation No.</th>
+                            <th class="p-table-cell-padding text-right">Total Amount</th>
+                            <th class="p-table-cell-padding">Status</th>
+                            <th class="p-table-cell-padding text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
+                        @foreach($poOrders as $poOrder)
+                            <tr class="hover:bg-[#f4f3f8] transition-colors">
+                                <td class="p-table-cell-padding">
+                                    <div class="font-mono font-bold text-[#001e40]">{{ $poOrder->po_number }}</div>
+                                    <div class="font-mono text-[11px] text-[#43474f]">PR: {{ $poOrder->folder?->pr_number ?: $poOrder->folder?->tracking_number }}</div>
+                                </td>
+                                <td class="p-table-cell-padding">
+                                    <div class="font-bold text-[#001e40]">{{ $poOrder->supplier?->name ?? '—' }}</div>
+                                    <div class="text-[11px] text-[#43474f]">{{ $poOrder->folder?->office_display_label }}</div>
+                                </td>
+                                <td class="p-table-cell-padding font-mono font-bold text-[#001e40]">
+                                    {{ $poOrder->obligation_number ?: '— Pending Stamp —' }}
+                                </td>
+                                <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
+                                    ₱{{ number_format((float) $poOrder->total_amount, 2) }}
+                                </td>
+                                <td class="p-table-cell-padding">
+                                    <x-status-badges :badges="[$poOrder->routing_status_badge]" />
+                                </td>
+                                <td class="p-table-cell-padding text-right">
+                                    <div class="flex items-center justify-end gap-1">
+                                        @if($poOrder->routing_status === 'PO_FOR_CU_RECEIVING')
+                                            <x-icon-button href="{{ route('transmittals.index', ['tab' => 'incoming']) }}"
+                                                           wire:navigate
+                                                           icon="move_to_inbox"
+                                                           variant="secondary"
+                                                           size="sm"
+                                                           tooltip="Receive PO on Transmittals Page First" />
+                                        @elseif(in_array($poOrder->routing_status, ['PO_CU_PROCESSING', 'PO_CU_STAMPED'], true))
+                                            <x-icon-button wire:click="openPoStampModal('{{ $poOrder->id }}')"
+                                                           icon="approval"
+                                                           variant="primary"
+                                                           size="sm"
+                                                           :tooltip="$poOrder->routing_status === 'PO_CU_STAMPED' ? 'Edit Obligation Stamp' : 'Stamp Obligation No.'" />
+                                            @if($poOrder->routing_status === 'PO_CU_STAMPED')
+                                                <x-icon-button href="{{ route('transmittals.index', ['tab' => 'forward']) }}"
+                                                               wire:navigate
+                                                               icon="send"
+                                                               variant="tertiary"
+                                                               size="sm"
+                                                               tooltip="Forward to Budget Officer" />
+                                            @endif
+                                        @endif
+                                        <x-icon-button href="{{ route('procurement.po-jo.pdf', ['folder' => $poOrder->folder_id, 'po' => $poOrder->id]) }}"
+                                                       target="_blank"
+                                                       icon="visibility"
+                                                       variant="tertiary"
+                                                       size="sm"
+                                                       tooltip="View PO / JO PDF" />
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
     @include('livewire.procurement.partials.cu-stamp-modal')
 </div>
