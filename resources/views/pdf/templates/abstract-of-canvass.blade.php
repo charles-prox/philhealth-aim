@@ -300,8 +300,13 @@
                                     @php
                                         $qi = $q->items->firstWhere('pr_item_id', $item->id);
                                     @endphp
-                                    <td class="text-right">{{ $qi ? number_format($qi->unit_price, 2) : '—' }}</td>
-                                    <td class="text-right">{{ $qi ? number_format($qi->total_price, 2) : '—' }}</td>
+                                    @if($qi && $qi->is_not_available)
+                                        <td class="text-center" style="color: #555; font-style: italic;">N/A</td>
+                                        <td class="text-center" style="color: #555; font-style: italic;">N/A</td>
+                                    @else
+                                        <td class="text-right">{{ $qi && $qi->unit_price !== null ? number_format($qi->unit_price, 2) : '—' }}</td>
+                                        <td class="text-right">{{ $qi && $qi->total_price !== null ? number_format($qi->total_price, 2) : '—' }}</td>
+                                    @endif
                                 @endforeach
                                 <td class="text-center" style="font-weight: bold;">{{ $awardedName }}</td>
                             </tr>

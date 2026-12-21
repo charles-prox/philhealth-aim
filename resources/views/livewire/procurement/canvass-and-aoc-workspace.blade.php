@@ -331,19 +331,35 @@
                             </div>
 
                             <div class="space-y-2">
-                                <label class="block text-[11px] font-bold text-[#001e40] uppercase">Quoted Unit Prices per Item <span class="text-[#ba1a1a]">*</span></label>
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="block text-[11px] font-bold text-[#001e40] uppercase">Quoted Unit Prices per Item <span class="text-[#ba1a1a]">*</span></label>
+                                    <span class="text-[10px] text-[#43474f]">Check <strong>N/A</strong> if supplier cannot quote an item</span>
+                                </div>
                                 <div class="space-y-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
                                     @foreach ($canvassItems as $item)
-                                        <div class="p-2.5 bg-white border border-[#eeedf2] rounded-lg flex items-center justify-between gap-3">
+                                        @php $isItemNa = !empty($bidNotAvailable[(string) $item->id]); @endphp
+                                        <div class="p-2.5 bg-white border {{ $isItemNa ? 'border-slate-200 bg-slate-50/70' : 'border-[#eeedf2]' }} rounded-lg flex items-center justify-between gap-2.5">
                                             <div class="min-w-0 flex-1">
-                                                <p class="text-xs font-bold text-[#001e40] truncate">{{ $item->item_desc }}</p>
+                                                <p class="text-xs font-bold {{ $isItemNa ? 'text-slate-400 line-through' : 'text-[#001e40]' }} truncate">{{ $item->item_desc }}</p>
                                                 <p class="text-[10px] text-[#43474f]">{{ number_format($item->total_qty) }} {{ $item->unit }}</p>
                                             </div>
-                                            <div class="w-32 shrink-0">
-                                                <input type="number" step="0.01" min="0.01"
-                                                       wire:model="bidUnitPrices.{{ $item->id }}"
-                                                       placeholder="0.00"
-                                                       class="w-full px-2.5 py-1.5 text-right font-mono text-xs font-bold bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none" />
+                                            <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md border {{ $isItemNa ? 'bg-slate-200/80 border-slate-300 text-slate-800' : 'bg-[#f4f3f8] border-[#c3c6d1] text-[#43474f]' }} text-[10px] font-bold cursor-pointer select-none shrink-0" title="Mark as Not Available / Cannot Quote">
+                                                <input type="checkbox"
+                                                       wire:model.live="bidNotAvailable.{{ $item->id }}"
+                                                       class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40] w-3.5 h-3.5" />
+                                                <span>N/A</span>
+                                            </label>
+                                            <div class="w-28 shrink-0">
+                                                @if ($isItemNa)
+                                                    <div class="w-full px-2 py-1.5 text-center text-[10px] font-bold uppercase tracking-wide bg-slate-100 text-slate-500 border border-dashed border-slate-300 rounded-lg">
+                                                        Cannot Quote
+                                                    </div>
+                                                @else
+                                                    <input type="number" step="0.01" min="0.01"
+                                                           wire:model="bidUnitPrices.{{ $item->id }}"
+                                                           placeholder="0.00"
+                                                           class="w-full px-2.5 py-1.5 text-right font-mono text-xs font-bold bg-[#f9f9fe] border border-[#c3c6d1] rounded-lg focus:bg-white focus:ring-2 focus:ring-[#001e40] outline-none" />
+                                                @endif
                                                 @error("bidUnitPrices.{$item->id}") <p class="text-[10px] text-[#ba1a1a] font-bold mt-0.5">{{ $message }}</p> @enderror
                                             </div>
                                         </div>
@@ -453,8 +469,20 @@
                                             <tr>
                                                 <td class="py-1.5 pr-3 text-[#1a1c1f]">{{ $item->item_desc }}</td>
                                                 <td class="py-1.5 text-right whitespace-nowrap">{{ number_format($item->total_qty) }} {{ $item->unit }}</td>
-                                                <td class="py-1.5 text-right font-mono">{{ $qi ? '₱' . number_format($qi->unit_price, 2) : '—' }}</td>
-                                                <td class="py-1.5 text-right font-mono font-bold">{{ $qi ? '₱' . number_format($qi->total_price, 2) : '—' }}</td>
+                                                <td class="py-1.5 text-right font-mono">
+                                                    @if ($qi && $qi->is_not_available)
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-sans font-bold">N/A</span>
+                                                    @else
+                                                        {{ $qi && $qi->unit_price !== null ? '₱' . number_format($qi->unit_price, 2) : '—' }}
+                                                    @endif
+                                                </td>
+                                                <td class="py-1.5 text-right font-mono font-bold">
+                                                    @if ($qi && $qi->is_not_available)
+                                                        <span class="text-slate-400 text-[10px] font-sans font-semibold italic">Cannot Quote</span>
+                                                    @else
+                                                        {{ $qi && $qi->total_price !== null ? '₱' . number_format($qi->total_price, 2) : '—' }}
+                                                    @endif
+                                                </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -571,7 +599,11 @@
                                         $chosenId = (string) ($selectedWinners[(string) $item->id] ?? '');
                                         $isOverride = $lowest && $chosenId !== '' && $chosenId !== $lowest['quotation_id'];
                                         $supplierChoiceOptions = $folder->quotations
-                                            ->filter(fn ($q) => $q->items->firstWhere('pr_item_id', $item->id) !== null)
+                                            ->filter(function ($q) use ($item) {
+                                                $qi = $q->items->firstWhere('pr_item_id', $item->id);
+
+                                                return $qi !== null && $qi->isQuoted();
+                                            })
                                             ->mapWithKeys(function ($q) use ($item, $lowest) {
                                                 $qi = $q->items->firstWhere('pr_item_id', $item->id);
                                                 $suffix = ($lowest && (string) $q->id === $lowest['quotation_id']) ? ' (Lowest)' : '';
@@ -589,12 +621,17 @@
                                                 $qi = $q->items->firstWhere('pr_item_id', $item->id);
                                                 $isLowestCell = $lowest && (string) $q->id === $lowest['quotation_id'];
                                             @endphp
-                                            <td class="p-2.5 text-right font-mono border-r border-[#eeedf2] {{ $isLowestCell ? 'bg-emerald-50/70 font-bold text-emerald-800' : '' }}">
-                                                {{ $qi ? number_format($qi->unit_price, 2) : '—' }}
-                                            </td>
-                                            <td class="p-2.5 text-right font-mono border-r border-[#c3c6d1] {{ $isLowestCell ? 'bg-emerald-50/70 font-bold text-emerald-800' : '' }}">
-                                                {{ $qi ? number_format($qi->total_price, 2) : '—' }}
-                                            </td>
+                                            @if ($qi && $qi->is_not_available)
+                                                <td class="p-2.5 text-center text-slate-400 italic border-r border-[#eeedf2]">N/A</td>
+                                                <td class="p-2.5 text-center text-slate-400 italic border-r border-[#c3c6d1]">N/A</td>
+                                            @else
+                                                <td class="p-2.5 text-right font-mono border-r border-[#eeedf2] {{ $isLowestCell ? 'bg-emerald-50/70 font-bold text-emerald-800' : '' }}">
+                                                    {{ $qi && $qi->unit_price !== null ? number_format($qi->unit_price, 2) : '—' }}
+                                                </td>
+                                                <td class="p-2.5 text-right font-mono border-r border-[#c3c6d1] {{ $isLowestCell ? 'bg-emerald-50/70 font-bold text-emerald-800' : '' }}">
+                                                    {{ $qi && $qi->total_price !== null ? number_format($qi->total_price, 2) : '—' }}
+                                                </td>
+                                            @endif
                                         @endforeach
                                         <td class="p-2.5 space-y-2">
                                             <x-form-select

@@ -1019,7 +1019,7 @@ class DocumentLifecycleService
                     $bestQi = null;
 
                     foreach ($activeQuotes as $q) {
-                        $qi = $q->items->first(fn ($item) => (string) $item->pr_item_id === $prItemId && (float) $item->unit_price > 0);
+                        $qi = $q->items->first(fn ($item) => (string) $item->pr_item_id === $prItemId && $item->isQuoted());
                         if (!$qi) {
                             continue;
                         }

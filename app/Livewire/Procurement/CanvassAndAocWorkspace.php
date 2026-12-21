@@ -46,6 +46,8 @@ class CanvassAndAocWorkspace extends Component
 
     public array $bidUnitPrices = [];
 
+    public array $bidNotAvailable = [];
+
     public $scannedRfqFile;
 
     // Interactive AOC Builder State
@@ -299,8 +301,18 @@ class CanvassAndAocWorkspace extends Component
     protected function initBidInputs(): void
     {
         $this->bidUnitPrices = [];
+        $this->bidNotAvailable = [];
         foreach ($this->folder->nonAprPrItems() as $item) {
             $this->bidUnitPrices[(string) $item->id] = '';
+            $this->bidNotAvailable[(string) $item->id] = false;
+        }
+    }
+
+    public function updatedBidNotAvailable($value, string $key): void
+    {
+        if ($value) {
+            $this->bidUnitPrices[$key] = '';
+            $this->resetErrorBag("bidUnitPrices.{$key}");
         }
     }
 
@@ -365,7 +377,7 @@ class CanvassAndAocWorkspace extends Component
                     continue;
                 }
                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
-                if (!$qi || (float) $qi->unit_price <= 0) {
+                if (!$qi || !$qi->isQuoted()) {
                     continue;
                 }
                 if ($best === null || (float) $qi->total_price < $best['total_price']) {
@@ -418,9 +430,12 @@ class CanvassAndAocWorkspace extends Component
         $this->scannedRfqFile = null;
 
         $this->bidUnitPrices = [];
+        $this->bidNotAvailable = [];
         foreach ($this->folder->nonAprPrItems() as $item) {
             $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
-            $this->bidUnitPrices[(string) $item->id] = $qi ? (string) $qi->unit_price : '';
+            $isNa = (bool) ($qi?->is_not_available ?? false);
+            $this->bidNotAvailable[(string) $item->id] = $isNa;
+            $this->bidUnitPrices[(string) $item->id] = ($qi && !$isNa && $qi->unit_price !== null) ? (string) $qi->unit_price : '';
         }
     }
 
@@ -449,17 +464,31 @@ class CanvassAndAocWorkspace extends Component
             'scannedRfqFile' => ($existingHasScan ? 'nullable' : 'required') . '|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ];
 
-        foreach ($this->folder->nonAprPrItems() as $item) {
-            $rules["bidUnitPrices.{$item->id}"] = 'required|numeric|min:0.01';
+        $canvassItems = $this->folder->nonAprPrItems();
+        $quotedItemCount = 0;
+
+        foreach ($canvassItems as $item) {
+            $itemId = (string) $item->id;
+            $isNa = !empty($this->bidNotAvailable[$itemId]);
+            if (!$isNa) {
+                $quotedItemCount++;
+                $rules["bidUnitPrices.{$item->id}"] = 'required|numeric|min:0.01';
+            }
         }
 
         $this->validate($rules, [
             'selectedSupplierId.required' => 'Please select an Active Supplier.',
-            'bidUnitPrices.*.required' => 'Please enter a valid unit price for every PR item.',
+            'bidUnitPrices.*.required' => 'Enter a unit price or mark this item as N/A (Cannot Quote).',
             'bidUnitPrices.*.min' => 'Unit price must be greater than zero.',
             'scannedRfqFile.required' => 'Please upload the scanned signed RFQ (PDF or image) before saving this bid.',
             'scannedRfqFile.mimes' => 'The scanned RFQ must be a PDF, JPG, or PNG file.',
         ]);
+
+        if ($canvassItems->isNotEmpty() && $quotedItemCount === 0) {
+            $this->addError('selectedSupplierId', 'At least one item must have a quoted unit price (cannot mark all items as Not Available / Cannot Quote).');
+
+            return;
+        }
 
         // Prevent duplicate supplier bid on the same PR unless editing that quotation
         $duplicate = Quotation::where('folder_id', $this->folder->id)
@@ -522,19 +551,39 @@ class CanvassAndAocWorkspace extends Component
             );
 
             foreach ($this->folder->nonAprPrItems() as $item) {
-                $unitPrice = round((float) ($this->bidUnitPrices[(string) $item->id] ?? 0), 2);
-                $qty = max(1, (int) $item->total_qty);
+                $itemId = (string) $item->id;
+                $isNa = !empty($this->bidNotAvailable[$itemId]);
 
-                QuotationItem::updateOrCreate(
-                    [
-                        'quotation_id' => $quotation->id,
-                        'pr_item_id' => $item->id,
-                    ],
-                    [
-                        'unit_price' => $unitPrice,
-                        'total_price' => round($unitPrice * $qty, 2),
-                    ]
-                );
+                if ($isNa) {
+                    QuotationItem::updateOrCreate(
+                        [
+                            'quotation_id' => $quotation->id,
+                            'pr_item_id' => $item->id,
+                        ],
+                        [
+                            'is_not_available' => true,
+                            'unit_price' => null,
+                            'total_price' => null,
+                            'is_awarded' => false,
+                            'override_reason' => null,
+                        ]
+                    );
+                } else {
+                    $unitPrice = round((float) ($this->bidUnitPrices[$itemId] ?? 0), 2);
+                    $qty = max(1, (int) $item->total_qty);
+
+                    QuotationItem::updateOrCreate(
+                        [
+                            'quotation_id' => $quotation->id,
+                            'pr_item_id' => $item->id,
+                        ],
+                        [
+                            'is_not_available' => false,
+                            'unit_price' => $unitPrice,
+                            'total_price' => round($unitPrice * $qty, 2),
+                        ]
+                    );
+                }
             }
         });
 
@@ -650,6 +699,14 @@ class CanvassAndAocWorkspace extends Component
                 return;
             }
 
+            $chosenQuotation = $this->folder->quotations->firstWhere('id', $chosenQuotationId);
+            $chosenQi = $chosenQuotation?->items?->firstWhere('pr_item_id', $item->id);
+            if (!$chosenQi || !$chosenQi->isQuoted()) {
+                $this->addError("selectedWinners.{$item->id}", 'Selected supplier marked this item as Not Available / Cannot Quote. Please choose a supplier that quoted this item.');
+
+                return;
+            }
+
             $lowest = $lowestMap[(string) $item->id] ?? null;
             if ($lowest && $chosenQuotationId !== $lowest['quotation_id']) {
                 $reason = trim((string) ($this->overrideReasons[(string) $item->id] ?? ''));
@@ -746,7 +803,7 @@ class CanvassAndAocWorkspace extends Component
                     continue;
                 }
 
-                $awarded = ((string) $quotation->id === $chosenQuotationId) && $chosenQuotationId !== '';
+                $awarded = ((string) $quotation->id === $chosenQuotationId) && $chosenQuotationId !== '' && $qi->isQuoted();
                 if ($awarded) {
                     $winningQuotationIds[$quotation->id] = true;
                 }

@@ -1036,3 +1036,91 @@ it('allows ordinary canvasser to save and edit RFQs before AOC signing, disables
         ->toContain('CARLO REGIONAL CANVASSER')
         ->not->toContain('From: <strong>Dec 15, 2026</strong>');
 });
+
+it('allows marking some RFQ items as Not Available / Cannot Quote, excludes them from lowest-bid calculation, and renders N/A in the AOC PDF', function () {
+    $pr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-NA-001',
+        'pr_number' => '2612PR-9901',
+        'office_id' => $this->gsu->id,
+        'requesting_unit' => 'GSU',
+        'created_by_id' => $this->procUser->id,
+        'status' => 'FOR_AOC',
+        'approved_signed_at' => now(),
+        'overall_purpose' => 'Mixed Office Supplies Partial Quote Test',
+    ]);
+
+    $item1 = PrItem::create([
+        'folder_id' => $pr->id,
+        'item_description_override' => 'Bond Paper A4',
+        'unit' => 'ream',
+        'total_qty' => 10,
+        'unit_cost' => 250.00,
+        'estimated_unit_cost' => 250.00,
+    ]);
+
+    $item2 = PrItem::create([
+        'folder_id' => $pr->id,
+        'item_description_override' => 'Specialty Toner Cartridge',
+        'unit' => 'cartridge',
+        'total_qty' => 2,
+        'unit_cost' => 3500.00,
+        'estimated_unit_cost' => 3500.00,
+    ]);
+
+    $s1 = Supplier::create(['name' => 'Alpha Paper Co.', 'address' => 'CDO', 'contact_number' => '09171000001', 'is_active' => true]);
+    $s2 = Supplier::create(['name' => 'Beta Tech & Supplies', 'address' => 'CDO', 'contact_number' => '09171000002', 'is_active' => true]);
+
+    // 1. Marking ALL items N/A is rejected
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id])
+        ->set('selectedSupplierId', (string) $s1->id)
+        ->set("bidNotAvailable.{$item1->id}", true)
+        ->set("bidNotAvailable.{$item2->id}", true)
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq1.pdf', 50, 'application/pdf'))
+        ->call('saveQuotation')
+        ->assertHasErrors('selectedSupplierId');
+
+    // 2. Supplier 1 quotes Item 1 (₱220) and marks Item 2 as Not Available / Cannot Quote
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id])
+        ->set('selectedSupplierId', (string) $s1->id)
+        ->set("bidUnitPrices.{$item1->id}", '220')
+        ->set("bidNotAvailable.{$item2->id}", true)
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq1.pdf', 50, 'application/pdf'))
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
+
+    // 3. Supplier 2 quotes BOTH items (Item 1: ₱240, Item 2: ₱3200)
+    Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id])
+        ->set('selectedSupplierId', (string) $s2->id)
+        ->set("bidUnitPrices.{$item1->id}", '240')
+        ->set("bidUnitPrices.{$item2->id}", '3200')
+        ->set('scannedRfqFile', UploadedFile::fake()->create('rfq2.pdf', 50, 'application/pdf'))
+        ->call('saveQuotation')
+        ->assertHasNoErrors();
+
+    $q1 = Quotation::with('items')->where('folder_id', $pr->id)->where('supplier_id', $s1->id)->firstOrFail();
+    $q2 = Quotation::with('items')->where('folder_id', $pr->id)->where('supplier_id', $s2->id)->firstOrFail();
+
+    $q1Item2 = $q1->items->firstWhere('pr_item_id', $item2->id);
+    expect($q1Item2->is_not_available)->toBeTrue()
+        ->and($q1Item2->unit_price)->toBeNull()
+        ->and($q1Item2->isQuoted())->toBeFalse()
+        ->and($q1->total_bid_amount)->toBe(2200.0);
+
+    // 4. Lowest quotation map picks Supplier 1 for Item 1 and Supplier 2 for Item 2 (ignores Supplier 1's N/A)
+    $component = Livewire::actingAs($this->canvasserUser)
+        ->test(CanvassAndAocWorkspace::class, ['folderId' => $pr->id]);
+    $lowestMap = $component->instance()->computeLowestQuotationMap();
+
+    expect($lowestMap[(string) $item1->id]['quotation_id'])->toBe((string) $q1->id)
+        ->and($lowestMap[(string) $item2->id]['quotation_id'])->toBe((string) $q2->id);
+
+    // 5. AOC PDF renders N/A cleanly
+    $aocHtml = view('pdf.templates.abstract-of-canvass', [
+        'folder' => $pr->fresh(['office.parent', 'prItems', 'quotations.supplier', 'quotations.items']),
+    ])->render();
+
+    expect($aocHtml)->toContain('>N/A<');
+});

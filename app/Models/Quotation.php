@@ -71,6 +71,8 @@ class Quotation extends Model
 
     public function getTotalBidAmountAttribute(): float
     {
-        return (float) $this->items->sum(fn (QuotationItem $item) => (float) $item->total_price);
+        return (float) $this->items
+            ->filter(fn (QuotationItem $item) => $item->isQuoted())
+            ->sum(fn (QuotationItem $item) => (float) $item->total_price);
     }
 }
