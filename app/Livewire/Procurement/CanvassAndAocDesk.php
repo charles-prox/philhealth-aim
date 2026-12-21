@@ -34,20 +34,44 @@ class CanvassAndAocDesk extends Component
         $tab = $this->activeTab === 'FINALIZED' ? 'FINALIZED' : 'PENDING';
         $officeId = ($this->officeFilter !== 'all' && $this->officeFilter !== '') ? (int) $this->officeFilter : null;
 
-        $statuses = $tab === 'PENDING'
-            ? ['FOR_CANVASSING', 'FOR_AOC']
-            : ['AOC_FOR_GSU_TRANSMITTAL', 'AOC_FOR_GSU_REVIEW', 'AOC_GSU_SIGNED', 'AOC_FOR_ASS_REVIEW', 'AOC_APPROVED', 'AWARDED', 'PO_RELEASED'];
+        $excludedPendingStatuses = [
+            'DRAFT',
+            'RETURNED_FOR_EDIT',
+            'RETURNED_FOR_COMPLIANCE',
+            'CANCELLED',
+            'CANCELLED_BY_USER',
+            'PO_CANCELLED',
+            'PENDING_CANCELLATION',
+            'FOR_PAYMENT_PROCESSING',
+            'PO_RELEASED',
+            'AWARDED',
+        ];
 
-        $folders = ProcurementFolder::with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy', 'currentSignatory', 'purchaseOrders', 'transmittals'])
-            ->whereIn('status', $statuses)
+        $pendingBaseQuery = ProcurementFolder::whereNull('aoc_signed_at')
+            ->whereNotIn('status', $excludedPendingStatuses)
+            ->where(function ($q) {
+                $q->whereNull('request_type')
+                    ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+            });
+
+        $finalizedBaseQuery = ProcurementFolder::whereNotNull('aoc_signed_at')
+            ->whereNotIn('status', ['CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED']);
+
+        $query = ($tab === 'PENDING' ? clone $pendingBaseQuery : clone $finalizedBaseQuery)
+            ->with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy', 'currentSignatory', 'purchaseOrders', 'transmittals'])
             ->when($officeId, fn ($q) => $q->where('office_id', $officeId))
-            ->orderByDesc('updated_at')
-            ->get();
+            ->orderByDesc('updated_at');
+
+        $folders = $query->get();
+
+        $pendingAll = (clone $pendingBaseQuery)->withCount('quotations')->get();
+        $forAocCount = $pendingAll->filter(fn (ProcurementFolder $f) => $f->status === 'FOR_AOC' || ($f->isPrApprovedForAoc() && $f->quotations_count >= 3))->count();
+        $forCanvassCount = max(0, $pendingAll->count() - $forAocCount);
 
         $stats = [
-            'for_canvassing' => ProcurementFolder::where('status', 'FOR_CANVASSING')->count(),
-            'for_aoc' => ProcurementFolder::where('status', 'FOR_AOC')->count(),
-            'awarded' => ProcurementFolder::whereIn('status', ['AWARDED', 'PO_RELEASED'])->whereNotNull('aoc_signed_at')->count(),
+            'for_canvassing' => $forCanvassCount,
+            'for_aoc' => $forAocCount,
+            'awarded' => (clone $finalizedBaseQuery)->count(),
         ];
 
         return view('livewire.procurement.canvass-and-aoc-desk', [

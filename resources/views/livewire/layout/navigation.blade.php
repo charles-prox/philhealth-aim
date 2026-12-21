@@ -187,7 +187,24 @@ new class extends Component
             @endphp
             @if($canSeeCanvassingDesk)
                 @php
-                    $canvassingPendingCount = \App\Models\ProcurementFolder::whereIn('status', ['FOR_CANVASSING', 'FOR_AOC'])->count();
+                    $canvassingPendingCount = \App\Models\ProcurementFolder::whereNull('aoc_signed_at')
+                        ->whereNotIn('status', [
+                            'DRAFT',
+                            'RETURNED_FOR_EDIT',
+                            'RETURNED_FOR_COMPLIANCE',
+                            'CANCELLED',
+                            'CANCELLED_BY_USER',
+                            'PO_CANCELLED',
+                            'PENDING_CANCELLATION',
+                            'FOR_PAYMENT_PROCESSING',
+                            'PO_RELEASED',
+                            'AWARDED',
+                        ])
+                        ->where(function ($q) {
+                            $q->whereNull('request_type')
+                                ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+                        })
+                        ->count();
                 @endphp
                 <x-sidebar-link :href="route('procurement.canvassing')" :active="request()->routeIs('procurement.canvass*')" icon="gavel">
                     <span class="flex items-center justify-between w-full">
