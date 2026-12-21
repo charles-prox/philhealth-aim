@@ -222,35 +222,6 @@ new #[Layout('layouts.app')] class extends Component
         $this->successMessage = 'Purchase Request signed! Go to Transmittals → Forward Documents to create a Transmittal Slip (print 2 copies) and forward it.';
     }
 
-    public function cancelSubmission($id)
-    {
-        if ($this->isReadOnly()) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $folder = ProcurementFolder::findOrFail($id);
-        $user = auth()->user();
-        if (!$user->hasRole('System Admin') && $folder->requested_by_id !== $user->employee_id) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        if (!($folder->status === 'ROUTING' && is_null($folder->recommended_signed_at)) && $folder->status !== 'SUBMITTED_TO_GSU') {
-            $this->errorMessage = "Only submitted PRs that have not been signed or verified yet can be cancelled.";
-            return;
-        }
-
-        $folder->cancelAndPurge('CANCELLED_BY_USER');
-
-        \App\Models\ProcurementLog::create([
-            'procurement_folder_id' => $folder->id,
-            'action' => 'REJECTED',
-            'actor_id' => auth()->user()->employee_id,
-            'remarks' => 'Submission cancelled by requester.',
-        ]);
-
-        $this->successMessage = "Submission cancelled. PR cancelled and deleted from disk.";
-    }
-
     public function confirmDelete($id)
     {
         if ($this->isReadOnly()) {
