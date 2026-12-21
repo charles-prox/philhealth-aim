@@ -119,8 +119,16 @@ class TransmittalsPortal extends Component
         $this->resetPage('logsPage');
     }
 
+    public function dismissLastCreatedTransmittal(): void
+    {
+        $this->lastCreatedTransmittalId = null;
+        $this->lastCreatedTransmittalNumber = null;
+        $this->lastCreatedTransmittalTo = null;
+    }
+
     public function updatedActiveTab(): void
     {
+        $this->dismissLastCreatedTransmittal();
         $this->resetPage('logsPage');
     }
 
@@ -203,6 +211,7 @@ class TransmittalsPortal extends Component
 
             $remaining = $updated->items()->whereNull('received_at')->count();
             $this->closeReceiveModal();
+            $this->dismissLastCreatedTransmittal();
 
             $msg = $remaining > 0
                 ? "Received {$receivedCount} document(s) under {$updated->transmittal_number}. {$remaining} document(s) remain pending delivery."
@@ -240,6 +249,7 @@ class TransmittalsPortal extends Component
 
         try {
             $service->receiveTransmittal($transmittal, $employeeId, $user->id);
+            $this->dismissLastCreatedTransmittal();
             $this->dispatch('sidebar-badges-updated');
             $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} received and logged. Remember to keep 1 signed copy and return 1 signed copy to the forwarding officer.");
         } catch (\Exception $e) {

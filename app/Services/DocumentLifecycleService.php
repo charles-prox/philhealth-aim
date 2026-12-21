@@ -1115,14 +1115,14 @@ class DocumentLifecycleService
         }
 
         $safeName = time() . '_' . preg_replace('/[^A-Za-z0-9._\-]/', '_', $file->getClientOriginalName());
-        $path = $file->storeAs($targetDir, $safeName, 'secure_procurement');
+        $stored = app(FileCompressionService::class)->storeCompressed($file, $targetDir, $safeName, 'secure_procurement');
 
         return $folder->attachments()->create([
             'attachment_type' => $attachmentType,
-            'file_path' => $path,
+            'file_path' => $stored['path'],
             'original_name' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType() ?: 'application/pdf',
-            'file_size' => $file->getSize() ?: 0,
+            'file_size' => $stored['size'],
             'uploaded_by_employee_id' => $actorEmployeeId,
         ]);
     }

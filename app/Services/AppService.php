@@ -98,9 +98,10 @@ class AppService
             throw new \RuntimeException('Process Blocked: You must upload and parse the master APP CSV file before uploading the signed PDF scan.');
         }
 
-        // Securely store the file outside the public web root directory
+        // Securely store and compress the PDF outside the public web root directory
         $pdfFilename = "APP_{$fiscalYear}_" . time() . '.pdf';
-        $pdfPath = $pdfFile->storeAs('secure/app_scans', $pdfFilename, 'local');
+        $stored = app(FileCompressionService::class)->storeCompressed($pdfFile, 'secure/app_scans', $pdfFilename, 'local');
+        $pdfPath = $stored['path'];
 
         // Hard-lock the approval states
         $appHeader->update([

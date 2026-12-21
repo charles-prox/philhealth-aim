@@ -127,12 +127,14 @@ class ProcurementService
                 foreach ($stagedFiles as $index => $extraFile) {
                     $fileName = 'SUPPORTING_' . ($index + 1) . '_' . time() . '.' . $extraFile->getClientOriginalExtension();
 
-                    // Stream the user data straight to the private uploaded directory channel
-                    $storedPath = $extraFile->storeAs(
+                    // Stream and compress PDF/image before saving to private uploaded directory
+                    $stored = app(FileCompressionService::class)->storeCompressed(
+                        $extraFile,
                         "{$folderName}/uploaded",
                         $fileName,
                         'secure_procurement'
                     );
+                    $storedPath = $stored['path'];
 
                     $customName = trim($stagedFileNames[$index]);
                     $extension = $extraFile->getClientOriginalExtension();
@@ -146,7 +148,7 @@ class ProcurementService
                         'file_path' => $storedPath,
                         'original_name' => $customName,
                         'mime_type' => $extraFile->getMimeType(),
-                        'file_size' => $extraFile->getSize(),
+                        'file_size' => $stored['size'],
                         'uploaded_by_employee_id' => $employeeId,
                     ]);
                 }
@@ -346,11 +348,13 @@ class ProcurementService
                         $extension = $extraFile->getClientOriginalExtension();
                         $fileName = 'SUPPORTING_' . ($index + 1) . '_' . time() . '.' . $extension;
 
-                        $storedPath = $extraFile->storeAs(
+                        $stored = app(FileCompressionService::class)->storeCompressed(
+                            $extraFile,
                             "{$folderName}/uploaded",
                             $fileName,
                             'secure_procurement'
                         );
+                        $storedPath = $stored['path'];
 
                         $customName = trim((string) ($stagedFileNames[$index] ?? ''));
                         if ($customName === '') {
@@ -365,7 +369,7 @@ class ProcurementService
                             'file_path' => $storedPath,
                             'original_name' => $customName,
                             'mime_type' => $extraFile->getMimeType(),
-                            'file_size' => $extraFile->getSize(),
+                            'file_size' => $stored['size'],
                             'uploaded_by_employee_id' => $employeeId,
                         ]);
                     }

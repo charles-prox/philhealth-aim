@@ -206,7 +206,8 @@ new #[Layout('layouts.app')] class extends Component {
             if ($this->memoAttachment) {
                 $safeMemo = preg_replace('/[^A-Za-z0-9_\-]/', '_', $this->referenceMemo);
                 $filename = "realignment_{$safeMemo}_" . now()->timestamp . ".pdf";
-                $memoPath = $this->memoAttachment->storeAs('memos', $filename, 'public');
+                $storedMemo = app(\App\Services\FileCompressionService::class)->storeCompressed($this->memoAttachment, 'memos', $filename, 'public');
+                $memoPath = $storedMemo['path'];
             }
 
             // 4. Determine target clone

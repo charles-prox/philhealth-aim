@@ -518,16 +518,21 @@ class CanvassAndAocWorkspace extends Component
                 $safeSupplier = preg_replace('/[^A-Za-z0-9\-]/', '_', $supplier->name);
                 $ext = strtolower($this->scannedRfqFile->getClientOriginalExtension() ?: 'pdf');
                 $filename = "RFQ_{$safeSupplier}_" . time() . ".{$ext}";
-                $storedPath = $this->scannedRfqFile->storeAs("{$folderDir}/rfqs", $filename, 'secure_procurement');
+                $stored = app(\App\Services\FileCompressionService::class)->storeCompressed(
+                    $this->scannedRfqFile,
+                    "{$folderDir}/rfqs",
+                    $filename,
+                    'secure_procurement'
+                );
+                $storedPath = $stored['path'];
 
-                $disk = Storage::disk('secure_procurement');
                 $attachment = ProcurementAttachment::create([
                     'procurement_folder_id' => $this->folder->id,
                     'attachment_type' => 'RFQ_BID_SCAN',
                     'file_path' => $storedPath,
                     'original_name' => $this->scannedRfqFile->getClientOriginalName() ?: $filename,
                     'mime_type' => $this->scannedRfqFile->getMimeType() ?: 'application/pdf',
-                    'file_size' => $disk->exists($storedPath) ? $disk->size($storedPath) : 0,
+                    'file_size' => $stored['size'],
                     'uploaded_by_employee_id' => $user->employee_id ?: ($this->folder->requested_by_id ?: 1),
                 ]);
 

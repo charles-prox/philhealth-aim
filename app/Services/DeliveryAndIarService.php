@@ -192,14 +192,15 @@ class DeliveryAndIarService
         if (!$isFood && $drFile) {
             $ext = strtolower($drFile->getClientOriginalExtension() ?: 'pdf');
             $drFilename = "DR_{$po->po_number}_" . now()->format('YmdHis') . ".{$ext}";
-            $drPath = $drFile->storeAs("{$folderDir}/delivery", $drFilename, 'secure_procurement');
+            $drStored = app(FileCompressionService::class)->storeCompressed($drFile, "{$folderDir}/delivery", $drFilename, 'secure_procurement');
+            $drPath = $drStored['path'];
 
             $folder->attachments()->create([
                 'attachment_type' => 'DELIVERY_RECEIPT',
                 'original_name' => $drFile->getClientOriginalName() ?: $drFilename,
                 'file_path' => $drPath,
                 'mime_type' => $drFile->getMimeType() ?: 'application/pdf',
-                'file_size' => $drFile->getSize() ?: 0,
+                'file_size' => $drStored['size'],
                 'uploaded_by_employee_id' => $actor->employee_id,
             ]);
         }
@@ -208,14 +209,15 @@ class DeliveryAndIarService
         if ($siFile) {
             $ext = strtolower($siFile->getClientOriginalExtension() ?: 'pdf');
             $siFilename = "SI_{$po->po_number}_" . now()->format('YmdHis') . ".{$ext}";
-            $siPath = $siFile->storeAs("{$folderDir}/delivery", $siFilename, 'secure_procurement');
+            $siStored = app(FileCompressionService::class)->storeCompressed($siFile, "{$folderDir}/delivery", $siFilename, 'secure_procurement');
+            $siPath = $siStored['path'];
 
             $folder->attachments()->create([
                 'attachment_type' => 'SALES_INVOICE',
                 'original_name' => $siFile->getClientOriginalName() ?: $siFilename,
                 'file_path' => $siPath,
                 'mime_type' => $siFile->getMimeType() ?: 'application/pdf',
-                'file_size' => $siFile->getSize() ?: 0,
+                'file_size' => $siStored['size'],
                 'uploaded_by_employee_id' => $actor->employee_id,
             ]);
         }

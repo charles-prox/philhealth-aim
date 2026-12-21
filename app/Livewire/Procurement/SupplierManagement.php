@@ -189,7 +189,13 @@ class SupplierManagement extends Component
                 $file = $this->{$prop};
                 if ($file) {
                     $filename = str_replace('_path', '', $column) . '_' . time() . '.pdf';
-                    $storedPath = $file->storeAs("suppliers/{$supplier->id}", $filename, 'secure_procurement');
+                    $stored = app(\App\Services\FileCompressionService::class)->storeCompressed(
+                        $file,
+                        "suppliers/{$supplier->id}",
+                        $filename,
+                        'secure_procurement'
+                    );
+                    $storedPath = $stored['path'];
 
                     $oldPath = $supplier->{$column};
                     if ($oldPath && $oldPath !== $storedPath && $disk->exists($oldPath)) {

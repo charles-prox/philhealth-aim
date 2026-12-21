@@ -19,11 +19,21 @@
                     </p>
                 </div>
             </div>
-            <a href="{{ route('procurement.transmittal.pdf', $lastCreatedTransmittalId) }}" target="_blank"
-               class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all">
-                <x-icon name="print" class="text-[18px]" />
-                <span>Print Transmittal (2 Copies)</span>
-            </a>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('procurement.transmittal.pdf', $lastCreatedTransmittalId) }}"
+                   target="_blank"
+                   wire:click="dismissLastCreatedTransmittal"
+                   class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-all">
+                    <x-icon name="print" class="text-[18px]" />
+                    <span>Print Transmittal (2 Copies)</span>
+                </a>
+                <button type="button"
+                        wire:click="dismissLastCreatedTransmittal"
+                        title="Dismiss reminder"
+                        class="p-2 rounded-lg text-[#43474f] hover:text-[#001e40] hover:bg-blue-100 transition-colors">
+                    <x-icon name="close" class="text-[18px]" />
+                </button>
+            </div>
         </div>
     @endif
 

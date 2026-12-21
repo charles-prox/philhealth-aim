@@ -131,8 +131,27 @@ new class extends Component
             <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
                 <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Procurement</p>
             </div>
+            @php
+                $gsuInboxCount = \App\Models\ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->count();
+                $gsuActionCount = \App\Models\ProcurementFolder::whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'AWARDED', 'PENDING_CANCELLATION'])
+                    ->where(function ($q) {
+                        $q->whereNull('request_type')
+                            ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+                    })
+                    ->count();
+            @endphp
             <x-sidebar-link :href="route('procurement.admin')" :active="request()->routeIs('procurement.admin')" icon="admin_panel_settings">
-                GSU Procurement Desk
+                <span class="flex items-center justify-between w-full gap-1.5">
+                    <span x-show="!sidebarCollapsed">GSU Procurement Desk</span>
+                    <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
+                        @if($gsuInboxCount > 0)
+                            <span title="{{ $gsuInboxCount }} PR(s) in GSU Inbox awaiting checklist & PR numbering" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuInboxCount }}</span>
+                        @endif
+                        @if($gsuActionCount > 0)
+                            <span title="{{ $gsuActionCount }} post-approval / PO issuance / cancellation task(s)" class="bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuActionCount }}</span>
+                        @endif
+                    </span>
+                </span>
             </x-sidebar-link>
             <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
                 Procurement Portal
