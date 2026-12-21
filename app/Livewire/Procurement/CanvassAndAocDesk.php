@@ -16,6 +16,18 @@ class CanvassAndAocDesk extends Component
 
     public string $officeFilter = 'all';
 
+    public ?string $viewingRfqFolderId = null;
+
+    public function openRfqSummaryModal(string $folderId): void
+    {
+        $this->viewingRfqFolderId = $folderId;
+    }
+
+    public function closeRfqSummaryModal(): void
+    {
+        $this->viewingRfqFolderId = null;
+    }
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -74,10 +86,22 @@ class CanvassAndAocDesk extends Component
             'awarded' => (clone $finalizedBaseQuery)->count(),
         ];
 
+        $viewingRfqFolder = $this->viewingRfqFolderId
+            ? ProcurementFolder::with([
+                'office',
+                'prItems',
+                'quotations.supplier',
+                'quotations.items',
+                'quotations.scannedRfqAttachment',
+                'quotations.recordedByEmployee',
+            ])->find($this->viewingRfqFolderId)
+            : null;
+
         return view('livewire.procurement.canvass-and-aoc-desk', [
             'folders' => $folders,
             'stats' => $stats,
             'offices' => Office::orderBy('name')->get(['id', 'name', 'acronym']),
+            'viewingRfqFolder' => $viewingRfqFolder,
         ]);
     }
 }
