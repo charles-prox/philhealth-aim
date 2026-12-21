@@ -195,6 +195,12 @@
                                                                     <span>Record RFQ / Canvass</span>
                                                                 </a>
                                                             @endif
+                                                            @if(auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer']) && $folder->requiresPoJo() && !in_array($folder->status, ['PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true))
+                                                                <button wire:click="openReserveOrderModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50 rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="lock_clock" class="text-[18px]" />
+                                                                    <span>Reserve {{ $folder->order_document_type }} Number</span>
+                                                                </button>
+                                                            @endif
                                                         @endif
 
                                                         {{-- Audit Log History --}}

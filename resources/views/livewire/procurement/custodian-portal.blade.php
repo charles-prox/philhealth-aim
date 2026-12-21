@@ -36,9 +36,12 @@ new #[Layout('layouts.app')] class extends Component
     public bool $isCreatingPr = false;
     public ?string $successMessage = null;
 
-    // Lifecycle Notice Modals (Postponement & Stage-Gated Cancellation)
+    // Lifecycle Notice Modals (Postponement, Stage-Gated Cancellation & PO/JO Reservation)
     public bool $showPostponeModal = false;
     public bool $showCancelLifecycleModal = false;
+    public bool $showReserveOrderModal = false;
+    public string $reservePreviewNumber = '';
+    public string $reserveOrderType = 'PO';
     public ?string $lifecycleFolderId = null;
     public array $postponeEventDates = [];
     public string $lifecycleReason = '';
@@ -341,11 +344,50 @@ new #[Layout('layouts.app')] class extends Component
     {
         $this->showPostponeModal = false;
         $this->showCancelLifecycleModal = false;
+        $this->showReserveOrderModal = false;
+        $this->reservePreviewNumber = '';
         $this->lifecycleFolderId = null;
         $this->postponeEventDates = [];
         $this->lifecycleReason = '';
         $this->lifecycleFile = null;
         $this->resetValidation();
+    }
+
+    public function openReserveOrderModal(string $folderId): void
+    {
+        if (!auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer'])) {
+            abort(403, 'Only the Procurement Officer or System Admin can reserve PO/JO numbers.');
+        }
+
+        $folder = ProcurementFolder::with('purchaseOrders')->findOrFail($folderId);
+        $this->resetValidation();
+        $this->lifecycleFolderId = $folder->id;
+        $this->reserveOrderType = $folder->order_document_type;
+        $this->reservePreviewNumber = \App\Models\PurchaseOrder::generateNextOrderNumber($this->reserveOrderType);
+        $this->lifecycleReason = $folder->is_event && $folder->event_start_date
+            ? 'Imminent event on ' . $folder->event_start_date->format('M d, Y') . ' — reserving ' . $this->reserveOrderType . ' number ahead of formal approval/issuance.'
+            : '';
+        $this->showPostponeModal = false;
+        $this->showCancelLifecycleModal = false;
+        $this->showReserveOrderModal = true;
+    }
+
+    public function submitReserveOrder(\App\Services\DocumentLifecycleService $service): void
+    {
+        $this->validate([
+            'lifecycleReason' => 'required|string|max:1000',
+        ], [
+            'lifecycleReason.required' => 'Please enter a brief justification for reserving this PO/JO number.',
+        ]);
+
+        try {
+            $folder = ProcurementFolder::findOrFail($this->lifecycleFolderId);
+            $po = $service->reserveOrderNumber($folder, auth()->user(), $this->lifecycleReason, $this->reserveOrderType);
+            $this->closeLifecycleModals();
+            $this->successMessage = "{$po->order_type} Number {$po->po_number} reserved and locked for this PR. Subsequent PO/JO generations will skip this number until formal issuance.";
+        } catch (\Throwable $e) {
+            $this->addError('lifecycleReason', $e->getMessage());
+        }
     }
 
     public function submitPostponement(\App\Services\DocumentLifecycleService $service): void

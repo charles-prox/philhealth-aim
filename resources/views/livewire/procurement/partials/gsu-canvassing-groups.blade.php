@@ -108,6 +108,15 @@
                                                             <span>RFQs &amp; AOC</span>
                                                         </a>
 
+                                                        @if ($folder->requiresPoJo() && !$folder->purchaseOrders->contains(fn ($po) => $po->isReserved() || $po->isIssued()))
+                                                            <button type="button"
+                                                                    wire:click="openReserveOrderModal('{{ $folder->id }}')"
+                                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold transition-colors">
+                                                                <x-icon name="lock_clock" class="text-[14px]" />
+                                                                <span>Reserve {{ $folder->order_document_type }}</span>
+                                                            </button>
+                                                        @endif
+
                                                         @if ($isLhio && $rfqCount < 3 && $folder->status === 'APPROVED')
                                                             <button type="button"
                                                                     wire:click="markAwaitingRfqs('{{ $folder->id }}')"
