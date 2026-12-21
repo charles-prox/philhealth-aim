@@ -105,7 +105,7 @@
                                                            wire:navigate
                                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#c3c6d1] bg-white hover:bg-[#eeedf2] text-[#001e40] text-[11px] font-bold transition-colors">
                                                             <x-icon name="gavel" class="text-[14px]" />
-                                                            <span>RFQs &amp; AOC</span>
+                                                            <span>{{ auth()->user()->canBuildAoc() ? 'RFQs & AOC' : 'Record RFQs' }}</span>
                                                         </a>
 
                                                         @if ($folder->requiresPoJo() && !$folder->purchaseOrders->contains(fn ($po) => $po->isReserved() || $po->isIssued()))

@@ -206,7 +206,7 @@
                         $officerLinks[] = ['icon' => 'inbox', 'label' => 'GSU Procurement Desk', 'sub' => $gsuPendingCount > 0 ? "{$gsuPendingCount} PRs awaiting GSU verification" : 'Verify checklists & assign PR numbers', 'route' => 'procurement.admin', 'color' => 'bg-cyan-50 text-cyan-800'];
                     }
                     if (auth()->user()->canBuildAoc()) {
-                        $officerLinks[] = ['icon' => 'gavel', 'label' => 'Canvassing & AOC', 'sub' => 'Compile RFQs & finalize AOCs', 'route' => 'procurement.canvassing', 'color' => 'bg-indigo-50 text-indigo-800'];
+                        $officerLinks[] = ['icon' => 'gavel', 'label' => $user->canBuildAoc() ? 'Canvassing & AOC' : 'Canvassing', 'sub' => $user->canBuildAoc() ? 'Compile RFQs & finalize AOCs' : 'Record supplier RFQs', 'route' => 'procurement.canvassing', 'color' => 'bg-indigo-50 text-indigo-800'];
                     }
                     if (auth()->user()->hasRole('CU Admin Officer')) {
                         $officerLinks[] = ['icon' => 'approval', 'label' => 'CU Admin Officer Desk', 'sub' => $cuPendingCount > 0 ? "{$cuPendingCount} PRs awaiting CU stamp" : 'Stamp account codes before Budget review', 'route' => 'procurement.cu-desk', 'color' => 'bg-teal-50 text-teal-800'];

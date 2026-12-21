@@ -191,7 +191,7 @@ new class extends Component
                 @endphp
                 <x-sidebar-link :href="route('procurement.canvassing')" :active="request()->routeIs('procurement.canvass*')" icon="gavel">
                     <span class="flex items-center justify-between w-full">
-                        <span x-show="!sidebarCollapsed">Canvassing &amp; AOC</span>
+                        <span x-show="!sidebarCollapsed">{{ $navUser->canBuildAoc() ? 'Canvassing & AOC' : 'Canvassing' }}</span>
                         @if($canvassingPendingCount > 0)
                             <span class="ml-auto bg-[#001e40] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $canvassingPendingCount }}</span>
                         @endif
