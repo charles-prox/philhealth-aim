@@ -70,13 +70,13 @@ export default {
             },
             fontFamily: {
                 sans: ['Inter', ...defaultTheme.fontFamily.sans],
-                "body-lg": ["Inter"],
-                "table-data": ["Inter"],
-                "body-md": ["Inter"],
-                "badge": ["Inter"],
-                "h1": ["Inter"],
-                "h2": ["Inter"],
-                "label-sm": ["Inter"]
+                "body-lg": ['Inter', ...defaultTheme.fontFamily.sans],
+                "table-data": ['Inter', ...defaultTheme.fontFamily.sans],
+                "body-md": ['Inter', ...defaultTheme.fontFamily.sans],
+                "badge": ['Inter', ...defaultTheme.fontFamily.sans],
+                "h1": ['Inter', ...defaultTheme.fontFamily.sans],
+                "h2": ['Inter', ...defaultTheme.fontFamily.sans],
+                "label-sm": ['Inter', ...defaultTheme.fontFamily.sans]
             },
             borderRadius: {
                 "DEFAULT": "0.125rem",

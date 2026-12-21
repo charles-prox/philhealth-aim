@@ -8,6 +8,7 @@
         <title>{{ config('app.name', 'PhilHealth AIM') }} - Secure Login</title>
 
         <!-- Fonts, Icons & Images are loaded 100% locally from public/fonts/, public/icons/, and public/images/ -->
+        @include('layouts.partials.local-fonts')
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
