@@ -529,6 +529,87 @@
                     </x-alert>
                 @endif
 
+                {{-- Approved AOC Order Assignment & Amendment Controls --}}
+                @if ($folder->aoc_signed_at)
+                    <div class="p-4 rounded-xl border {{ $isAocApproved ? 'bg-emerald-50/70 border-emerald-300' : 'bg-blue-50/70 border-blue-200' }} space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#001e40] flex items-center gap-1.5">
+                                    <x-icon name="verified_user" class="text-[16px] text-emerald-700" />
+                                    <span>{{ $isAocApproved ? 'Approved AOC — Awarded Suppliers & Order Generation' : 'Signed AOC Summary (Pending Approval)' }}</span>
+                                </h4>
+                                <p class="text-[11px] text-[#43474f] mt-0.5">
+                                    @if ($isAocApproved)
+                                        PO / JO / APR orders generated from this PR are strictly locked to the AOC winning supplier(s) and pricing below. To change a supplier or price, amend the AOC first.
+                                    @else
+                                        Once GSU Head and ASS Head approve this AOC, PO or JO orders can be generated directly for the awarded supplier(s).
+                                    @endif
+                                </p>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                @if ($canManageApr)
+                                    <button type="button"
+                                            wire:click="$set('activeTab', 'apr')"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40]">
+                                        <x-icon name="assignment" class="text-[15px]" />
+                                        <span>PS-DBM APR</span>
+                                    </button>
+                                @endif
+                                @if ($canAmendAoc)
+                                    <x-secondary-button type="button" size="sm" icon="edit_note" wire:click="openAmendAocModal">
+                                        Amend AOC
+                                    </x-secondary-button>
+                                @endif
+                            </div>
+                        </div>
+
+                        @if ($winningAwards->isNotEmpty())
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                @foreach ($winningAwards as $supId => $award)
+                                    @php
+                                        $existingOrder = $award['existing_order'];
+                                        $recType = $folder->order_document_type;
+                                    @endphp
+                                    <div class="p-3 rounded-lg bg-white border border-[#c3c6d1] flex flex-wrap items-center justify-between gap-2.5">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-bold text-[#001e40] truncate">{{ $award['supplier']->name }}</p>
+                                            <p class="text-[11px] text-[#43474f]">
+                                                {{ $award['items']->count() }} {{ \Illuminate\Support\Str::plural('item', $award['items']->count()) }}
+                                                · Awarded: <strong class="font-mono text-[#001e40]">₱{{ number_format((float) $award['total'], 2) }}</strong>
+                                            </p>
+                                        </div>
+
+                                        @if ($existingOrder)
+                                            <a href="{{ route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $existingOrder->id]) }}"
+                                               target="_blank"
+                                               class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100">
+                                                <x-icon name="print" class="text-[14px]" />
+                                                <span>{{ $existingOrder->order_type }} {{ $existingOrder->po_number }}</span>
+                                            </a>
+                                        @elseif ($isAocApproved && $isProcurementOfficer)
+                                            <div class="flex items-center gap-1.5">
+                                                <a href="{{ route('procurement.purchase-orders', ['create_folder' => $folder->id, 'create_supplier' => $supId]) }}"
+                                                   wire:navigate
+                                                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors {{ $recType === 'PO' ? 'bg-[#001e40] text-white hover:bg-[#1f477b]' : 'bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40]' }}">
+                                                    <x-icon name="receipt_long" class="text-[14px]" />
+                                                    <span>Generate PO</span>
+                                                </a>
+                                                <a href="{{ route('procurement.job-orders', ['create_folder' => $folder->id, 'create_supplier' => $supId]) }}"
+                                                   wire:navigate
+                                                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors {{ $recType === 'JO' ? 'bg-[#001e40] text-white hover:bg-[#1f477b]' : 'bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40]' }}">
+                                                    <x-icon name="assignment" class="text-[14px]" />
+                                                    <span>Generate JO</span>
+                                                </a>
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
                 {{-- AOC Metadata Header --}}
                 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 p-4 rounded-xl bg-[#f9f9fe] border border-[#c3c6d1]">
                     <div>
@@ -701,4 +782,53 @@
             </div>
         @endif
     </div>
+
+    {{-- Modal: Amend Signed/Approved AOC --}}
+    @if ($showAmendAocModal)
+        @teleport('body')
+            <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+                 wire:click.self="closeAmendAocModal"
+                 @keydown.escape.window="$wire.closeAmendAocModal()">
+                <div class="bg-white border border-[#c3c6d1] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden aim-scale-in">
+                    <div class="p-5 border-b border-[#c3c6d1] bg-gradient-to-r from-[#001e40] to-[#1f477b] text-white flex items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-sm font-bold flex items-center gap-2">
+                                <x-icon name="edit_note" class="text-[20px]" />
+                                <span>Amend Abstract of Canvass ({{ $folder->aoc_number ?: 'AOC' }})</span>
+                            </h3>
+                            <p class="text-[11px] text-white/80 mt-0.5">Reopen AOC to change winning supplier, item awards, or quotation pricing.</p>
+                        </div>
+                        <button type="button" wire:click="closeAmendAocModal" class="p-1 rounded-lg text-white/80 hover:text-white">
+                            <x-icon name="close" class="text-[20px]" />
+                        </button>
+                    </div>
+                    <form wire:submit.prevent="confirmAmendAoc" class="p-5 space-y-4">
+                        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                            <p class="font-bold flex items-center gap-1.5">
+                                <x-icon name="warning" class="text-[16px]" />
+                                <span>Important Amendment Effects</span>
+                            </p>
+                            <p class="text-[11px]">
+                                Amending the AOC reopens it to <strong>For AOC</strong>, cancels any unapproved draft PO/JO generated from the old AOC, and requires the Regional Canvasser to re-sign and route the updated AOC through GSU Head → ASS Head before issuing a new PO/JO.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#001e40] mb-1">Reason for Amending AOC <span class="text-[#ba1a1a]">*</span></label>
+                            <textarea rows="3"
+                                      wire:model="amendAocReason"
+                                      placeholder="Explain why the winning supplier, awarded items, or quotation details need to be amended..."
+                                      class="w-full px-3 py-2 text-xs border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]"></textarea>
+                            @error('amendAocReason') <p class="text-[11px] text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#eeedf2]">
+                            <x-secondary-button type="button" wire:click="closeAmendAocModal">Cancel</x-secondary-button>
+                            <x-primary-button type="submit" icon="edit_note">Reopen AOC for Amendment</x-primary-button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endteleport
+    @endif
 </div>

@@ -119,12 +119,20 @@
                                                        size="sm"
                                                        tooltip="Print Abstract of Canvass (PDF)" />
                                     @endif
-                                    <x-icon-button href="{{ route('procurement.canvass', $folder->id) }}"
+                                    @if ($folder->status === 'AWARDED' && auth()->user()->hasRole('Procurement Officer') && $folder->requiresPoJo())
+                                        <x-icon-button href="{{ route($folder->order_document_type === 'JO' ? 'procurement.job-orders' : 'procurement.purchase-orders', ['create_folder' => $folder->id]) }}"
+                                                       wire:navigate
+                                                       icon="receipt_long"
+                                                       variant="success-ghost"
+                                                       size="sm"
+                                                       tooltip="Generate {{ $folder->order_document_type }} from Approved AOC" />
+                                    @endif
+                                    <x-icon-button href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => $folder->aoc_signed_at ? 'aoc' : 'rfqs']) }}"
                                                    wire:navigate
                                                    :icon="$folder->aoc_signed_at ? 'visibility' : 'gavel'"
                                                    variant="primary"
                                                    size="sm"
-                                                   :tooltip="$folder->aoc_signed_at ? 'View Canvass & AOC' : 'Open Canvass & AOC Workspace'" />
+                                                   :tooltip="$folder->aoc_signed_at ? 'View / Amend AOC & Assign Order' : 'Open Canvass & AOC Workspace'" />
                                 </div>
                             </td>
                         </tr>

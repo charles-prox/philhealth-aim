@@ -67,6 +67,11 @@ class CanvassAndAocWorkspace extends Component
 
     public array $overrideReasons = [];
 
+    // Amend AOC Modal state
+    public bool $showAmendAocModal = false;
+
+    public string $amendAocReason = '';
+
     // PS-DBM Agency Procurement Request (APR) State (Common-Use Supplies & Equipment)
     public string $aprControlNo = '';
 
@@ -91,6 +96,7 @@ class CanvassAndAocWorkspace extends Component
             'quotations.items',
             'quotations.scannedRfqAttachment',
             'quotations.recordedByEmployee',
+            'purchaseOrders',
             'requestedBy',
             'creator.employee',
             'aocSignedBy',
@@ -106,7 +112,8 @@ class CanvassAndAocWorkspace extends Component
         }
 
         $canBuildAoc = $this->folder->canUserFinalizeAoc(auth()->user());
-        $canAccessAoc = $canBuildAoc && $this->folder->isPrApprovedForAoc() && $this->folder->isReceivedByRegionalCanvasser();
+        $isSignedAoc = !is_null($this->folder->aoc_signed_at);
+        $canAccessAoc = $isSignedAoc || ($canBuildAoc && $this->folder->isPrApprovedForAoc() && $this->folder->isReceivedByRegionalCanvasser());
         $canManageApr = $this->folder->canUserManageApr(auth()->user());
 
         if (!in_array($this->activeTab, ['rfqs', 'aoc', 'apr'], true)) {
@@ -837,12 +844,152 @@ class CanvassAndAocWorkspace extends Component
         ]);
     }
 
+    public function canAmendApprovedAoc(): bool
+    {
+        if (is_null($this->folder->aoc_signed_at)) {
+            return false;
+        }
+
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('Procurement Officer') && !$this->folder->canUserFinalizeAoc($user))) {
+            return false;
+        }
+
+        $this->folder->loadMissing('purchaseOrders');
+
+        return !$this->folder->purchaseOrders->contains(function (\App\Models\PurchaseOrder $po) {
+            if ($po->isCancelled()) {
+                return false;
+            }
+
+            return $po->isPoApprovedForDelivery()
+                || in_array($po->delivery_status, ['SERVED_TO_SUPPLIER', 'PARTIALLY_DELIVERED', 'DELIVERED'], true);
+        });
+    }
+
+    public function openAmendAocModal(): void
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('Procurement Officer') && !$this->folder->canUserFinalizeAoc($user))) {
+            abort(403, 'Only the Regional Canvasser, System Admin, or Procurement Officer may amend an Abstract of Canvass.');
+        }
+
+        if (!$this->canAmendApprovedAoc()) {
+            $this->dispatch('toast', type: 'error', message: 'Cannot amend AOC because a resulting PO/JO has already been approved by the RVP or served/delivered.');
+
+            return;
+        }
+
+        $this->resetErrorBag('amendAocReason');
+        $this->amendAocReason = '';
+        $this->showAmendAocModal = true;
+    }
+
+    public function closeAmendAocModal(): void
+    {
+        $this->showAmendAocModal = false;
+        $this->amendAocReason = '';
+        $this->resetErrorBag('amendAocReason');
+    }
+
+    public function confirmAmendAoc(): void
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('Procurement Officer') && !$this->folder->canUserFinalizeAoc($user))) {
+            abort(403);
+        }
+
+        if (!$this->canAmendApprovedAoc()) {
+            $this->dispatch('toast', type: 'error', message: 'Cannot amend AOC because a resulting PO/JO has already been approved by the RVP or served/delivered.');
+            $this->closeAmendAocModal();
+
+            return;
+        }
+
+        $this->validate([
+            'amendAocReason' => 'required|string|min:10|max:1000',
+        ], [
+            'amendAocReason.required' => 'Please state why the Abstract of Canvass must be amended.',
+            'amendAocReason.min' => 'Please provide a clear amendment explanation (at least 10 characters).',
+        ]);
+
+        $actorEmpId = $user->employee_id ?: ($this->folder->requested_by_id ?: 1);
+        $reason = trim($this->amendAocReason);
+        $voidedPos = [];
+
+        DB::transaction(function () use ($actorEmpId, $reason, &$voidedPos): void {
+            $folder = ProcurementFolder::lockForUpdate()
+                ->with(['purchaseOrders'])
+                ->findOrFail($this->folder->id);
+
+            foreach ($folder->purchaseOrders as $po) {
+                if ($po->isIssued() && !$po->isPoApprovedForDelivery()) {
+                    $po->update([
+                        'status' => 'CANCELLED',
+                        'routing_status' => 'CANCELLED',
+                        'cancelled_at' => now(),
+                        'cancelled_by_id' => $actorEmpId,
+                        'cancellation_reason' => "Voided due to AOC amendment: {$reason}",
+                        'current_signatory_id' => null,
+                    ]);
+
+                    ApprovalTask::where('document_type', \App\Models\PurchaseOrder::class)
+                        ->where('document_id', $po->id)
+                        ->where('status', 'PENDING')
+                        ->update(['status' => 'REJECTED']);
+
+                    $voidedPos[] = $po->po_number;
+                }
+            }
+
+            ApprovalTask::where('document_type', ProcurementFolder::class)
+                ->where('document_id', $folder->id)
+                ->where('status', 'PENDING')
+                ->where('document_label', 'like', '%Abstract of Canvass%')
+                ->update(['status' => 'REJECTED']);
+
+            $prevAoc = $folder->aoc_number ?: 'N/A';
+
+            $folder->update([
+                'aoc_signed_at' => null,
+                'aoc_signed_by_id' => null,
+                'aoc_gsu_signed_at' => null,
+                'aoc_gsu_signed_by_id' => null,
+                'aoc_ass_signed_at' => null,
+                'aoc_ass_signed_by_id' => null,
+                'aoc_returned_to_procurement_at' => null,
+                'current_signatory_id' => null,
+                'status' => 'FOR_AOC',
+                'rfq_status' => 'FOR_AOC_AMENDMENT',
+            ]);
+
+            $voidedNote = !empty($voidedPos)
+                ? ' Voided unapproved order(s): ' . implode(', ', $voidedPos) . '.'
+                : '';
+
+            ProcurementLog::create([
+                'procurement_folder_id' => $folder->id,
+                'action' => 'AOC_AMENDED_REOPENED',
+                'actor_id' => $actorEmpId,
+                'remarks' => "AOC ({$prevAoc}) reopened for amendment — Reason: {$reason}.{$voidedNote} Re-signing and GSU Head → ASS Head re-approval required before PO/JO issuance.",
+            ]);
+        });
+
+        $this->folder = $this->folder->fresh(['purchaseOrders']);
+        $this->syncAocStateFromFolder();
+        $this->closeAmendAocModal();
+        $this->activeTab = $this->folder->canUserFinalizeAoc($user) ? 'aoc' : 'rfqs';
+        $this->dispatch('sidebar-badges-updated');
+        $this->dispatch('toast', type: 'success', message: 'AOC reopened for amendment. Regional Canvasser may now update winning suppliers/bids and re-sign for approval.');
+    }
+
     public function updatedActiveTab(string $value): void
     {
         if ($value === 'aoc') {
-            $canAccessAoc = $this->folder->canUserFinalizeAoc(auth()->user())
-                && $this->folder->isPrApprovedForAoc()
-                && $this->folder->isReceivedByRegionalCanvasser();
+            $canAccessAoc = !is_null($this->folder->aoc_signed_at)
+                || ($this->folder->canUserFinalizeAoc(auth()->user())
+                    && $this->folder->isPrApprovedForAoc()
+                    && $this->folder->isReceivedByRegionalCanvasser());
 
             if (!$canAccessAoc) {
                 $this->activeTab = 'rfqs';
@@ -859,6 +1006,7 @@ class CanvassAndAocWorkspace extends Component
             'quotations.items',
             'quotations.scannedRfqAttachment',
             'quotations.recordedByEmployee',
+            'purchaseOrders.supplier',
             'aocSignedBy',
             'transmittals',
         ]);
@@ -883,7 +1031,7 @@ class CanvassAndAocWorkspace extends Component
         $canFinalizeAoc = $this->folder->canUserFinalizeAoc(auth()->user());
         $isPrApproved = $this->folder->isPrApprovedForAoc();
         $isReceivedByRegionalCanvasser = $this->folder->isReceivedByRegionalCanvasser();
-        $canAccessAoc = $canFinalizeAoc && $isPrApproved && $isReceivedByRegionalCanvasser;
+        $canAccessAoc = !is_null($this->folder->aoc_signed_at) || ($canFinalizeAoc && $isPrApproved && $isReceivedByRegionalCanvasser);
 
         $editingQuotationHasScan = $this->editingQuotationId
             ? (bool) $this->folder->quotations->firstWhere('id', $this->editingQuotationId)?->scanned_rfq_attachment_id
@@ -900,6 +1048,10 @@ class CanvassAndAocWorkspace extends Component
             'isPrApproved' => $isPrApproved,
             'isReceivedByRegionalCanvasser' => $isReceivedByRegionalCanvasser,
             'editingQuotationHasScan' => $editingQuotationHasScan,
+            'winningAwards' => $this->folder->winningSupplierAwards(),
+            'canAmendAoc' => $this->canAmendApprovedAoc(),
+            'isProcurementOfficer' => (bool) auth()->user()?->hasRole('Procurement Officer'),
+            'isAocApproved' => in_array($this->folder->status, ['AWARDED', 'PO_RELEASED'], true),
         ]);
     }
 }

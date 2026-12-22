@@ -40,6 +40,12 @@ class OrderManagementPortal extends Component
 
     public ?string $errorMessage = null;
 
+    #[Url(as: 'create_folder')]
+    public ?string $createFolder = null;
+
+    #[Url(as: 'create_supplier')]
+    public ?string $createSupplier = null;
+
     // PO / JO Creation & Edit Wizard state (Procurement Officer only)
     public bool $isCreatingOrEditingOrder = false;
 
@@ -111,6 +117,14 @@ class OrderManagementPortal extends Component
 
         if (Cache::add('aim_po_delivery_alert_scan', true, now()->addMinutes(15))) {
             $deliveryService->checkAndSendDeliveryAlerts();
+        }
+
+        if ($this->createFolder && $this->canManageOrders()) {
+            $folderId = $this->createFolder;
+            $supplierId = $this->createSupplier;
+            $this->createFolder = null;
+            $this->createSupplier = null;
+            $this->launchCreateWizard($folderId, $supplierId);
         }
     }
 
@@ -237,6 +251,21 @@ class OrderManagementPortal extends Component
 
         if (!in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
             $this->errorMessage = "{$this->orderType} can only be created after the Abstract of Canvass (AOC) is approved and returned to Procurement.";
+            $this->showCreateSelectModal = false;
+
+            return;
+        }
+
+        $awards = $folder->winningSupplierAwards();
+        if ($awards->isEmpty()) {
+            $this->errorMessage = "No AOC winning supplier found on this PR. Finalize and approve the Abstract of Canvass (AOC) first.";
+            $this->showCreateSelectModal = false;
+
+            return;
+        }
+
+        if ($supplierId !== null && $supplierId !== '' && !$awards->has((string) $supplierId)) {
+            $this->errorMessage = 'Selected supplier is not an awarded winner in the approved AOC. Amend the AOC first to change the winning supplier.';
             $this->showCreateSelectModal = false;
 
             return;
@@ -580,7 +609,7 @@ class OrderManagementPortal extends Component
 
                 $awards = $folder->winningSupplierAwards();
                 if ($awards->isEmpty()) {
-                    return $folder->purchaseOrders->where('status', 'ISSUED')->where('order_type', $this->orderType)->isEmpty();
+                    return false;
                 }
 
                 $issuedSupIds = $folder->purchaseOrders

@@ -9,6 +9,7 @@ use App\Services\DocumentLifecycleService;
 use App\Services\PoRoutingService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class PoJoCreationWizard extends Component
@@ -36,6 +37,7 @@ class PoJoCreationWizard extends Component
     public string $philgepsAwardRef = '';
 
     /** @var array<int, array<string, mixed>> */
+    #[Locked]
     public array $poItems = [];
 
     /** @var array<int, array<string, mixed>> */
@@ -74,6 +76,15 @@ class PoJoCreationWizard extends Component
             abort(422, 'This request type does not require a Purchase Order or Job Order.');
         }
 
+        if (!in_array($this->folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
+            abort(422, 'A Purchase Order or Job Order can only be generated after the Abstract of Canvass (AOC) has been approved.');
+        }
+
+        $awards = $this->folder->winningSupplierAwards();
+        if ($awards->isEmpty()) {
+            abort(422, 'No AOC winning supplier found. Finalize and approve the Abstract of Canvass (AOC) first.');
+        }
+
         $targetPo = $poId ? $this->folder->purchaseOrders->firstWhere('id', $poId) : null;
         if ($targetPo && $targetPo->isPoApprovedForDelivery()) {
             abort(403, 'Approved or delivered PO/JO records cannot be edited.');
@@ -88,64 +99,31 @@ class PoJoCreationWizard extends Component
         $this->purpose = (string) ($targetPo?->purpose ?: ($this->folder->overall_purpose ?? ''));
         $this->philgepsAwardRef = (string) ($targetPo?->philgeps_award_reference_number ?: ($this->folder->philgeps_award_reference_number ?? ''));
 
-        $awards = $this->folder->winningSupplierAwards();
-        $awardSupplierIds = $awards->keys()->map(fn ($id) => (string) $id)->all();
+        // Strictly use ONLY suppliers awarded in the approved Abstract of Canvass (AOC)
+        $this->availableSuppliers = $awards->map(fn ($award, $supId) => [
+            'supplier_id' => (string) $supId,
+            'name' => $award['supplier']->name,
+            'is_aoc_winner' => true,
+            'item_count' => $award['items']->count(),
+            'total' => (float) $award['total'],
+            'existing_po_id' => $award['existing_order']?->id,
+            'existing_po_number' => $award['existing_order']?->po_number,
+        ])->values()->all();
 
-        // Include winning AOC suppliers first, then other active RFQ suppliers on this folder
-        $rfqSuppliers = $this->folder->quotations
-            ->filter(fn ($q) => $q->isActive() && $q->supplier)
-            ->map(function ($q) use ($awards, $awardSupplierIds) {
-                $supId = (string) $q->supplier_id;
-                $award = $awards->get($supId);
-                $existingIssued = $this->folder->purchaseOrders
-                    ->first(fn ($po) => (string) $po->supplier_id === $supId && $po->isIssued());
+        $awardSuppliers = collect($this->availableSuppliers);
 
-                return [
-                    'supplier_id' => $supId,
-                    'name' => $q->supplier->name,
-                    'is_aoc_winner' => in_array($supId, $awardSupplierIds, true),
-                    'item_count' => $award ? $award['items']->count() : $this->folder->prItems->count(),
-                    'total' => $award ? (float) $award['total'] : (float) $q->total_bid_amount,
-                    'existing_po_id' => $existingIssued?->id,
-                    'existing_po_number' => $existingIssued?->po_number,
-                ];
-            })
-            ->unique('supplier_id')
-            ->sortByDesc('is_aoc_winner')
-            ->values();
-
-        // Fallback if AOC came directly from awarded PR items
-        if ($rfqSuppliers->isEmpty() && $awards->isNotEmpty()) {
-            $rfqSuppliers = $awards->map(fn ($award, $supId) => [
-                'supplier_id' => (string) $supId,
-                'name' => $award['supplier']->name,
-                'is_aoc_winner' => true,
-                'item_count' => $award['items']->count(),
-                'total' => (float) $award['total'],
-                'existing_po_id' => $award['existing_order']?->id,
-                'existing_po_number' => $award['existing_order']?->po_number,
-            ])->values();
+        if ($supplierId !== null && $supplierId !== '' && !$awards->has((string) $supplierId)) {
+            abort(422, 'Only suppliers awarded in the approved Abstract of Canvass (AOC) can receive a PO/JO. Amend the AOC first to change the winning supplier.');
         }
 
-        $this->availableSuppliers = $rfqSuppliers->all();
+        $pendingWinner = $awardSuppliers->first(fn ($s) => empty($s['existing_po_id']))
+            ?: $awardSuppliers->first();
 
-        $pendingWinner = $rfqSuppliers->first(fn ($s) => $s['is_aoc_winner'] && empty($s['existing_po_id']))
-            ?: $rfqSuppliers->first(fn ($s) => empty($s['existing_po_id']))
-            ?: $rfqSuppliers->first();
-
-        $chosenSupplierId = $supplierId
-            ?: ($targetPo?->supplier_id ? (string) $targetPo->supplier_id : '')
+        $chosenSupplierId = ($supplierId ?: null)
+            ?: ($targetPo?->supplier_id && $awards->has((string) $targetPo->supplier_id) ? (string) $targetPo->supplier_id : null)
             ?: ($pendingWinner['supplier_id'] ?? '');
-        if ($chosenSupplierId !== '') {
-            $this->selectSupplier($chosenSupplierId);
-        } else {
-            $reserved = ($targetPo && $targetPo->isReserved())
-                ? $targetPo
-                : $this->folder->purchaseOrders->first(fn ($po) => $po->isReserved());
-            $this->existingReservedPoId = $reserved?->id;
-            $this->poNumber = $reserved?->po_number ?: PurchaseOrder::generateNextOrderNumber($this->orderType, $this->poDate);
-            $this->loadItemsForSupplier('');
-        }
+
+        $this->selectSupplier((string) $chosenSupplierId);
     }
 
     public function updatedPoDate(string $value): void
@@ -162,6 +140,13 @@ class PoJoCreationWizard extends Component
 
     public function selectSupplier(string $supplierId): void
     {
+        $awards = $this->folder->winningSupplierAwards();
+        if (!$awards->has($supplierId)) {
+            $this->addError('selectedSupplierId', 'Only suppliers awarded in the approved Abstract of Canvass (AOC) are permitted. Amend the AOC first to change the awarded supplier.');
+
+            return;
+        }
+
         $this->selectedSupplierId = $supplierId;
         $this->resetErrorBag();
 
@@ -183,7 +168,7 @@ class PoJoCreationWizard extends Component
             $this->poDate = $reserved->po_date->toDateString();
         }
 
-        // Default delivery period & terms of payment from the winning/selected supplier's RFQ -> AOC -> defaults
+        // Default delivery period & terms of payment from the winning supplier's RFQ -> AOC -> defaults
         $this->deliveryPeriod = $existingIssued?->delivery_period
             ?: ($quotation?->delivery_period ?: ($this->folder->aoc_delivery_period ?: '15 days'));
         $this->termOfPayment = $existingIssued?->term_of_payment
@@ -198,45 +183,30 @@ class PoJoCreationWizard extends Component
             $this->checkPhilgepsAwardPrinted = !empty($existingIssued->pre_checklist['philgeps_award_printed']);
         }
 
-        if ($existingIssued && !empty($existingIssued->items_json)) {
-            $this->poItems = collect($existingIssued->items_json)
-                ->map(function ($item) {
-                    $item['included'] = $item['included'] ?? true;
-
-                    return $item;
-                })
-                ->values()
-                ->all();
-        } else {
-            $this->loadItemsForSupplier($supplierId);
-        }
+        // Always load exact AOC awarded items & unit prices (locked to approved AOC)
+        $this->loadItemsForSupplier($supplierId);
     }
 
     protected function loadItemsForSupplier(string $supplierId): void
     {
         $awards = $this->folder->winningSupplierAwards();
         $award = $supplierId !== '' ? $awards->get($supplierId) : null;
-        $quotation = $supplierId !== ''
-            ? $this->folder->quotations->first(fn ($q) => (string) $q->supplier_id === $supplierId && $q->isActive())
-            : null;
 
-        $itemsSource = $award && $award['items']->isNotEmpty()
-            ? $award['items']
-            : $this->folder->prItems;
+        if (!$award || $award['items']->isEmpty()) {
+            $this->poItems = [];
 
-        $this->poItems = $itemsSource->map(function ($entry) use ($quotation) {
-            $prItem = is_array($entry) ? ($entry['pr_item'] ?? null) : $entry;
-            if (!$prItem) {
+            return;
+        }
+
+        $this->poItems = $award['items']->map(function ($entry) {
+            $prItem = $entry['pr_item'] ?? null;
+            $qi = $entry['quotation_item'] ?? null;
+            if (!$prItem || !$qi) {
                 return null;
             }
 
-            $qi = is_array($entry)
-                ? ($entry['quotation_item'] ?? null)
-                : $quotation?->items?->firstWhere('pr_item_id', $prItem->id);
             $qty = (float) ($prItem->total_qty ?: $prItem->quantity ?: 1);
-            $unitPrice = ($qi && $qi->isQuoted())
-                ? (float) $qi->unit_price
-                : (float) ($prItem->estimated_unit_cost ?? $prItem->unit_cost ?? 0);
+            $unitPrice = (float) $qi->unit_price;
 
             return [
                 'pr_item_id' => (string) $prItem->id,
@@ -244,7 +214,7 @@ class PoJoCreationWizard extends Component
                 'unit' => (string) ($prItem->unit ?: 'pc'),
                 'qty' => $qty,
                 'unit_price' => round($unitPrice, 2),
-                'total_price' => round($qty * $unitPrice, 2),
+                'total_price' => round((float) $qi->total_price ?: ($qty * $unitPrice), 2),
                 'included' => true,
             ];
         })->filter()->values()->all();
@@ -325,6 +295,12 @@ class PoJoCreationWizard extends Component
             'philgepsAwardRef.required' => 'MPhilGEPS Bid Award Notice Reference No. is required for orders ₱50,000.00 and above.',
         ]);
 
+        if (!$this->folder->winningSupplierAwards()->has($this->selectedSupplierId)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'selectedSupplierId' => 'Selected supplier is not an awarded winner in the approved Abstract of Canvass (AOC). Amend the AOC first to change the winning supplier.',
+            ]);
+        }
+
         if ($this->folder->event_start_date) {
             $parsedPoDate = Carbon::parse($this->poDate, 'Asia/Manila')->startOfDay();
             $eventDate = $this->folder->event_start_date->copy()->timezone('Asia/Manila')->startOfDay();
@@ -386,25 +362,6 @@ class PoJoCreationWizard extends Component
             'checkPhilgepsAwardPrinted.accepted' => 'Confirm Printed PhilGEPS Bid Award Notice before finalizing (required for ₱50,000+).',
         ]);
 
-        $finalItems = collect($this->poItems)
-            ->filter(fn ($i) => !empty($i['included']))
-            ->map(function ($i) {
-                $qty = (float) $i['qty'];
-                $price = round((float) $i['unit_price'], 2);
-
-                return [
-                    'pr_item_id' => $i['pr_item_id'] ?? null,
-                    'description' => trim((string) $i['description']),
-                    'unit' => trim((string) ($i['unit'] ?: 'pc')),
-                    'qty' => $qty,
-                    'unit_price' => $price,
-                    'total_price' => round($qty * $price, 2),
-                ];
-            })
-            ->values()
-            ->all();
-
-        $totalAmount = round((float) collect($finalItems)->sum('total_price'), 2);
         $actorEmpId = auth()->user()->employee_id;
         $checklistSnapshot = [
             'abc_approved' => $this->checkAbcApproved,
@@ -413,10 +370,46 @@ class PoJoCreationWizard extends Component
             'verified_at' => now('Asia/Manila')->toIso8601String(),
         ];
 
-        $po = DB::transaction(function () use ($finalItems, $totalAmount, $actorEmpId, $checklistSnapshot) {
-            $folder = ProcurementFolder::lockForUpdate()->with(['purchaseOrders', 'quotations'])->findOrFail($this->folder->id);
+        $po = DB::transaction(function () use ($actorEmpId, $checklistSnapshot) {
+            $folder = ProcurementFolder::lockForUpdate()
+                ->with(['purchaseOrders', 'quotations.supplier', 'quotations.items', 'prItems'])
+                ->findOrFail($this->folder->id);
 
-            if ($this->requiresPhilgepsAward && trim($this->philgepsAwardRef) !== '') {
+            if (!in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'poNumber' => 'PO/JO cannot be generated until the Abstract of Canvass (AOC) is approved.',
+                ]);
+            }
+
+            $awards = $folder->winningSupplierAwards();
+            $award = $awards->get($this->selectedSupplierId);
+            if (!$award || $award['items']->isEmpty()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'selectedSupplierId' => 'Selected supplier does not have awarded items in the approved AOC. Amend the AOC first.',
+                ]);
+            }
+
+            // Strictly rebuild line items and total amount directly from the approved AOC award (tamper-proof)
+            $finalItems = $award['items']->map(function ($entry) {
+                $prItem = $entry['pr_item'];
+                $qi = $entry['quotation_item'];
+                $qty = (float) ($prItem->total_qty ?: $prItem->quantity ?: 1);
+                $price = round((float) $qi->unit_price, 2);
+
+                return [
+                    'pr_item_id' => (string) $prItem->id,
+                    'description' => trim((string) $prItem->item_desc),
+                    'unit' => trim((string) ($prItem->unit ?: 'pc')),
+                    'qty' => $qty,
+                    'unit_price' => $price,
+                    'total_price' => round((float) $qi->total_price ?: ($qty * $price), 2),
+                ];
+            })->values()->all();
+
+            $totalAmount = round((float) collect($finalItems)->sum('total_price'), 2);
+            $requiresAwardRef = $totalAmount >= 50000.0;
+
+            if ($requiresAwardRef && trim($this->philgepsAwardRef) !== '') {
                 $folderUpdates = ['philgeps_award_reference_number' => trim($this->philgepsAwardRef)];
                 if (is_null($folder->philgeps_awarded_at)) {
                     $folderUpdates['philgeps_awarded_at'] = now();
@@ -435,7 +428,7 @@ class PoJoCreationWizard extends Component
                 'purpose' => trim($this->purpose),
                 'items_json' => $finalItems,
                 'pre_checklist' => $checklistSnapshot,
-                'philgeps_award_reference_number' => $this->requiresPhilgepsAward ? trim($this->philgepsAwardRef) : null,
+                'philgeps_award_reference_number' => $requiresAwardRef ? trim($this->philgepsAwardRef) : null,
                 'status' => 'ISSUED',
                 'routing_status' => $existingIssued ? ($existingIssued->routing_status ?: 'PO_CREATED') : 'PO_CREATED',
                 'delivery_status' => $existingIssued ? ($existingIssued->delivery_status ?: 'PENDING_APPROVAL') : 'PENDING_APPROVAL',
@@ -518,6 +511,8 @@ class PoJoCreationWizard extends Component
             'selectedSupplierMeta' => $selectedSupplierMeta,
             'computedTotal' => $this->computedTotal,
             'requiresPhilgepsAward' => $this->requiresPhilgepsAward,
+            'isSingleAocWinner' => count($this->availableSuppliers) === 1,
+            'canAmendAoc' => $this->folder->canUserFinalizeAoc(auth()->user()) || auth()->user()->hasRole('Procurement Officer'),
         ]);
     }
 }

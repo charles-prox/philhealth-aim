@@ -473,34 +473,59 @@
                             @php
                                 $totalAmt = (float) $eligiblePr->prItems->sum('estimated_total_cost');
                                 $reservedOrder = $eligiblePr->purchaseOrders->first(fn ($o) => $o->isReserved());
+                                $awards = $eligiblePr->winningSupplierAwards();
                             @endphp
-                            <div class="p-3.5 rounded-xl border border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f9f9fe] transition-all flex flex-wrap items-center justify-between gap-3">
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-mono font-bold text-xs text-[#001e40]">{{ $eligiblePr->pr_number ?: $eligiblePr->tracking_number }}</span>
-                                        <span class="px-2 py-0.5 rounded bg-[#eeedf2] text-[#001e40] text-[10px] font-bold">{{ $eligiblePr->office_display_label }}</span>
-                                        @if($reservedOrder)
-                                            <span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
-                                                Reserved: {{ $reservedOrder->po_number }}
-                                            </span>
-                                        @endif
+                            <div class="p-3.5 rounded-xl border border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f9f9fe] transition-all space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-mono font-bold text-xs text-[#001e40]">{{ $eligiblePr->pr_number ?: $eligiblePr->tracking_number }}</span>
+                                            @if($eligiblePr->aoc_number)
+                                                <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10px] font-bold">
+                                                    AOC: {{ $eligiblePr->aoc_number }}
+                                                </span>
+                                            @endif
+                                            <span class="px-2 py-0.5 rounded bg-[#eeedf2] text-[#001e40] text-[10px] font-bold">{{ $eligiblePr->office_display_label }}</span>
+                                            @if($reservedOrder)
+                                                <span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
+                                                    Reserved: {{ $reservedOrder->po_number }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <p class="text-xs font-semibold text-[#1a1c1f] mt-1 truncate">{{ $eligiblePr->overall_purpose ?: '—' }}</p>
                                     </div>
-                                    <p class="text-xs font-semibold text-[#1a1c1f] mt-1 truncate">{{ $eligiblePr->overall_purpose ?: '—' }}</p>
-                                    <p class="text-[11px] text-[#43474f] mt-0.5">
-                                        ABC Total: <strong class="text-[#001e40]">₱{{ number_format($totalAmt, 2) }}</strong>
-                                        @if($eligiblePr->aoc_number)
-                                            · AOC: <span class="font-mono">{{ $eligiblePr->aoc_number }}</span>
-                                        @endif
-                                    </p>
+                                    <a href="{{ route('procurement.canvass', ['folderId' => $eligiblePr->id, 'tab' => 'aoc']) }}"
+                                       wire:navigate
+                                       class="text-[11px] font-bold text-[#43474f] hover:text-[#001e40] underline shrink-0">
+                                        Open / Amend AOC
+                                    </a>
                                 </div>
 
-                                <x-primary-button type="button" size="sm" icon="add" wire:click="launchCreateWizard('{{ $eligiblePr->id }}')">
-                                    Launch {{ $orderType }} Wizard
-                                </x-primary-button>
+                                <div class="space-y-1.5 pt-2 border-t border-[#eeedf2]">
+                                    @foreach($awards as $supId => $award)
+                                        @php $existingOrder = $award['existing_order']; @endphp
+                                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#f9f9fe] border border-[#eeedf2]">
+                                            <div class="text-xs">
+                                                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9px] font-extrabold uppercase mr-1">AOC Winner</span>
+                                                <strong class="text-[#001e40]">{{ $award['supplier']->name }}</strong>
+                                                <span class="text-[#43474f] ml-1.5">· ₱{{ number_format((float) $award['total'], 2) }} ({{ $award['items']->count() }} items)</span>
+                                            </div>
+                                            @if($existingOrder)
+                                                <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                                    Issued: {{ $existingOrder->po_number }}
+                                                </span>
+                                            @else
+                                                <x-primary-button type="button" size="sm" icon="add" wire:click="launchCreateWizard('{{ $eligiblePr->id }}', '{{ $supId }}')">
+                                                    Generate {{ $orderType }}
+                                                </x-primary-button>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
                         @empty
                             <div class="py-10 text-center text-xs text-[#43474f]/70 italic">
-                                No awarded PRs pending {{ $orderType }} creation right now. PRs appear here after AOC approval is returned to Procurement.
+                                No approved AOCs pending {{ $orderType }} creation right now. Finalize &amp; approve the Abstract of Canvass first.
                             </div>
                         @endforelse
                     </div>

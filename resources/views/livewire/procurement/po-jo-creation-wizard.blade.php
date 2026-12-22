@@ -43,6 +43,27 @@
     {{-- STEP 1: Order Info, Supplier, Terms & PhilGEPS Award --}}
     @if ($step === 1)
         <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm p-6 space-y-5 aim-fade-up">
+            {{-- AOC Source Lock Notice --}}
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3 text-xs text-[#001e40]">
+                <div class="flex items-start gap-2.5">
+                    <x-icon name="lock" class="text-[18px] text-[#001e40] shrink-0 mt-0.5" />
+                    <div>
+                        <p class="font-bold">
+                            Bound to Approved AOC {{ $folder->aoc_number ?: '' }}
+                        </p>
+                        <p class="text-[11px] text-[#43474f]">
+                            Awarded supplier, items, and unit prices are strictly locked to the approved Abstract of Canvass. To change the awarded supplier or pricing, amend the AOC first.
+                        </p>
+                    </div>
+                </div>
+                <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
+                   wire:navigate
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40] transition-colors shrink-0">
+                    <x-icon name="edit_note" class="text-[15px]" />
+                    <span>Open / Amend AOC</span>
+                </a>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-[#001e40] mb-1">
@@ -63,14 +84,25 @@
                 </div>
 
                 <div>
-                    <x-form-select
-                        label="Assigned Supplier (from RFQ / AOC) *"
-                        size="sm"
-                        icon="business"
-                        wire:model.live="selectedSupplierId"
-                        :options="$supplierSelectOptions"
-                        :error="$errors->first('selectedSupplierId')"
-                    />
+                    @if ($isSingleAocWinner && $selectedSupplierMeta)
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-[#001e40] mb-1">
+                            AOC Winning Supplier (Locked)
+                        </label>
+                        <div class="px-3 py-2 rounded-lg bg-[#f4f3f8] border border-[#c3c6d1] flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-[#001e40] truncate">{{ $selectedSupplierMeta['name'] }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[9px] font-extrabold uppercase shrink-0">AOC Winner</span>
+                        </div>
+                        @error('selectedSupplierId') <p class="text-[11px] text-[#ba1a1a] font-bold mt-1">{{ $message }}</p> @enderror
+                    @else
+                        <x-form-select
+                            label="AOC Winning Supplier (Split Award) *"
+                            size="sm"
+                            icon="business"
+                            wire:model.live="selectedSupplierId"
+                            :options="$supplierSelectOptions"
+                            :error="$errors->first('selectedSupplierId')"
+                        />
+                    @endif
                 </div>
             </div>
 
@@ -127,11 +159,25 @@
             </div>
         </div>
     @elseif ($step === 2)
-        {{-- STEP 2: PO / JO Items --}}
+        {{-- STEP 2: PO / JO Items (Strictly Locked to Approved AOC) --}}
         <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm p-6 space-y-5 aim-fade-up">
-            <div>
-                <h3 class="text-sm font-bold text-[#001e40]">{{ $orderType }} Line Items (defaults from PR &amp; Supplier Quotation)</h3>
-                <p class="text-xs text-[#43474f] mt-0.5">Verify descriptions, quantities, and unit prices to appear on the {{ $orderType }}.</p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-sm font-bold text-[#001e40]">Awarded {{ $orderType }} Line Items (Locked to Approved AOC)</h3>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold uppercase">
+                            <x-icon name="lock" class="text-[12px]" />
+                            AOC Locked
+                        </span>
+                    </div>
+                    <p class="text-xs text-[#43474f] mt-0.5">Items, quantities, and unit prices reflect the signed Abstract of Canvass. To modify items or pricing, amend the AOC first.</p>
+                </div>
+                <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
+                   wire:navigate
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f4f3f8] border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40]">
+                    <x-icon name="edit_note" class="text-[15px]" />
+                    <span>Open / Amend AOC</span>
+                </a>
             </div>
 
             @error('poItems') <p class="text-xs font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
@@ -140,49 +186,31 @@
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-[10px] font-bold uppercase tracking-wider text-[#001e40]">
-                            <th class="p-2.5 text-center w-12">Include</th>
-                            <th class="p-2.5">Item Description</th>
+                            <th class="p-2.5 text-center w-12">#</th>
+                            <th class="p-2.5">Awarded Item Description</th>
                             <th class="p-2.5 w-24 text-center">Unit</th>
                             <th class="p-2.5 w-24 text-right">Qty</th>
-                            <th class="p-2.5 w-32 text-right">Unit Price</th>
-                            <th class="p-2.5 w-32 text-right">Total</th>
+                            <th class="p-2.5 w-32 text-right">AOC Unit Price</th>
+                            <th class="p-2.5 w-32 text-right">Subtotal</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#eeedf2]">
                         @foreach ($poItems as $idx => $item)
-                            @php $inc = !empty($item['included']); @endphp
-                            <tr class="{{ $inc ? 'bg-white' : 'bg-slate-50 opacity-60' }}">
-                                <td class="p-2.5 text-center">
-                                    <input type="checkbox" wire:model.live="poItems.{{ $idx }}.included" class="rounded border-[#c3c6d1] text-[#001e40]" />
-                                </td>
-                                <td class="p-2.5">
-                                    <input type="text" wire:model.live.debounce.300ms="poItems.{{ $idx }}.description" @disabled(!$inc)
-                                           class="w-full px-2.5 py-1.5 border border-[#c3c6d1] rounded-lg text-xs" />
-                                    @error("poItems.{$idx}.description") <p class="text-[10px] text-[#ba1a1a] font-bold mt-0.5">{{ $message }}</p> @enderror
-                                </td>
-                                <td class="p-2.5">
-                                    <input type="text" wire:model="poItems.{{ $idx }}.unit" @disabled(!$inc)
-                                           class="w-full px-2 py-1.5 border border-[#c3c6d1] rounded-lg text-xs text-center" />
-                                </td>
-                                <td class="p-2.5">
-                                    <input type="number" step="0.01" min="0.01" wire:model.live.debounce.300ms="poItems.{{ $idx }}.qty" @disabled(!$inc)
-                                           class="w-full px-2 py-1.5 border border-[#c3c6d1] rounded-lg text-xs text-right font-mono" />
-                                    @error("poItems.{$idx}.qty") <p class="text-[10px] text-[#ba1a1a] font-bold mt-0.5">{{ $message }}</p> @enderror
-                                </td>
-                                <td class="p-2.5">
-                                    <input type="number" step="0.01" min="0.01" wire:model.live.debounce.300ms="poItems.{{ $idx }}.unit_price" @disabled(!$inc)
-                                           class="w-full px-2 py-1.5 border border-[#c3c6d1] rounded-lg text-xs text-right font-mono font-bold" />
-                                    @error("poItems.{$idx}.unit_price") <p class="text-[10px] text-[#ba1a1a] font-bold mt-0.5">{{ $message }}</p> @enderror
-                                </td>
+                            <tr class="bg-white">
+                                <td class="p-2.5 text-center font-mono text-[#43474f]">{{ $idx + 1 }}</td>
+                                <td class="p-2.5 font-medium text-[#001e40]">{{ $item['description'] ?? '—' }}</td>
+                                <td class="p-2.5 text-center text-[#43474f]">{{ $item['unit'] ?? 'pc' }}</td>
+                                <td class="p-2.5 text-right font-mono">{{ number_format((float) ($item['qty'] ?? 0), 2) }}</td>
+                                <td class="p-2.5 text-right font-mono font-bold">₱{{ number_format((float) ($item['unit_price'] ?? 0), 2) }}</td>
                                 <td class="p-2.5 text-right font-mono font-bold text-[#001e40]">
-                                    ₱{{ number_format(((float) ($item['qty'] ?? 0)) * ((float) ($item['unit_price'] ?? 0)), 2) }}
+                                    ₱{{ number_format((float) ($item['total_price'] ?? (((float) ($item['qty'] ?? 0)) * ((float) ($item['unit_price'] ?? 0)))), 2) }}
                                 </td>
                             </tr>
                         @endforeach
                     </tbody>
                     <tfoot>
                         <tr class="bg-[#f9f9fe] border-t border-[#c3c6d1]">
-                            <td colspan="5" class="p-3 text-right font-bold uppercase text-[11px] text-[#001e40]">PO / JO Total Amount</td>
+                            <td colspan="5" class="p-3 text-right font-bold uppercase text-[11px] text-[#001e40]">{{ $orderType }} Total Amount (per Approved AOC)</td>
                             <td class="p-3 text-right font-mono font-bold text-sm text-[#001e40]">₱{{ number_format($computedTotal, 2) }}</td>
                         </tr>
                     </tfoot>
