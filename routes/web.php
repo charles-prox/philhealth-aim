@@ -6,8 +6,10 @@ use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Events\EventsPortal;
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
-use App\Livewire\Procurement\PhilgepsMonitor;
 use App\Livewire\Procurement\CuProcessorDesk;
+use App\Livewire\Procurement\JobOrdersPortal;
+use App\Livewire\Procurement\PhilgepsMonitor;
+use App\Livewire\Procurement\PurchaseOrdersPortal;
 use App\Livewire\Procurement\SupplierManagement;
 use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\Employee;
@@ -104,7 +106,17 @@ Route::get('procurement/iar/{iar}/pdf', [ProcurementController::class, 'viewIarP
     ->middleware(['auth'])
     ->name('procurement.iar.pdf');
 
-Volt::route('procurement/deliveries', 'procurement.delivery-monitor')
+Route::get('procurement/purchase-orders', PurchaseOrdersPortal::class)
+    ->middleware(['auth'])
+    ->name('procurement.purchase-orders');
+
+Route::get('procurement/job-orders', JobOrdersPortal::class)
+    ->middleware(['auth'])
+    ->name('procurement.job-orders');
+
+Route::get('procurement/deliveries', function (Request $request) {
+    return redirect()->route('procurement.purchase-orders', $request->query());
+})
     ->middleware(['auth'])
     ->name('procurement.deliveries');
 

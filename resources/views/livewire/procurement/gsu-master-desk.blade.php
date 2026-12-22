@@ -411,6 +411,10 @@ new #[Layout('layouts.app')] class extends Component
     public function openPoJoModal(string $folderId, ?string $supplierId = null): void
     {
         $this->errorMessage = null;
+        if (!auth()->user()->hasRole('Procurement Officer')) {
+            abort(403, 'Only the Procurement Officer can create or edit a Purchase Order or Job Order.');
+        }
+
         $folder = ProcurementFolder::with(['purchaseOrders', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
 
         if (!$folder->requiresPoJo()) {

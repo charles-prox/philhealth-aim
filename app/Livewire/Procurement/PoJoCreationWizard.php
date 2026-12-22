@@ -52,10 +52,14 @@ class PoJoCreationWizard extends Component
 
     public bool $checkPhilgepsAwardPrinted = false;
 
-    public function mount(string $folderId, ?string $supplierId = null): void
-    {
-        if (!auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer'])) {
-            abort(403, 'Only the Procurement Officer or System Admin may create a PO or JO.');
+    public function mount(
+        string $folderId,
+        ?string $supplierId = null,
+        ?string $poId = null,
+        ?string $forcedOrderType = null
+    ): void {
+        if (!auth()->user()->hasRole('Procurement Officer')) {
+            abort(403, 'Only the Procurement Officer may create or edit a Purchase Order or Job Order.');
         }
 
         $this->folder = ProcurementFolder::with([
@@ -70,10 +74,19 @@ class PoJoCreationWizard extends Component
             abort(422, 'This request type does not require a Purchase Order or Job Order.');
         }
 
-        $this->orderType = $this->folder->order_document_type;
-        $this->poDate = now('Asia/Manila')->toDateString();
-        $this->purpose = (string) ($this->folder->overall_purpose ?? '');
-        $this->philgepsAwardRef = (string) ($this->folder->philgeps_award_reference_number ?? '');
+        $targetPo = $poId ? $this->folder->purchaseOrders->firstWhere('id', $poId) : null;
+        if ($targetPo && $targetPo->isPoApprovedForDelivery()) {
+            abort(403, 'Approved or delivered PO/JO records cannot be edited.');
+        }
+
+        $normalizedType = strtoupper((string) ($forcedOrderType ?: ($targetPo?->order_type ?: $this->folder->order_document_type)));
+        $this->orderType = in_array($normalizedType, ['PO', 'JO'], true)
+            ? $normalizedType
+            : $this->folder->order_document_type;
+
+        $this->poDate = ($targetPo?->po_date ?? now('Asia/Manila'))->toDateString();
+        $this->purpose = (string) ($targetPo?->purpose ?: ($this->folder->overall_purpose ?? ''));
+        $this->philgepsAwardRef = (string) ($targetPo?->philgeps_award_reference_number ?: ($this->folder->philgeps_award_reference_number ?? ''));
 
         $awards = $this->folder->winningSupplierAwards();
         $awardSupplierIds = $awards->keys()->map(fn ($id) => (string) $id)->all();
@@ -120,11 +133,15 @@ class PoJoCreationWizard extends Component
             ?: $rfqSuppliers->first(fn ($s) => empty($s['existing_po_id']))
             ?: $rfqSuppliers->first();
 
-        $chosenSupplierId = $supplierId ?: ($pendingWinner['supplier_id'] ?? '');
+        $chosenSupplierId = $supplierId
+            ?: ($targetPo?->supplier_id ? (string) $targetPo->supplier_id : '')
+            ?: ($pendingWinner['supplier_id'] ?? '');
         if ($chosenSupplierId !== '') {
             $this->selectSupplier($chosenSupplierId);
         } else {
-            $reserved = $this->folder->purchaseOrders->first(fn ($po) => $po->isReserved());
+            $reserved = ($targetPo && $targetPo->isReserved())
+                ? $targetPo
+                : $this->folder->purchaseOrders->first(fn ($po) => $po->isReserved());
             $this->existingReservedPoId = $reserved?->id;
             $this->poNumber = $reserved?->po_number ?: PurchaseOrder::generateNextOrderNumber($this->orderType, $this->poDate);
             $this->loadItemsForSupplier('');
@@ -173,9 +190,23 @@ class PoJoCreationWizard extends Component
             ?: ($quotation?->terms_of_payment ?: ($this->folder->aoc_terms_of_payment ?: '30 days'));
         $this->purpose = (string) ($existingIssued?->purpose ?: ($this->folder->overall_purpose ?? ''));
         $this->remarks = (string) ($existingIssued?->remarks ?? '');
+        $this->philgepsAwardRef = (string) ($existingIssued?->philgeps_award_reference_number ?: ($this->folder->philgeps_award_reference_number ?? ''));
+
+        if ($existingIssued && is_array($existingIssued->pre_checklist)) {
+            $this->checkAbcApproved = !empty($existingIssued->pre_checklist['abc_approved']);
+            $this->checkApprovedPr = !empty($existingIssued->pre_checklist['approved_pr']);
+            $this->checkPhilgepsAwardPrinted = !empty($existingIssued->pre_checklist['philgeps_award_printed']);
+        }
 
         if ($existingIssued && !empty($existingIssued->items_json)) {
-            $this->poItems = collect($existingIssued->items_json)->values()->all();
+            $this->poItems = collect($existingIssued->items_json)
+                ->map(function ($item) {
+                    $item['included'] = $item['included'] ?? true;
+
+                    return $item;
+                })
+                ->values()
+                ->all();
         } else {
             $this->loadItemsForSupplier($supplierId);
         }

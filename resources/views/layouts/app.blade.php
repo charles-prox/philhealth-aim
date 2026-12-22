@@ -333,12 +333,25 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <a href="{{ route('procurement.deliveries', ['filter' => 'due_soon']) }}"
-                                   wire:navigate
-                                   class="px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#1f477b] text-white text-[11px] font-bold transition-colors">
-                                    Open Delivery Monitor
-                                </a>
+                            @php
+                                $hasPoAlerts = $globalDeliveryAlerts->contains(fn ($p) => strtoupper((string) ($p->order_type ?: 'PO')) === 'PO');
+                                $hasJoAlerts = $globalDeliveryAlerts->contains(fn ($p) => strtoupper((string) ($p->order_type ?: 'PO')) === 'JO');
+                            @endphp
+                            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                                @if($hasPoAlerts || !$hasJoAlerts)
+                                    <a href="{{ route('procurement.purchase-orders', ['filter' => 'due_soon']) }}"
+                                       wire:navigate
+                                       class="px-3 py-1.5 rounded-lg bg-[#001e40] hover:bg-[#1f477b] text-white text-[11px] font-bold transition-colors">
+                                        Open Purchase Orders
+                                    </a>
+                                @endif
+                                @if($hasJoAlerts)
+                                    <a href="{{ route('procurement.job-orders', ['filter' => 'due_soon']) }}"
+                                       wire:navigate
+                                       class="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold transition-colors">
+                                        Open Job Orders
+                                    </a>
+                                @endif
                                 <button type="button" @click="dismissed = true" class="p-1 text-[#43474f] hover:text-[#ba1a1a]" title="Dismiss temporarily">
                                     <x-icon name="close" class="text-[16px]" />
                                 </button>

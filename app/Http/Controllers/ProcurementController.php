@@ -280,7 +280,7 @@ class ProcurementController extends Controller
     {
         $user = auth()->user();
 
-        if (!$user || (!$user->hasAnyRole(['System Admin', 'Procurement Officer']) && !$user->isRegionalCanvasser() && (int) $folder->created_by_id !== (int) $user->id)) {
+        if (!$user || !$this->canUserViewFolderOrder($user, $folder)) {
             abort(403, 'Unauthorized access to this Purchase Order / Job Order.');
         }
 
@@ -416,7 +416,12 @@ class ProcurementController extends Controller
 
     public function viewIarPdf(\App\Models\InspectionAcceptanceReport $iar)
     {
-        $iar->loadMissing(['folder', 'purchaseOrder']);
+        $iar->loadMissing(['folder.office', 'purchaseOrder']);
+        $user = auth()->user();
+        if (!$user || ($iar->folder && !$this->canUserViewFolderOrder($user, $iar->folder))) {
+            abort(403, 'Unauthorized access to this Inspection and Acceptance Report.');
+        }
+
         $secureDisk = Storage::disk('secure_procurement');
 
         if (!$iar->pdf_path || !$secureDisk->exists($iar->pdf_path)) {
@@ -437,5 +442,34 @@ class ProcurementController extends Controller
             'Pragma' => 'no-cache',
             'Expires' => '0',
         ]);
+    }
+
+    protected function canUserViewFolderOrder(\App\Models\User $user, ProcurementFolder $folder): bool
+    {
+        $gsuHeadId = \App\Services\SignatoryService::getGsuHeadSignatory();
+        $hasRegionalSlot = $user->employee_id && \App\Models\SignatoryRegistry::whereNull('office_id')
+            ->get()
+            ->contains(fn ($reg) => (int) $reg->getActiveSignatoryId() === (int) $user->employee_id);
+
+        if ($user->hasAnyRole([
+            'System Admin',
+            'Procurement Officer',
+            'Regional Canvasser',
+            'CU Admin Officer',
+            'Budget Officer',
+            'Inventory Manager',
+            'Inspection Committee Chairman',
+            'Inspection Committee Member',
+        ]) || ($gsuHeadId && (int) $user->employee_id === (int) $gsuHeadId) || $hasRegionalSlot) {
+            return true;
+        }
+
+        if ((int) $folder->created_by_id === (int) $user->id) {
+            return true;
+        }
+
+        $userOfficeId = $user->office_id ?: $user->employee?->office_id;
+
+        return $userOfficeId && (int) $folder->office_id === (int) $userOfficeId;
     }
 }

@@ -179,10 +179,10 @@
                                                                     </a>
                                                                 @endif
                                                             @endif
-                                                            @if($folder->requiresPoJo() && in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true))
+                                                            @if(auth()->user()->hasRole('Procurement Officer') && $folder->requiresPoJo() && in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true))
                                                                 <button wire:click="openPoJoModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="receipt_long" class="text-[18px]" />
-                                                                    <span>{{ $folder->purchaseOrder ? "Regenerate {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
+                                                                    <span>{{ $folder->purchaseOrder ? "Edit {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
                                                                 </button>
                                                             @endif
                                                             @foreach($folder->purchaseOrders->filter(fn ($po) => $po->isIssued()) as $orderItem)

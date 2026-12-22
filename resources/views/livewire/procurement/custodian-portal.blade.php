@@ -573,7 +573,7 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <div>
-    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'Procurement Portal')
+    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'Purchase Requests')
 
     @push('header_actions')
         @if($isCreatingPr)

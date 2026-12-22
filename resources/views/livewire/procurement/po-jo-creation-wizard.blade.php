@@ -1,5 +1,5 @@
 <div class="p-container-padding bg-background flex flex-col gap-6">
-    @section('header_title', ($orderType === 'JO' ? 'Create Job Order (JO)' : 'Create Purchase Order (PO)'))
+    @section('header_title', ($existingIssuedPoId ? 'Edit ' : 'Create ') . ($orderType === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)'))
 
     {{-- Top Bar & Step Indicator --}}
     <div class="bg-white border border-[#c3c6d1] rounded-2xl shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
@@ -9,7 +9,7 @@
             </div>
             <div>
                 <h2 class="text-base font-bold text-[#001e40]">
-                    {{ $orderType === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)' }} Creation Wizard
+                    {{ $existingIssuedPoId ? 'Edit' : 'Create' }} {{ $orderType === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)' }}
                 </h2>
                 <p class="text-xs text-[#43474f]">
                     PR: <strong class="font-mono text-[#001e40]">{{ $folder->pr_number ?: $folder->tracking_number }}</strong>

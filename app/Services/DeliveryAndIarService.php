@@ -188,21 +188,33 @@ class DeliveryAndIarService
     }
 
     /**
-     * Returns active undelivered POs within <= 3 days of max delivery deadline (or overdue)
+     * Returns active undelivered POs/JOs within <= 3 days of max delivery deadline (or overdue)
      * for global in-app banner alerts across all pages, triggering a rate-limited notification scan.
      */
-    public function getGlobalDueDeliveryAlertsForUser(?User $user): \Illuminate\Support\Collection
+    public function getGlobalDueDeliveryAlertsForUser(?User $user, ?string $orderType = null): \Illuminate\Support\Collection
     {
         if (!$user) {
             return collect();
         }
 
         $gsuHeadEmpId = SignatoryService::getGsuHeadSignatory();
-        $isGlobalViewer = $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Regional Canvasser'])
-            || ($gsuHeadEmpId && (int) $user->employee_id === (int) $gsuHeadEmpId);
-        $isScopedViewer = !$isGlobalViewer && $user->hasAnyRole(['Admin Designate', 'Canvasser', 'Inventory Manager']);
+        $hasRegionalSlot = $user->employee_id && \App\Models\SignatoryRegistry::whereNull('office_id')
+            ->get()
+            ->contains(fn ($reg) => (int) $reg->getActiveSignatoryId() === (int) $user->employee_id);
+        $isGlobalViewer = $user->hasAnyRole([
+            'System Admin',
+            'Procurement Officer',
+            'Regional Canvasser',
+            'CU Admin Officer',
+            'Budget Officer',
+            'Inventory Manager',
+            'Inspection Committee Chairman',
+            'Inspection Committee Member',
+        ]) || ($gsuHeadEmpId && (int) $user->employee_id === (int) $gsuHeadEmpId) || $hasRegionalSlot;
 
-        if (!$isGlobalViewer && !$isScopedViewer) {
+        $userOfficeId = $user->office_id ?: $user->employee?->office_id;
+
+        if (!$isGlobalViewer && !$userOfficeId) {
             return collect();
         }
 
@@ -219,8 +231,12 @@ class DeliveryAndIarService
             ->whereNotNull('delivery_due_date')
             ->whereDate('delivery_due_date', '<=', $thresholdDate);
 
-        if ($isScopedViewer && $user->office_id) {
-            $query->whereHas('folder', fn ($fq) => $fq->where('office_id', $user->office_id));
+        if ($orderType) {
+            $query->where('order_type', strtoupper($orderType));
+        }
+
+        if (!$isGlobalViewer && $userOfficeId) {
+            $query->whereHas('folder', fn ($fq) => $fq->where('office_id', $userOfficeId));
         }
 
         return $query->orderBy('delivery_due_date', 'asc')->get();

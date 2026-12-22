@@ -67,7 +67,7 @@
                         <p class="text-xs text-[#43474f] mt-0.5">Track your PRs and submitted requests from {{ $userOfficeName }}.</p>
                     </div>
                     <a href="{{ route('procurement.portal') }}" wire:navigate class="text-[12px] font-bold text-[#001e40] hover:underline flex items-center gap-1">
-                        Open Procurement Portal <x-icon name="arrow_forward" class="text-[16px]" />
+                        Open Purchase Requests <x-icon name="arrow_forward" class="text-[16px]" />
                     </a>
                 </div>
                 <div class="overflow-x-auto custom-scrollbar">
@@ -102,7 +102,7 @@
                                         <div class="flex flex-col items-center gap-2 text-[#43474f]/70">
                                             <x-icon name="receipt_long" class="text-[44px] text-[#c3c6d1]" />
                                             <p class="font-bold text-[#001e40]">No Purchase Requests Yet</p>
-                                            <p class="text-xs max-w-xs">Start a new Purchase Request in the Procurement Portal to track its progress here.</p>
+                                            <p class="text-xs max-w-xs">Start a new Purchase Request in Purchase Requests to track its progress here.</p>
                                         </div>
                                     </td>
                                 </tr>
@@ -116,7 +116,7 @@
             <div class="bg-white border border-[#c3c6d1] rounded-xl shadow-sm p-gutter flex flex-col gap-3">
                 <h3 class="font-bold text-[#001e40] text-lg mb-1">My Office Workspace</h3>
                 @foreach([
-                    ['icon' => 'shopping_cart',  'label' => 'Procurement Portal',  'sub' => $myDraftCount > 0 ? "{$myDraftCount} drafts · {$myInProgressCount} active" : ($myInProgressCount > 0 ? "{$myInProgressCount} in-progress PRs" : 'Create & manage office PRs'), 'route' => 'procurement.portal', 'color' => 'bg-[#d5e3ff] text-[#001b3c]'],
+                    ['icon' => 'shopping_cart',  'label' => 'Purchase Requests',  'sub' => $myDraftCount > 0 ? "{$myDraftCount} drafts · {$myInProgressCount} active" : ($myInProgressCount > 0 ? "{$myInProgressCount} in-progress PRs" : 'Create & manage office PRs'), 'route' => 'procurement.portal', 'color' => 'bg-[#d5e3ff] text-[#001b3c]'],
                     ['icon' => 'move_to_inbox',  'label' => 'Transmittals',        'sub' => ($forwardTrmCount + $incomingTrmCount) > 0 ? "{$incomingTrmCount} incoming · {$forwardTrmCount} to forward" : 'Forward signed PRs & track slips', 'route' => 'transmittals.index', 'color' => 'bg-blue-50 text-[#001e40]'],
                     ['icon' => 'calendar_month', 'label' => 'Office Events',       'sub' => $eventPrCount > 0 ? number_format($eventPrCount) . ' upcoming office events' : 'Event schedule for ' . $userOfficeName, 'route' => 'events', 'color' => 'bg-amber-50 text-amber-800'],
                 ] as $module)

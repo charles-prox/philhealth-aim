@@ -89,27 +89,6 @@ new class extends Component
         </x-sidebar-link>
 
         @auth
-            @php
-                $navTransmittalCounts = app(\App\Services\TransmittalService::class)->getUserActionCounts(auth()->user());
-                $pendingTransmittalCount = $navTransmittalCounts['incoming'];
-                $readyToForwardCount = $navTransmittalCounts['forward'];
-            @endphp
-            <x-sidebar-link :href="route('transmittals.index')" :active="request()->routeIs('transmittals.*')" icon="move_to_inbox">
-                <span class="flex items-center justify-between w-full gap-1">
-                    <span x-show="!sidebarCollapsed">Transmittals</span>
-                    <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
-                        @if($pendingTransmittalCount > 0)
-                            <span title="{{ $pendingTransmittalCount }} incoming transmittal(s) to receive" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingTransmittalCount }}</span>
-                        @endif
-                        @if($readyToForwardCount > 0)
-                            <span title="{{ $readyToForwardCount }} PR(s) ready to forward" class="bg-teal-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $readyToForwardCount }}</span>
-                        @endif
-                    </span>
-                </span>
-            </x-sidebar-link>
-        @endauth
-
-        @auth
             @if(auth()->user()->employee_id && \App\Models\SignatoryRegistry::isEmployeeSignatory(auth()->user()->employee_id))
                 @php
                     $pendingCount = \App\Models\ApprovalTask::where('target_employee_id', auth()->user()->employee_id)
@@ -127,43 +106,6 @@ new class extends Component
             @endif
         @endauth
 
-        @hasanyrole('System Admin|Procurement Officer')
-            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
-                <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Procurement</p>
-            </div>
-            @php
-                $gsuInboxCount = \App\Models\ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->count();
-                $gsuActionCount = \App\Models\ProcurementFolder::whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'AWARDED', 'PENDING_CANCELLATION'])
-                    ->where(function ($q) {
-                        $q->whereNull('request_type')
-                            ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
-                    })
-                    ->count();
-            @endphp
-            <x-sidebar-link :href="route('procurement.admin')" :active="request()->routeIs('procurement.admin')" icon="admin_panel_settings">
-                <span class="flex items-center justify-between w-full gap-1.5">
-                    <span x-show="!sidebarCollapsed">GSU Procurement Desk</span>
-                    <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
-                        @if($gsuInboxCount > 0)
-                            <span title="{{ $gsuInboxCount }} PR(s) in GSU Inbox awaiting checklist & PR numbering" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuInboxCount }}</span>
-                        @endif
-                        @if($gsuActionCount > 0)
-                            <span title="{{ $gsuActionCount }} post-approval / PO issuance / cancellation task(s)" class="bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuActionCount }}</span>
-                        @endif
-                    </span>
-                </span>
-            </x-sidebar-link>
-            <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
-                Procurement Portal
-            </x-sidebar-link>
-        @else
-            @hasanyrole('Admin Designate|Office Head|Canvasser|Regional Canvasser')
-                <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
-                    Procurement Portal
-                </x-sidebar-link>
-            @endhasanyrole
-        @endhasanyrole
-
         @role('CU Admin Officer')
             @php
                 $cuPendingCount = \App\Models\ProcurementFolder::where('status', 'CU_PROCESSING')->count()
@@ -179,33 +121,72 @@ new class extends Component
             </x-sidebar-link>
         @endrole
 
-        @role('Procurement Officer')
+        {{-- Procurement Group --}}
+        @auth
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
+                <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Procurement</p>
+            </div>
+            <div class="pt-4 pb-1 flex justify-center" x-show="sidebarCollapsed">
+                <div class="w-8 h-[1px] bg-[#c3c6d1]"></div>
+            </div>
+
+            @hasanyrole('System Admin|Procurement Officer')
+                @php
+                    $gsuInboxCount = \App\Models\ProcurementFolder::where('status', 'SUBMITTED_TO_GSU')->count();
+                    $gsuActionCount = \App\Models\ProcurementFolder::whereIn('status', ['APPROVED', 'AWAITING_RFQS', 'AWARDED', 'PENDING_CANCELLATION'])
+                        ->where(function ($q) {
+                            $q->whereNull('request_type')
+                                ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+                        })
+                        ->count();
+                @endphp
+                <x-sidebar-link :href="route('procurement.admin')" :active="request()->routeIs('procurement.admin')" icon="admin_panel_settings">
+                    <span class="flex items-center justify-between w-full gap-1.5">
+                        <span x-show="!sidebarCollapsed">GSU Procurement Desk</span>
+                        <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
+                            @if($gsuInboxCount > 0)
+                                <span title="{{ $gsuInboxCount }} PR(s) in GSU Inbox awaiting checklist & PR numbering" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuInboxCount }}</span>
+                            @endif
+                            @if($gsuActionCount > 0)
+                                <span title="{{ $gsuActionCount }} post-approval / PO issuance / cancellation task(s)" class="bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $gsuActionCount }}</span>
+                            @endif
+                        </span>
+                    </span>
+                </x-sidebar-link>
+            @endhasanyrole
+
+            @hasanyrole('System Admin|Procurement Officer|Admin Designate|Office Head|Canvasser|Regional Canvasser')
+                <x-sidebar-link :href="route('procurement.portal')" :active="request()->routeIs('procurement.portal')" icon="shopping_cart">
+                    Purchase Requests
+                </x-sidebar-link>
+            @endhasanyrole
+
             @php
-                $philgepsPendingAwardCount = \App\Models\ProcurementFolder::whereNotNull('philgeps_reference_number')
-                    ->where('philgeps_reference_number', '<>', '')
-                    ->where(function ($q) {
-                        $q->whereNull('philgeps_award_reference_number')
-                            ->orWhere('philgeps_award_reference_number', '');
-                    })
-                    ->whereNotIn('status', ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])
-                    ->count();
+                $navUser = auth()->user();
+                $deliveryAlertService = app(\App\Services\DeliveryAndIarService::class);
+                $duePoAlertCount = $deliveryAlertService->getGlobalDueDeliveryAlertsForUser($navUser, 'PO')->count();
+                $dueJoAlertCount = $deliveryAlertService->getGlobalDueDeliveryAlertsForUser($navUser, 'JO')->count();
             @endphp
-            <x-sidebar-link :href="route('procurement.philgeps')" :active="request()->routeIs('procurement.philgeps')" icon="public">
+
+            <x-sidebar-link :href="route('procurement.purchase-orders')" :active="request()->routeIs('procurement.purchase-orders')" icon="receipt_long">
                 <span class="flex items-center justify-between w-full">
-                    <span x-show="!sidebarCollapsed">MPhilGEPS Monitor</span>
-                    @if($philgepsPendingAwardCount > 0)
-                        <span class="ml-auto bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $philgepsPendingAwardCount }}</span>
+                    <span x-show="!sidebarCollapsed">Purchase Orders</span>
+                    @if($duePoAlertCount > 0)
+                        <span title="{{ $duePoAlertCount }} PO(s) due within 3 days or overdue" class="ml-auto bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none" x-show="!sidebarCollapsed">{{ $duePoAlertCount }}</span>
                     @endif
                 </span>
             </x-sidebar-link>
-        @endrole
 
-        @auth
-            @php
-                $navUser = auth()->user();
-                $canSeeCanvassingDesk = $navUser->canBuildAoc();
-            @endphp
-            @if($canSeeCanvassingDesk)
+            <x-sidebar-link :href="route('procurement.job-orders')" :active="request()->routeIs('procurement.job-orders')" icon="assignment">
+                <span class="flex items-center justify-between w-full">
+                    <span x-show="!sidebarCollapsed">Job Orders</span>
+                    @if($dueJoAlertCount > 0)
+                        <span title="{{ $dueJoAlertCount }} JO(s) due within 3 days or overdue" class="ml-auto bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none" x-show="!sidebarCollapsed">{{ $dueJoAlertCount }}</span>
+                    @endif
+                </span>
+            </x-sidebar-link>
+
+            @if($navUser->canBuildAoc())
                 @php
                     $canvassingPendingCount = \App\Models\ProcurementFolder::whereNull('aoc_signed_at')
                         ->whereNotIn('status', [
@@ -235,45 +216,44 @@ new class extends Component
                     </span>
                 </x-sidebar-link>
             @endif
-        @endauth
 
-        @auth
-            @if(auth()->user()->canManageSuppliers())
+            @role('Procurement Officer')
+                @php
+                    $philgepsPendingAwardCount = \App\Models\ProcurementFolder::whereNotNull('philgeps_reference_number')
+                        ->where('philgeps_reference_number', '<>', '')
+                        ->where(function ($q) {
+                            $q->whereNull('philgeps_award_reference_number')
+                                ->orWhere('philgeps_award_reference_number', '');
+                        })
+                        ->whereNotIn('status', ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])
+                        ->count();
+                @endphp
+                <x-sidebar-link :href="route('procurement.philgeps')" :active="request()->routeIs('procurement.philgeps')" icon="public">
+                    <span class="flex items-center justify-between w-full">
+                        <span x-show="!sidebarCollapsed">MPhilGEPS Monitor</span>
+                        @if($philgepsPendingAwardCount > 0)
+                            <span class="ml-auto bg-amber-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $philgepsPendingAwardCount }}</span>
+                        @endif
+                    </span>
+                </x-sidebar-link>
+            @endrole
+
+            @if($navUser->canManageSuppliers())
                 <x-sidebar-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')" icon="business">
                     Suppliers
                 </x-sidebar-link>
             @endif
-
-            @php
-                $navUserForDelivery = auth()->user();
-                $gsuHeadEmpId = \App\Services\SignatoryService::getGsuHeadSignatory();
-                $canSeeDeliveryMonitor = $navUserForDelivery->hasAnyRole([
-                    'System Admin',
-                    'Procurement Officer',
-                    'Admin Designate',
-                    'Canvasser',
-                    'Regional Canvasser',
-                    'Inventory Manager',
-                    'Inspection Committee Chairman',
-                    'Inspection Committee Member',
-                ]) || ($gsuHeadEmpId && $navUserForDelivery->employee_id === $gsuHeadEmpId);
-            @endphp
-            @if($canSeeDeliveryMonitor)
-                @php
-                    $dueDeliveryCount = app(\App\Services\DeliveryAndIarService::class)->getGlobalDueDeliveryAlertsForUser($navUserForDelivery)->count();
-                @endphp
-                <x-sidebar-link :href="route('procurement.deliveries')" :active="request()->routeIs('procurement.deliveries')" icon="local_shipping">
-                    <span class="flex items-center justify-between w-full">
-                        <span x-show="!sidebarCollapsed">PO Deliveries &amp; IAR</span>
-                        @if($dueDeliveryCount > 0)
-                            <span title="{{ $dueDeliveryCount }} PO(s) due within 3 days or overdue" class="ml-auto bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $dueDeliveryCount }}</span>
-                        @endif
-                    </span>
-                </x-sidebar-link>
-            @endif
         @endauth
 
+        {{-- Inventory & Assets Group --}}
         @hasanyrole('System Admin|Procurement Officer|Inventory Manager')
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
+                <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Inventory &amp; Assets</p>
+            </div>
+            <div class="pt-4 pb-1 flex justify-center" x-show="sidebarCollapsed">
+                <div class="w-8 h-[1px] bg-[#c3c6d1]"></div>
+            </div>
+
             <x-sidebar-link :href="route('inventory')" :active="request()->routeIs('inventory')" icon="inventory_2">
                 Inventory
             </x-sidebar-link>
@@ -287,13 +267,42 @@ new class extends Component
             </x-sidebar-link>
         @endhasanyrole
 
-        <x-sidebar-link :href="route('events')" :active="request()->routeIs('events')" icon="calendar_month">
-            Events
-        </x-sidebar-link>
+        {{-- Tracking & Reports Group --}}
+        @auth
+            <div class="pt-4 pb-1.5 px-4" x-show="!sidebarCollapsed">
+                <p class="text-[10px] uppercase tracking-widest text-[#43474f] font-bold">Tracking &amp; Reports</p>
+            </div>
+            <div class="pt-4 pb-1 flex justify-center" x-show="sidebarCollapsed">
+                <div class="w-8 h-[1px] bg-[#c3c6d1]"></div>
+            </div>
 
-        <x-sidebar-link :href="route('reports')" :active="request()->routeIs('reports')" icon="assessment">
-            Reports
-        </x-sidebar-link>
+            @php
+                $navTransmittalCounts = app(\App\Services\TransmittalService::class)->getUserActionCounts(auth()->user());
+                $pendingTransmittalCount = $navTransmittalCounts['incoming'];
+                $readyToForwardCount = $navTransmittalCounts['forward'];
+            @endphp
+            <x-sidebar-link :href="route('transmittals.index')" :active="request()->routeIs('transmittals.*')" icon="move_to_inbox">
+                <span class="flex items-center justify-between w-full gap-1">
+                    <span x-show="!sidebarCollapsed">Transmittals</span>
+                    <span class="ml-auto flex items-center gap-1" x-show="!sidebarCollapsed">
+                        @if($pendingTransmittalCount > 0)
+                            <span title="{{ $pendingTransmittalCount }} incoming transmittal(s) to receive" class="bg-[#ba1a1a] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingTransmittalCount }}</span>
+                        @endif
+                        @if($readyToForwardCount > 0)
+                            <span title="{{ $readyToForwardCount }} PR(s) ready to forward" class="bg-teal-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $readyToForwardCount }}</span>
+                        @endif
+                    </span>
+                </span>
+            </x-sidebar-link>
+
+            <x-sidebar-link :href="route('events')" :active="request()->routeIs('events')" icon="calendar_month">
+                Events
+            </x-sidebar-link>
+
+            <x-sidebar-link :href="route('reports')" :active="request()->routeIs('reports')" icon="assessment">
+                Reports
+            </x-sidebar-link>
+        @endauth
 
         @role('System Admin')
             {{-- Budget Management Section --}}

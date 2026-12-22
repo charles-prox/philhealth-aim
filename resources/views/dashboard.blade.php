@@ -60,7 +60,7 @@
                 @elseif ($dashboardMode === 'designate')
                     <a href="{{ route('procurement.portal') }}" wire:navigate>
                         <x-primary-button variant="secondary" icon="shopping_cart" class="!bg-white !text-[#001e40] hover:!bg-[#eeedf2]">
-                            Procurement Portal
+                            Purchase Requests
                         </x-primary-button>
                     </a>
                     <a href="{{ route('transmittals.index') }}" wire:navigate>

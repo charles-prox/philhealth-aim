@@ -200,7 +200,7 @@
                     if ($isSignatoryOfficer) {
                         $officerLinks[] = ['icon' => 'fact_check', 'label' => 'Approval Desk', 'sub' => $myPendingTasksCount > 0 ? "{$myPendingTasksCount} awaiting your signature" : 'Review & sign routed documents', 'route' => 'admin.unified-desk', 'color' => 'bg-amber-50 text-amber-800'];
                     } else {
-                        $officerLinks[] = ['icon' => 'add', 'label' => 'New PR / Procurement Portal', 'sub' => 'Create or track office PRs', 'route' => 'procurement.portal', 'color' => 'bg-amber-50 text-amber-800'];
+                        $officerLinks[] = ['icon' => 'add', 'label' => 'New PR / Purchase Requests', 'sub' => 'Create or track office PRs', 'route' => 'procurement.portal', 'color' => 'bg-amber-50 text-amber-800'];
                     }
                     if (auth()->user()->hasRole('Procurement Officer')) {
                         $officerLinks[] = ['icon' => 'inbox', 'label' => 'GSU Procurement Desk', 'sub' => $gsuPendingCount > 0 ? "{$gsuPendingCount} PRs awaiting GSU verification" : 'Verify checklists & assign PR numbers', 'route' => 'procurement.admin', 'color' => 'bg-cyan-50 text-cyan-800'];

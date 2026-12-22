@@ -63,7 +63,7 @@ class PoDeliveryDueAlertNotification extends Notification
             'delivery_due_date' => $this->po->delivery_due_date?->toDateString(),
             'title' => $title,
             'message' => $message,
-            'action_url' => route('procurement.deliveries'),
+            'action_url' => route($docType === 'JO' ? 'procurement.job-orders' : 'procurement.purchase-orders', ['filter' => 'due_soon']),
         ];
     }
 }
