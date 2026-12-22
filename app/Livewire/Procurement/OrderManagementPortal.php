@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SignatoryRegistry;
 use App\Services\DeliveryAndIarService;
 use App\Services\DocumentLifecycleService;
+use App\Services\PoRoutingService;
 use App\Services\SignatoryService;
 use App\Services\TransmittalService;
 use Illuminate\Support\Facades\Cache;
@@ -39,26 +40,6 @@ class OrderManagementPortal extends Component
     public ?string $successMessage = null;
 
     public ?string $errorMessage = null;
-
-    #[Url(as: 'create_folder')]
-    public ?string $createFolder = null;
-
-    #[Url(as: 'create_supplier')]
-    public ?string $createSupplier = null;
-
-    // PO / JO Creation & Edit Wizard state (Procurement Officer only)
-    public bool $isCreatingOrEditingOrder = false;
-
-    public ?string $wizardFolderId = null;
-
-    public ?string $wizardSupplierId = null;
-
-    public ?string $wizardPoId = null;
-
-    // PR Selection Modal before launching Create Wizard
-    public bool $showCreateSelectModal = false;
-
-    public string $createPrSearch = '';
 
     // View Order Details Modal
     public bool $showDetailsModal = false;
@@ -117,14 +98,6 @@ class OrderManagementPortal extends Component
 
         if (Cache::add('aim_po_delivery_alert_scan', true, now()->addMinutes(15))) {
             $deliveryService->checkAndSendDeliveryAlerts();
-        }
-
-        if ($this->createFolder && $this->canManageOrders()) {
-            $folderId = $this->createFolder;
-            $supplierId = $this->createSupplier;
-            $this->createFolder = null;
-            $this->createSupplier = null;
-            $this->launchCreateWizard($folderId, $supplierId);
         }
     }
 
@@ -196,128 +169,21 @@ class OrderManagementPortal extends Component
         $this->resetPage();
     }
 
-    #[On('po-created')]
-    public function onPoCreated(?string $message = null, ?string $url = null): void
-    {
-        $this->isCreatingOrEditingOrder = false;
-        $this->wizardFolderId = null;
-        $this->wizardSupplierId = null;
-        $this->wizardPoId = null;
-        $this->errorMessage = null;
-        $this->successMessage = $message ?: "{$this->orderType} saved successfully.";
-
-        if ($url) {
-            $this->dispatch('open-pdf', url: $url);
-        }
-    }
-
-    #[On('po-cancelled')]
-    public function onPoCancelled(): void
-    {
-        $this->isCreatingOrEditingOrder = false;
-        $this->wizardFolderId = null;
-        $this->wizardSupplierId = null;
-        $this->wizardPoId = null;
-    }
-
-    public function openCreateOrderModal(): void
+    public function generateFromApprovedAoc(string $folderId, PoRoutingService $routing)
     {
         if (!$this->canManageOrders()) {
-            abort(403, "Only the Procurement Officer can create a {$this->orderType}.");
+            abort(403, "Only the Procurement Officer can generate a {$this->orderType}.");
         }
 
-        $this->resetValidation();
-        $this->errorMessage = null;
-        $this->createPrSearch = '';
-        $this->closeModals();
-        $this->showCreateSelectModal = true;
-    }
-
-    public function launchCreateWizard(string $folderId, ?string $supplierId = null): void
-    {
-        if (!$this->canManageOrders()) {
-            abort(403, "Only the Procurement Officer can create a {$this->orderType}.");
-        }
-
-        $this->errorMessage = null;
         $folder = ProcurementFolder::with(['purchaseOrders', 'quotations.supplier', 'quotations.items', 'prItems'])->findOrFail($folderId);
+        $orders = $routing->autoGenerateOrdersFromApprovedAoc($folder, auth()->user()?->employee_id);
+        $first = $orders->first(fn ($o) => strtoupper((string) $o->order_type) === $this->orderType) ?: $orders->first();
 
-        if (!$folder->requiresPoJo()) {
-            $this->errorMessage = 'This request type does not require a Purchase Order or Job Order.';
-            $this->showCreateSelectModal = false;
-
-            return;
+        if ($first) {
+            return $this->redirectRoute('procurement.po.review', ['poId' => $first->id], navigate: true);
         }
 
-        if (!in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
-            $this->errorMessage = "{$this->orderType} can only be created after the Abstract of Canvass (AOC) is approved and returned to Procurement.";
-            $this->showCreateSelectModal = false;
-
-            return;
-        }
-
-        $awards = $folder->winningSupplierAwards();
-        if ($awards->isEmpty()) {
-            $this->errorMessage = "No AOC winning supplier found on this PR. Finalize and approve the Abstract of Canvass (AOC) first.";
-            $this->showCreateSelectModal = false;
-
-            return;
-        }
-
-        if ($supplierId !== null && $supplierId !== '' && !$awards->has((string) $supplierId)) {
-            $this->errorMessage = 'Selected supplier is not an awarded winner in the approved AOC. Amend the AOC first to change the winning supplier.';
-            $this->showCreateSelectModal = false;
-
-            return;
-        }
-
-        if (!$folder->isPhilgepsAwardReadyForOrder()) {
-            $this->errorMessage = 'MPhilGEPS Award Notice Required: This PR is ₱50,000.00 or above. Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page first.';
-            $this->showCreateSelectModal = false;
-
-            return;
-        }
-
-        $this->showCreateSelectModal = false;
-        $this->wizardFolderId = $folder->id;
-        $this->wizardSupplierId = $supplierId;
-        $this->wizardPoId = null;
-        $this->isCreatingOrEditingOrder = true;
-    }
-
-    public function openEditOrder(string $poId): void
-    {
-        if (!$this->canManageOrders()) {
-            abort(403, "Only the Procurement Officer can edit a {$this->orderType}.");
-        }
-
-        $this->errorMessage = null;
-        $po = PurchaseOrder::with('folder')->findOrFail($poId);
-        if (strtoupper((string) ($po->order_type ?: 'PO')) !== $this->orderType) {
-            abort(404);
-        }
-
-        if ($po->isPoApprovedForDelivery()) {
-            $this->errorMessage = "{$this->orderType} {$po->po_number} has already completed RVP approval and cannot be edited.";
-
-            return;
-        }
-
-        $folder = $po->folder;
-        if (!$folder) {
-            abort(404);
-        }
-
-        if ($po->isReserved() && !in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
-            $this->errorMessage = "Reserved {$this->orderType} {$po->po_number} can only be formally issued once its PR & AOC are approved.";
-
-            return;
-        }
-
-        $this->wizardFolderId = $folder->id;
-        $this->wizardSupplierId = $po->supplier_id ? (string) $po->supplier_id : null;
-        $this->wizardPoId = $po->id;
-        $this->isCreatingOrEditingOrder = true;
+        $this->errorMessage = 'No awarded supplier items were found on the approved Abstract of Canvass.';
     }
 
     public function viewOrderDetails(string $poId): void
@@ -529,7 +395,6 @@ class OrderManagementPortal extends Component
         $this->showServeModal = false;
         $this->showDeliveryModal = false;
         $this->showDetailsModal = false;
-        $this->showCreateSelectModal = false;
         $this->activePoId = null;
         $this->viewingPoId = null;
         $this->drFile = null;
@@ -556,59 +421,6 @@ class OrderManagementPortal extends Component
         }
 
         abort(403, 'Access Denied: You can only view orders belonging to your own office.');
-    }
-
-    /**
-     * Awarded PRs eligible for creating a new PO or JO matching $this->orderType.
-     */
-    protected function getEligiblePrsForOrderCreation(): \Illuminate\Support\Collection
-    {
-        if (!$this->canManageOrders() || !$this->showCreateSelectModal) {
-            return collect();
-        }
-
-        $term = mb_strtolower(trim($this->createPrSearch));
-
-        return ProcurementFolder::with(['office.parent', 'quotations.supplier', 'quotations.items', 'purchaseOrders', 'prItems'])
-            ->whereIn('status', ['AWARDED', 'PO_RELEASED'])
-            ->where(function ($q) {
-                $q->whereNull('request_type')
-                    ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
-            })
-            ->when($term !== '', function ($q) use ($term) {
-                $like = "%{$term}%";
-                $q->where(function ($sub) use ($like) {
-                    $sub->where(DB::raw("LOWER(COALESCE(pr_number, ''))"), 'like', $like)
-                        ->orWhere(DB::raw("LOWER(COALESCE(tracking_number, ''))"), 'like', $like)
-                        ->orWhere(DB::raw("LOWER(COALESCE(overall_purpose, ''))"), 'like', $like);
-                });
-            })
-            ->orderByLatestPrNumber()
-            ->get()
-            ->filter(function (ProcurementFolder $folder) {
-                if ($folder->order_document_type !== $this->orderType) {
-                    return false;
-                }
-
-                $awards = $folder->winningSupplierAwards();
-                if ($awards->isEmpty()) {
-                    return false;
-                }
-
-                $issuedSupIds = $folder->purchaseOrders
-                    ->where('status', 'ISSUED')
-                    ->where('order_type', $this->orderType)
-                    ->pluck('supplier_id')
-                    ->filter()
-                    ->map(fn ($id) => (string) $id)
-                    ->all();
-
-                $hasPendingAwardSupplier = $awards->keys()->contains(fn ($supId) => !in_array((string) $supId, $issuedSupIds, true));
-                $hasReservedOrder = $folder->purchaseOrders->contains(fn ($po) => $po->isReserved());
-
-                return $hasPendingAwardSupplier || $hasReservedOrder;
-            })
-            ->values();
     }
 
     public function render()
@@ -666,6 +478,9 @@ class OrderManagementPortal extends Component
 
         if ($this->statusFilter === 'reserved') {
             $query->where('status', 'RESERVED');
+        } elseif ($this->statusFilter === 'pending_finalize') {
+            $query->where('status', 'ISSUED')
+                ->whereIn('routing_status', ['PO_PENDING_FINALIZE', 'PO_RETURNED_FOR_EDIT']);
         } elseif ($this->statusFilter === 'in_routing') {
             $query->where('status', 'ISSUED')
                 ->whereNotIn('routing_status', ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT']);
@@ -746,17 +561,6 @@ class OrderManagementPortal extends Component
             ])->find($this->viewingPoId)
             : null;
 
-        $readyToCreateCount = $canManage
-            ? ProcurementFolder::whereIn('status', ['AWARDED'])
-                ->where(function ($q) {
-                    $q->whereNull('request_type')
-                        ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
-                })
-                ->get(['id', 'procurement_category', 'request_type'])
-                ->filter(fn ($f) => $f->order_document_type === $this->orderType)
-                ->count()
-            : 0;
-
         $officeOptions = $canViewAll
             ? ['all' => 'All Offices'] + Office::orderBy('name')->get(['id', 'name', 'acronym'])->mapWithKeys(fn ($o) => [
                 (string) $o->id => ($o->acronym ? "{$o->acronym} — {$o->name}" : $o->name),
@@ -778,8 +582,7 @@ class OrderManagementPortal extends Component
             'canRecordDelivery' => $this->canRecordDelivery(),
             'isAdminOrProc' => $user->hasAnyRole(['System Admin', 'Procurement Officer']),
             'officeOptions' => $officeOptions,
-            'eligiblePrs' => $this->getEligiblePrsForOrderCreation(),
-            'readyToCreateCount' => $readyToCreateCount,
+            'pendingFinalizeCount' => (clone $base)->whereIn('routing_status', ['PO_PENDING_FINALIZE', 'PO_RETURNED_FOR_EDIT'])->count(),
             'unreservedUrgentPrs' => $unreservedUrgentPrs,
             'viewingPo' => $viewingPo,
             'userOfficeLabel' => $user->office?->acronym ?: ($user->office?->name ?: ($user->employee?->office?->name ?? 'Your Office')),

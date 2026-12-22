@@ -1,7 +1,7 @@
 <?php
 
 use App\Livewire\Procurement\JobOrdersPortal;
-use App\Livewire\Procurement\PoJoCreationWizard;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Livewire\Procurement\PurchaseOrdersPortal;
 use App\Models\Employee;
 use App\Models\Office;
@@ -266,26 +266,23 @@ test('Purchase Orders and Job Orders pages are accessible by all users, strictly
         ->get(route('procurement.po-jo.pdf', ['folder' => $folderA->id, 'po' => $poA->id]))
         ->assertOk();
 
-    // 3. Non-Procurement-Officer (even pure System Admin without Procurement Officer role) CANNOT create or edit PO/JO
+    // 3. Non-Procurement-Officer (even pure System Admin without Procurement Officer role) CANNOT finalize or revise PO/JO
     Livewire::actingAs($this->adminOnlyUser)
         ->test(PurchaseOrdersPortal::class)
         ->assertSee('2612P-501')
         ->assertSee('2612P-502')
-        ->assertDontSee('Create PO')
-        ->call('openCreateOrderModal')
+        ->assertDontSee('Check 3-Day Alerts')
+        ->assertDontSee('Review &amp; Finalize PO')
+        ->call('generateFromApprovedAoc', $folderA->id)
         ->assertForbidden();
 
     Livewire::actingAs($this->adminOnlyUser)
-        ->test(PurchaseOrdersPortal::class)
-        ->call('openEditOrder', $poA->id)
-        ->assertForbidden();
-
-    Livewire::actingAs($this->adminOnlyUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $folderA->id])
+        ->test(PoReviewWorkspace::class, ['poId' => $poA->id])
+        ->call('finalizeOrder')
         ->assertForbidden();
 });
 
-test('Procurement Officer can create and edit PO from Purchase Orders page and JO from Job Orders page', function () {
+test('Procurement Officer can auto-generate and finalize PO from Purchase Orders page and JO from Job Orders page', function () {
     ProcurementFolder::$skipAutoDocumentGeneration = true;
     try {
         $poPr = ProcurementFolder::create([
@@ -363,70 +360,46 @@ test('Procurement Officer can create and edit PO from Purchase Orders page and J
         'is_awarded' => true,
     ]);
 
-    // 1. Launch PO Wizard from Purchase Orders page & create PO
+    // 1. Auto-generate PO from Purchase Orders page & finalize via PoReviewWorkspace
     Livewire::actingAs($this->procUser)
         ->test(PurchaseOrdersPortal::class)
-        ->call('openCreateOrderModal')
-        ->assertSet('showCreateSelectModal', true)
-        ->assertSee('2612PR-601')
-        ->assertDontSee('2612PR-602')
-        ->call('launchCreateWizard', $poPr->id)
-        ->assertSet('isCreatingOrEditingOrder', true)
-        ->assertSet('wizardFolderId', $poPr->id);
-
-    Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $poPr->id, 'forcedOrderType' => 'PO'])
-        ->set('checkAbcApproved', true)
-        ->set('checkApprovedPr', true)
-        ->call('finalizeOrder')
-        ->assertHasNoErrors()
-        ->assertDispatched('po-created');
+        ->call('generateFromApprovedAoc', $poPr->id);
 
     $createdPo = $poPr->fresh('purchaseOrder')->purchaseOrder;
-    expect($createdPo->order_type)->toBe('PO')
+    expect($createdPo)->not->toBeNull()
+        ->and($createdPo->order_type)->toBe('PO')
+        ->and($createdPo->routing_status)->toBe('PO_PENDING_FINALIZE')
         ->and((float) $createdPo->total_amount)->toBe(12800.0);
 
-    // 2. Edit the PO before RVP approval from Purchase Orders page
     Livewire::actingAs($this->procUser)
-        ->test(PurchaseOrdersPortal::class)
-        ->call('openEditOrder', $createdPo->id)
-        ->assertSet('isCreatingOrEditingOrder', true)
-        ->assertSet('wizardPoId', $createdPo->id);
-
-    Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, [
-            'folderId' => $poPr->id,
-            'supplierId' => $this->supplier->id,
-            'poId' => $createdPo->id,
-            'forcedOrderType' => 'PO',
-        ])
-        ->set('deliveryPeriod', '12 days')
-        ->call('finalizeOrder')
-        ->assertHasNoErrors();
-
-    expect($createdPo->fresh()->delivery_period)->toBe('12 days');
-
-    // 3. Launch JO Wizard from Job Orders page & create JO
-    Livewire::actingAs($this->procUser)
-        ->test(JobOrdersPortal::class)
-        ->call('openCreateOrderModal')
-        ->assertSee('2612PR-602')
-        ->assertDontSee('2612PR-601')
-        ->call('launchCreateWizard', $joPr->id)
-        ->assertSet('isCreatingOrEditingOrder', true);
-
-    Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $joPr->id, 'forcedOrderType' => 'JO'])
+        ->test(PoReviewWorkspace::class, ['poId' => $createdPo->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
         ->assertHasNoErrors();
 
+    expect($createdPo->fresh()->routing_status)->toBe('PO_CREATED');
+
+    // 2. Auto-generate JO from Job Orders page & finalize via PoReviewWorkspace
+    Livewire::actingAs($this->procUser)
+        ->test(JobOrdersPortal::class)
+        ->call('generateFromApprovedAoc', $joPr->id);
+
     $createdJo = $joPr->fresh('purchaseOrder')->purchaseOrder;
-    expect($createdJo->order_type)->toBe('JO')
+    expect($createdJo)->not->toBeNull()
+        ->and($createdJo->order_type)->toBe('JO')
         ->and((float) $createdJo->total_amount)->toBe(8400.0);
 
-    // 4. Backward compatibility redirect from /procurement/deliveries -> Purchase Orders
+    Livewire::actingAs($this->procUser)
+        ->test(PoReviewWorkspace::class, ['poId' => $createdJo->id])
+        ->set('checkAbcApproved', true)
+        ->set('checkApprovedPr', true)
+        ->call('finalizeOrder')
+        ->assertHasNoErrors();
+
+    expect($createdJo->fresh()->routing_status)->toBe('PO_CREATED');
+
+    // 3. Backward compatibility redirect from /procurement/deliveries -> Purchase Orders
     $this->actingAs($this->procUser)
         ->get(route('procurement.deliveries', ['filter' => 'due_soon']))
         ->assertRedirect(route('procurement.purchase-orders', ['filter' => 'due_soon']));

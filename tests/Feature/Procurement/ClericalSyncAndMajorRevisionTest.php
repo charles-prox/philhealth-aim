@@ -1,7 +1,7 @@
 <?php
 
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
-use App\Livewire\Procurement\PoJoCreationWizard;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\Office;
@@ -419,15 +419,13 @@ test('Major Revision return resets entire approval chain across PR Approval, AOC
         ->and($poTask->fresh()->status)->toBe('REJECTED')
         ->and($poFolder->logs()->where('action', 'PO_RETURNED_MAJOR_REVISION')->exists())->toBeTrue();
 
-    // Procurement Officer re-finalizes PO -> routing_status resets to PO_CREATED
+    // Procurement Officer re-finalizes PO in PoReviewWorkspace -> routing_status resets to PO_CREATED
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $poFolder->id, 'poId' => $po->id])
-        ->set('deliveryPeriod', '20 days')
+        ->test(PoReviewWorkspace::class, ['poId' => $po->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
         ->assertHasNoErrors();
 
-    expect($po->fresh()->routing_status)->toBe('PO_CREATED')
-        ->and($po->fresh()->delivery_period)->toBe('20 days');
+    expect($po->fresh()->routing_status)->toBe('PO_CREATED');
 });

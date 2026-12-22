@@ -1954,6 +1954,10 @@ class ProcurementFolder extends Model
         );
 
         app(TransmittalService::class)->notifyReadyToForward($freshFolder);
+
+        if ($freshFolder->status === 'AOC_APPROVED' && $freshFolder->requiresPoJo()) {
+            app(\App\Services\PoRoutingService::class)->autoGenerateOrdersFromApprovedAoc($freshFolder, $employeeId);
+        }
     }
 
     public function applySignature(int $employeeId): void

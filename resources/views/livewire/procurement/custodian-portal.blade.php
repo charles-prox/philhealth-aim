@@ -54,7 +54,6 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $editingFolderId = null;
     public ?string $confirmingDeleteId = null;
     public ?string $viewingHistoryFolderId = null;
-    public ?string $viewingFolderId = null;
 
     /** Office Heads are read-only: they can view PRs but not create/edit/submit/delete. */
     public function isReadOnly(): bool
@@ -98,19 +97,6 @@ new #[Layout('layouts.app')] class extends Component
     public function updatedOfficeFilter(): void
     {
         $this->resetPage();
-    }
-
-    public function generateAndViewPdf($folderId)
-    {
-        $this->errorMessage = null;
-        $folder = ProcurementFolder::findOrFail($folderId);
-        
-        if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])) {
-            $this->errorMessage = 'Generating or viewing PDFs for Draft or Cancelled Purchase Requests is not allowed.';
-            return;
-        }
-        
-        $this->dispatch('open-pdf', url: route('procurement.pr.pdf', $folder->id));
     }
 
     #[On('open-new-pr')]
@@ -280,16 +266,6 @@ new #[Layout('layouts.app')] class extends Component
         $this->viewingHistoryFolderId = null;
     }
 
-    public function viewDetails($id)
-    {
-        $this->viewingFolderId = $id;
-    }
-
-    public function closeDetails()
-    {
-        $this->viewingFolderId = null;
-    }
-
     public function openPostponeModal(string $folderId): void
     {
         $folder = ProcurementFolder::findOrFail($folderId);
@@ -455,12 +431,6 @@ new #[Layout('layouts.app')] class extends Component
         }
     }
 
-    #[\Livewire\Attributes\Computed]
-    public function viewingFolder()
-    {
-        return $this->viewingFolderId ? \App\Models\ProcurementFolder::with(['prItems.appLineItem', 'attachments', 'revisions.actor', 'revisions.noticeAttachment'])->find($this->viewingFolderId) : null;
-    }
-
     #[On('app-status-updated')]
     public function onAppStatusUpdated()
     {
@@ -602,6 +572,5 @@ new #[Layout('layouts.app')] class extends Component
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.lifecycle-action-modals')
-        @include('livewire.procurement.partials.folder-details-modal')
 
 </div>

@@ -136,8 +136,13 @@
                         Sign & Submit
                     </a>
                 @endif
-                <a href="{{ route($registryRoute, ['search' => $activeEvent['reference']]) }}" wire:navigate
+                <a href="{{ route('procurement.review', $activeEvent['id']) }}" wire:navigate
                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#001e40] hover:bg-[#003366] text-white text-xs font-bold rounded-lg shadow-sm transition-colors">
+                    <x-icon name="visibility" class="text-[16px]" />
+                    View / Review PR
+                </a>
+                <a href="{{ route($registryRoute, ['search' => $activeEvent['reference']]) }}" wire:navigate
+                   class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-[#c3c6d1] hover:border-[#001e40] text-[#001e40] text-xs font-bold rounded-lg transition-colors">
                     <x-icon name="open_in_new" class="text-[16px]" />
                     Open in Registry
                 </a>

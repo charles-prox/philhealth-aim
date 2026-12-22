@@ -177,18 +177,14 @@
                                                      :style="`top: ${top}px; left: ${left}px;`"
                                                      @click="open = false">
                                                     <div class="p-1.5 space-y-1 text-left">
-                                                        {{-- View PR Details --}}
-                                                        <button wire:click="viewDetails('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                            <x-icon name="info" class="text-[18px]" />
-                                                            <span>View PR Details</span>
-                                                        </button>
+                                                        {{-- Unified View / Review PR (PDFs + Details + Actions) --}}
+                                                        <a href="{{ route('procurement.review', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg transition-all whitespace-nowrap">
+                                                            <x-icon name="visibility" class="text-[18px]" />
+                                                            <span>View / Review PR</span>
+                                                        </a>
 
-                                                        {{-- View PDF Form & Print RFQ --}}
+                                                        {{-- Print RFQ & Stage Shortcuts --}}
                                                         @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
-                                                            <button wire:click="generateAndViewPdf('{{ $folder->id }}')" wire:loading.attr="disabled" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all relative whitespace-nowrap">
-                                                                <x-icon name="visibility" class="text-[18px]" />
-                                                                <span>View PDF Form</span>
-                                                            </button>
                                                             @if($folder->canUserPrintRfq(auth()->user()))
                                                                 <a href="{{ route('procurement.rfq.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="print" class="text-[18px]" />

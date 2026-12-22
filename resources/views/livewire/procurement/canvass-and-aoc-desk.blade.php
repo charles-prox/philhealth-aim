@@ -128,12 +128,23 @@
                                                        tooltip="Print Abstract of Canvass (PDF)" />
                                     @endif
                                     @if ($folder->status === 'AWARDED' && auth()->user()->hasRole('Procurement Officer') && $folder->requiresPoJo())
-                                        <x-icon-button href="{{ route($folder->order_document_type === 'JO' ? 'procurement.job-orders' : 'procurement.purchase-orders', ['create_folder' => $folder->id]) }}"
-                                                       wire:navigate
-                                                       icon="receipt_long"
-                                                       variant="success-ghost"
-                                                       size="sm"
-                                                       tooltip="Generate {{ $folder->order_document_type }} from Approved AOC" />
+                                        @php
+                                            $firstOrder = $folder->purchaseOrders->first(fn ($o) => $o->isIssued());
+                                        @endphp
+                                        @if ($firstOrder)
+                                            <x-icon-button href="{{ route('procurement.po.review', $firstOrder->id) }}"
+                                                           wire:navigate
+                                                           icon="checklist"
+                                                           variant="success-ghost"
+                                                           size="sm"
+                                                           tooltip="Review &amp; Finalize {{ $firstOrder->order_type }} ({{ $firstOrder->po_number }})" />
+                                        @else
+                                            <x-icon-button wire:click="generateOrdersFromAoc('{{ $folder->id }}')"
+                                                           icon="receipt_long"
+                                                           variant="success-ghost"
+                                                           size="sm"
+                                                           tooltip="Auto-Generate {{ $folder->order_document_type }} from Approved AOC" />
+                                        @endif
                                     @endif
                                     <x-icon-button href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => $folder->aoc_signed_at ? 'aoc' : 'rfqs']) }}"
                                                    wire:navigate

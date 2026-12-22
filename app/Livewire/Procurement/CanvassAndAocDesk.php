@@ -28,6 +28,21 @@ class CanvassAndAocDesk extends Component
         $this->viewingRfqFolderId = null;
     }
 
+    public function generateOrdersFromAoc(string $folderId, \App\Services\PoRoutingService $routing)
+    {
+        if (!auth()->user()?->hasAnyRole(['Procurement Officer', 'System Admin'])) {
+            abort(403);
+        }
+
+        $folder = ProcurementFolder::findOrFail($folderId);
+        $orders = $routing->autoGenerateOrdersFromApprovedAoc($folder, auth()->user()?->employee_id);
+        $first = $orders->first();
+
+        if ($first) {
+            return $this->redirectRoute('procurement.po.review', ['poId' => $first->id], navigate: true);
+        }
+    }
+
     public function mount(): void
     {
         $user = auth()->user();

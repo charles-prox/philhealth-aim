@@ -652,27 +652,16 @@
                                         </div>
 
                                         @if ($existingOrder)
-                                            <a href="{{ route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $existingOrder->id]) }}"
-                                               target="_blank"
-                                               class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100">
-                                                <x-icon name="print" class="text-[14px]" />
-                                                <span>{{ $existingOrder->order_type }} {{ $existingOrder->po_number }}</span>
+                                            <a href="{{ route('procurement.po.review', $existingOrder->id) }}"
+                                               wire:navigate
+                                               class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg {{ $existingOrder->isPendingFinalization() ? 'bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100' : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100' }} text-[11px] font-bold">
+                                                <x-icon name="{{ $existingOrder->isPendingFinalization() ? 'checklist' : 'visibility' }}" class="text-[14px]" />
+                                                <span>{{ $existingOrder->isPendingFinalization() ? "Review & Finalize {$existingOrder->po_number}" : "View {$existingOrder->order_type} ({$existingOrder->po_number})" }}</span>
                                             </a>
                                         @elseif ($isAocApproved && $isProcurementOfficer)
-                                            <div class="flex items-center gap-1.5">
-                                                <a href="{{ route('procurement.purchase-orders', ['create_folder' => $folder->id, 'create_supplier' => $supId]) }}"
-                                                   wire:navigate
-                                                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors {{ $recType === 'PO' ? 'bg-[#001e40] text-white hover:bg-[#1f477b]' : 'bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40]' }}">
-                                                    <x-icon name="receipt_long" class="text-[14px]" />
-                                                    <span>Generate PO</span>
-                                                </a>
-                                                <a href="{{ route('procurement.job-orders', ['create_folder' => $folder->id, 'create_supplier' => $supId]) }}"
-                                                   wire:navigate
-                                                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors {{ $recType === 'JO' ? 'bg-[#001e40] text-white hover:bg-[#1f477b]' : 'bg-[#f4f3f8] text-[#001e40] border border-[#c3c6d1] hover:border-[#001e40]' }}">
-                                                    <x-icon name="assignment" class="text-[14px]" />
-                                                    <span>Generate JO</span>
-                                                </a>
-                                            </div>
+                                            <span class="px-2.5 py-1 rounded-lg bg-[#f4f3f8] border border-[#c3c6d1] text-[11px] font-semibold text-[#43474f]">
+                                                Auto-{{ $recType }} pending sync
+                                            </span>
                                         @endif
                                     </div>
                                 @endforeach

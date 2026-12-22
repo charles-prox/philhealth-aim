@@ -89,7 +89,7 @@
                                                            class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]" />
                                                 @endif
                                             </th>
-                                            <th class="p-table-cell-padding">PR / Tracking No.</th>
+                                            <th class="p-table-cell-padding">PR Number</th>
                                             <th class="p-table-cell-padding">End-User / Office</th>
                                             <th class="p-table-cell-padding">Purpose</th>
                                             <th class="p-table-cell-padding text-right">Total Amount</th>
@@ -118,10 +118,7 @@
                                                     @endif
                                                 </td>
                                                 <td class="p-table-cell-padding">
-                                                    <div class="font-mono font-bold text-[#001e40]">{{ $folder->pr_number ?: $folder->tracking_number }}</div>
-                                                    @if ($folder->pr_number)
-                                                        <div class="font-mono text-[11px] text-[#43474f]">{{ $folder->tracking_number }}</div>
-                                                    @endif
+                                                    <div class="font-mono font-bold text-[#001e40]">{{ $folder->pr_number ?: 'Pending PR No.' }}</div>
                                                 </td>
                                                 <td class="p-table-cell-padding">
                                                     <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
@@ -246,12 +243,12 @@
                                                                         </button>
                                                                     @endif
 
-                                                                    <button type="button"
-                                                                            wire:click="viewDetails('{{ $folder->id }}')"
-                                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                                        <x-icon name="info" class="text-[18px]" />
-                                                                        <span>View PR Details</span>
-                                                                    </button>
+                                                                    <a href="{{ route('procurement.review', $folder->id) }}"
+                                                                       wire:navigate
+                                                                       class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
+                                                                        <x-icon name="visibility" class="text-[18px]" />
+                                                                        <span>View / Review PR</span>
+                                                                    </a>
 
                                                                     <button type="button"
                                                                             wire:click="viewHistory('{{ $folder->id }}')"

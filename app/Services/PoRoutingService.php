@@ -345,6 +345,174 @@ class PoRoutingService
         return $updated->fresh();
     }
 
+    /**
+     * Automatically generates (or updates pending) one PO/JO per winning supplier from an approved AOC.
+     * Each order includes strictly the PR items won by that supplier, uses any reserved PO number &
+     * reserved PO date first (or today's date + next sequential number), and compiles its PO/JO PDF
+     * ready for Procurement Officer review and finalization.
+     */
+    public function autoGenerateOrdersFromApprovedAoc(ProcurementFolder $folder, ?int $actorEmployeeId = null): \Illuminate\Support\Collection
+    {
+        $folder->load(['prItems', 'quotations.supplier', 'quotations.items', 'purchaseOrders']);
+
+        if (!$folder->requiresPoJo()) {
+            return collect();
+        }
+
+        if (!in_array($folder->status, ['AOC_APPROVED', 'AWARDED', 'PO_RELEASED'], true) && is_null($folder->aoc_ass_signed_at)) {
+            return collect();
+        }
+
+        $awards = $folder->winningSupplierAwards();
+        if ($awards->isEmpty()) {
+            return collect();
+        }
+
+        $orderType = $folder->order_document_type;
+        $generatedByEmpId = self::resolveActiveProcurementOfficerEmployeeId() ?: $actorEmployeeId;
+        $todayStr = now('Asia/Manila')->toDateString();
+
+        $touchedOrders = DB::transaction(function () use ($folder, $awards, $orderType, $generatedByEmpId, $actorEmployeeId, $todayStr) {
+            $lockedFolder = ProcurementFolder::lockForUpdate()
+                ->with(['prItems', 'quotations.supplier', 'quotations.items', 'purchaseOrders'])
+                ->findOrFail($folder->id);
+
+            $reservedQueue = $lockedFolder->purchaseOrders
+                ->filter(fn (PurchaseOrder $po) => $po->isReserved())
+                ->sortBy('created_at')
+                ->values();
+
+            $touched = collect();
+
+            foreach ($awards as $supId => $award) {
+                $awardItems = $award['items'];
+                if ($awardItems->isEmpty()) {
+                    continue;
+                }
+
+                $finalItems = $awardItems->map(function ($entry) {
+                    $prItem = $entry['pr_item'];
+                    $qi = $entry['quotation_item'];
+                    $qty = (float) ($prItem->total_qty ?: $prItem->quantity ?: 1);
+                    $price = round((float) $qi->unit_price, 2);
+
+                    return [
+                        'pr_item_id' => (string) $prItem->id,
+                        'description' => trim((string) $prItem->item_desc),
+                        'unit' => trim((string) ($prItem->unit ?: 'pc')),
+                        'qty' => $qty,
+                        'unit_price' => $price,
+                        'total_price' => round((float) $qi->total_price ?: ($qty * $price), 2),
+                    ];
+                })->values()->all();
+
+                $totalAmount = round((float) collect($finalItems)->sum('total_price'), 2);
+                $winningQuote = $lockedFolder->quotations->first(
+                    fn ($q) => (string) $q->supplier_id === (string) $supId && $q->isActive()
+                );
+
+                $deliveryPeriod = trim((string) ($winningQuote?->delivery_period ?: $lockedFolder->aoc_delivery_period ?: '15 days'));
+                $termOfPayment = trim((string) ($winningQuote?->terms_of_payment ?: $lockedFolder->aoc_terms_of_payment ?: '30 days'));
+                $awardRef = $totalAmount >= 50000.0 ? ($lockedFolder->philgeps_award_reference_number ?: null) : null;
+
+                $existingIssued = $lockedFolder->purchaseOrders->first(
+                    fn (PurchaseOrder $po) => $po->isIssued() && (string) $po->supplier_id === (string) $supId
+                );
+
+                if ($existingIssued) {
+                    if ($existingIssued->isPendingFinalization()) {
+                        $existingIssued->update([
+                            'order_type' => $orderType,
+                            'purpose' => trim((string) ($lockedFolder->overall_purpose ?: $existingIssued->purpose)),
+                            'items_json' => $finalItems,
+                            'total_amount' => $totalAmount,
+                            'delivery_period' => $deliveryPeriod,
+                            'term_of_payment' => $termOfPayment,
+                            'philgeps_award_reference_number' => $awardRef ?: $existingIssued->philgeps_award_reference_number,
+                            'budget_cob_year' => $existingIssued->budget_cob_year ?: $lockedFolder->budget_cob_year,
+                            'budget_code' => $existingIssued->budget_code ?: $lockedFolder->budget_code,
+                            'budget_ppa_code' => $existingIssued->budget_ppa_code ?: $lockedFolder->budget_ppa_code,
+                            'budget_remarks' => $existingIssued->budget_remarks ?: $lockedFolder->budget_remarks,
+                        ]);
+                        $touched->push($existingIssued->fresh('supplier'));
+                    }
+                    continue;
+                }
+
+                $reservedPo = $reservedQueue->shift();
+                if ($reservedPo) {
+                    $resolvedPoDate = $reservedPo->po_date?->toDateString() ?: $todayStr;
+                    $reservedPo->update([
+                        'supplier_id' => $supId,
+                        'order_type' => trim((string) ($reservedPo->order_type ?: $orderType)),
+                        'po_date' => $resolvedPoDate,
+                        'purpose' => trim((string) $lockedFolder->overall_purpose),
+                        'items_json' => $finalItems,
+                        'philgeps_award_reference_number' => $awardRef,
+                        'status' => 'ISSUED',
+                        'routing_status' => 'PO_PENDING_FINALIZE',
+                        'delivery_status' => 'PENDING_APPROVAL',
+                        'total_amount' => $totalAmount,
+                        'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
+                        'delivery_period' => $deliveryPeriod,
+                        'term_of_payment' => $termOfPayment,
+                        'budget_cob_year' => $lockedFolder->budget_cob_year,
+                        'budget_code' => $lockedFolder->budget_code,
+                        'budget_ppa_code' => $lockedFolder->budget_ppa_code,
+                        'budget_remarks' => $lockedFolder->budget_remarks,
+                        'generated_by_id' => $generatedByEmpId,
+                    ]);
+                    $po = $reservedPo->fresh('supplier');
+                    $reservedNote = ' (converted from reserved number)';
+                } else {
+                    $poNumber = PurchaseOrder::generateNextOrderNumber($orderType, $todayStr);
+                    $po = PurchaseOrder::create([
+                        'folder_id' => $lockedFolder->id,
+                        'supplier_id' => $supId,
+                        'po_number' => $poNumber,
+                        'order_type' => $orderType,
+                        'po_date' => $todayStr,
+                        'purpose' => trim((string) $lockedFolder->overall_purpose),
+                        'items_json' => $finalItems,
+                        'philgeps_award_reference_number' => $awardRef,
+                        'status' => 'ISSUED',
+                        'routing_status' => 'PO_PENDING_FINALIZE',
+                        'delivery_status' => 'PENDING_APPROVAL',
+                        'total_amount' => $totalAmount,
+                        'mode_of_procurement' => 'Small value Procurement - Sec 53.9',
+                        'delivery_period' => $deliveryPeriod,
+                        'term_of_payment' => $termOfPayment,
+                        'budget_cob_year' => $lockedFolder->budget_cob_year,
+                        'budget_code' => $lockedFolder->budget_code,
+                        'budget_ppa_code' => $lockedFolder->budget_ppa_code,
+                        'budget_remarks' => $lockedFolder->budget_remarks,
+                        'generated_by_id' => $generatedByEmpId,
+                    ]);
+                    $reservedNote = '';
+                }
+
+                ProcurementLog::create([
+                    'procurement_folder_id' => $lockedFolder->id,
+                    'action' => ($po->order_type === 'JO' ? 'JO' : 'PO') . '_AUTO_GENERATED',
+                    'actor_id' => $actorEmployeeId ?: $generatedByEmpId,
+                    'remarks' => ($po->order_type === 'JO' ? 'Job Order' : 'Purchase Order')
+                        . " ({$po->po_number}) automatically generated from approved AOC for {$po->supplier?->name}{$reservedNote}. Ready for Procurement Officer review & finalization.",
+                    'created_at' => now(),
+                ]);
+
+                $touched->push($po);
+            }
+
+            return $touched;
+        });
+
+        foreach ($touchedOrders as $po) {
+            $this->regeneratePoPdf($po);
+        }
+
+        return $folder->fresh()->purchaseOrders()->with('supplier')->orderByLatestOrderNumber()->get();
+    }
+
     public static function resolveActiveProcurementOfficerEmployeeId(): ?int
     {
         return \App\Models\User::role('Procurement Officer')

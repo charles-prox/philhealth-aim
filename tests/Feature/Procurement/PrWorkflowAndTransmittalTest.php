@@ -628,8 +628,10 @@ it('scopes document tables by office for custodians, allows office filtering for
         ->assertSee('Other Custodian')
         ->set('officeFilter', (string) $otherOffice->id)
         ->assertSee('Other Custodian')
-        ->assertSee('TRK-SCOPE-OTHER')
-        ->assertDontSee('TRK-SCOPE-MINE');
+        ->assertSee('2612PR-802')
+        ->assertDontSee('2612PR-801')
+        ->assertDontSee('Tracking Number')
+        ->assertDontSee('TRK-SCOPE-OTHER');
 
     // 3. Approval Desk (Signatory Officer) shows End-User / Office column and filters tasks by office
     $this->actingAs($this->recUser);

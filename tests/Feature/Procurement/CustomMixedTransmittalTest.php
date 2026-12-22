@@ -109,12 +109,12 @@ test('Viewer Mode badge is removed from Purchase Orders and Job Orders pages whi
 
     Livewire::actingAs($this->designateUser)
         ->test(PurchaseOrdersPortal::class)
-        ->call('openCreateOrderModal')
+        ->call('generateFromApprovedAoc', 'dummy-id')
         ->assertForbidden();
 
     Livewire::actingAs($this->designateUser)
         ->test(JobOrdersPortal::class)
-        ->call('openCreateOrderModal')
+        ->call('generateFromApprovedAoc', 'dummy-id')
         ->assertForbidden();
 });
 

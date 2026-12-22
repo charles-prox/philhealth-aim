@@ -59,16 +59,10 @@ new #[Layout('layouts.app')] class extends Component
     public ?string $editingFolderId = null;
     public ?string $confirmingDeleteId = null;
     public ?string $viewingHistoryFolderId = null;
-    public ?string $viewingFolderId = null;
 
     // Approver/Recommender: inline revision overlay inside the drawer
     public ?string $inlineRevisionFolderId = null;
     public string $inlineRevisionRemarks = '';
-
-    // PO / JO Creation Wizard State
-    public bool $isCreatingPoJo = false;
-    public ?string $poJoFolderId = null;
-    public ?string $poJoInitialSupplierId = null;
 
     // Approved PRs & Canvassing bulk forwarding selection
     public array $selectedCanvassFolders = [];
@@ -79,28 +73,6 @@ new #[Layout('layouts.app')] class extends Component
     // GSU Desk Active Tab
     #[Url(as: 'tab')]
     public string $activeTab = 'registry';
-
-    #[On('po-created')]
-    public function onPoCreated(?string $message = null, ?string $url = null): void
-    {
-        $this->isCreatingPoJo = false;
-        $this->poJoFolderId = null;
-        $this->poJoInitialSupplierId = null;
-        $this->successMessage = $message ?: 'Purchase / Job Order generated successfully.';
-        $this->errorMessage = null;
-        $this->resetPage();
-        if ($url) {
-            $this->dispatch('open-pdf', url: $url);
-        }
-    }
-
-    #[On('po-cancelled')]
-    public function onPoCancelled(): void
-    {
-        $this->isCreatingPoJo = false;
-        $this->poJoFolderId = null;
-        $this->poJoInitialSupplierId = null;
-    }
 
     #[On('pr-created')]
     public function onPrCreated()
@@ -141,20 +113,6 @@ new #[Layout('layouts.app')] class extends Component
     public function updatingSearch()
     {
         $this->resetPage();
-    }
-
-    public function generateAndViewPdf($folderId)
-    {
-        $this->errorMessage = null;
-        $folder = ProcurementFolder::findOrFail($folderId);
-        
-        if (in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])) {
-            $this->errorMessage = 'Generating or viewing PDFs for Draft or Cancelled Purchase Requests is not allowed.';
-            return;
-        }
-        
-        // Dispatch browser event to open new tab directly
-        $this->dispatch('open-pdf', url: route('procurement.pr.pdf', $folder->id));
     }
 
     #[On('open-new-pr')]
@@ -364,16 +322,6 @@ new #[Layout('layouts.app')] class extends Component
         $this->viewingHistoryFolderId = null;
     }
 
-    public function viewDetails($id)
-    {
-        $this->viewingFolderId = $id;
-    }
-
-    public function closeDetails()
-    {
-        $this->viewingFolderId = null;
-    }
-
     public function markAwaitingRfqs(string $folderId): void
     {
         $this->errorMessage = null;
@@ -406,36 +354,6 @@ new #[Layout('layouts.app')] class extends Component
 
         $this->successMessage = "PR " . ($folder->pr_number ?: $folder->tracking_number) . " set to Awaiting RFQs.";
         $this->dispatch('sidebar-badges-updated');
-    }
-
-    public function openPoJoModal(string $folderId, ?string $supplierId = null): void
-    {
-        $this->errorMessage = null;
-        if (!auth()->user()->hasRole('Procurement Officer')) {
-            abort(403, 'Only the Procurement Officer can create or edit a Purchase Order or Job Order.');
-        }
-
-        $folder = ProcurementFolder::with(['purchaseOrders', 'quotations.items', 'quotations.supplier', 'prItems'])->findOrFail($folderId);
-
-        if (!$folder->requiresPoJo()) {
-            $this->errorMessage = 'This request type does not require a Purchase Order or Job Order.';
-            return;
-        }
-
-        if (!in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
-            $this->errorMessage = 'PO/JO can only be generated after the Abstract of Canvass is approved and returned to Procurement.';
-            return;
-        }
-
-        if (!$folder->isPhilgepsAwardReadyForOrder()) {
-            $this->errorMessage = 'MPhilGEPS Award Notice Required: This PR is ₱50,000.00 or above. Please record the MPhilGEPS Award Reference Number on the MPhilGEPS Monitor page before creating a PO or JO.';
-            return;
-        }
-
-        $this->poJoFolderId = $folder->id;
-        $this->poJoInitialSupplierId = $supplierId;
-        $this->isCreatingPr = false;
-        $this->isCreatingPoJo = true;
     }
 
     public function toggleSelectCanvassGroup(array $folderIds): void
@@ -963,14 +881,12 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr'), isCreatingPoJo: $wire.entangle('isCreatingPoJo') }">
-    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : ($isCreatingPoJo ? 'Create PO / JO' : 'GSU Procurement Desk'))
+<div x-data="{ isCreatingPr: $wire.entangle('isCreatingPr') }">
+    @section('header_title', $isCreatingPr ? 'Create Purchase Request' : 'GSU Procurement Desk')
 
     @push('header_actions')
         @if($isCreatingPr)
             <x-primary-button variant="secondary" icon="arrow_back" x-on:click="$dispatch('close-pr-creation')">Back to Registry</x-primary-button>
-        @elseif($isCreatingPoJo)
-            <x-primary-button variant="secondary" icon="arrow_back" wire:click="onPoCancelled">Back to Registry</x-primary-button>
         @endif
     @endpush
 
@@ -978,15 +894,8 @@ new #[Layout('layouts.app')] class extends Component
              x-on:open-pdf.window="window.open($event.detail.url, '_blank')"
              x-on:open-new-pr.window="$wire.openNewPr()">
 
-            @if($isCreatingPoJo && $poJoFolderId)
-                @livewire('procurement.po-jo-creation-wizard', [
-                    'folderId' => $poJoFolderId,
-                    'supplierId' => $poJoInitialSupplierId,
-                ], key('pojo-wizard-' . $poJoFolderId . '-' . ($poJoInitialSupplierId ?? 'default')))
-            @endif
-
             {{-- PR Registry Workspace --}}
-            <div x-show="!isCreatingPr && !isCreatingPoJo"
+            <div x-show="!isCreatingPr"
                  x-transition:enter="transition ease-out duration-300"
                  x-transition:enter-start="opacity-0 translate-y-4"
                  x-transition:enter-end="opacity-100 translate-y-0"
@@ -1081,6 +990,5 @@ new #[Layout('layouts.app')] class extends Component
         @include('livewire.procurement.partials.pr-compiler-modal')
         @include('livewire.procurement.partials.audit-trail-modal')
         @include('livewire.procurement.partials.lifecycle-action-modals')
-        @include('livewire.procurement.partials.folder-details-modal')
 
 </div>

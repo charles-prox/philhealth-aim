@@ -3,8 +3,9 @@
 use App\Livewire\Admin\CategoryManagementPortal;
 use App\Livewire\Procurement\CanvassAndAocDesk;
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
-use App\Livewire\Procurement\PoJoCreationWizard;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Livewire\Procurement\SupplierManagement;
+use App\Services\PoRoutingService;
 use App\Livewire\Procurement\TransmittalsPortal;
 use App\Models\AppHeader;
 use App\Models\Employee;
@@ -743,22 +744,22 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     // ASS Head receives and approves AOC
     $transmittalService->receiveTransmittal($t2, $this->assHeadEmp->id, $assHeadUser->id);
     $cateringPr->fresh()->applyAocSignature($this->assHeadEmp->id);
-    expect($cateringPr->fresh()->status)->toBe('AOC_APPROVED');
+    expect($cateringPr->fresh()->status)->toBe('AOC_APPROVED')
+        ->and($cateringPr->fresh('purchaseOrders')->purchaseOrders)->toHaveCount(1);
 
     // ASS Head forwards approved AOC back to Procurement Officer
     $t3 = $transmittalService->createBulkTransmittal([$cateringPr->id], 'AOC_ASS_HEAD_TO_PROCUREMENT', $this->assHeadEmp->id);
     expect($cateringPr->fresh()->status)->toBe('AWARDED');
 
-    // Catering category -> PO generated via 3-step PoJoCreationWizard
+    // Catering category -> auto-generated PO reviewed & finalized via PoReviewWorkspace
     expect($cateringPr->fresh()->order_document_type)->toBe('PO');
+    $autoCateringPo = $cateringPr->fresh('purchaseOrder')->purchaseOrder;
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $cateringPr->id])
-        ->assertSet('orderType', 'PO')
+        ->test(PoReviewWorkspace::class, ['poId' => $autoCateringPo->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
-        ->assertHasNoErrors()
-        ->assertDispatched('po-created');
+        ->assertHasNoErrors();
 
     $cateringFresh = $cateringPr->fresh(['purchaseOrder.supplier', 'office.parent', 'prItems', 'quotations.items']);
     expect($cateringFresh->status)->toBe('PO_RELEASED')
@@ -767,7 +768,7 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     $poHtml = view('pdf.templates.purchase-or-job-order', ['folder' => $cateringFresh, 'po' => $cateringFresh->purchaseOrder])->render();
     expect($poHtml)->toContain('PURCHASE ORDER')->toContain('BLUE MOLAVE PAZFOOD CORP.');
 
-    // Repairs and Maintenance -> JO generated
+    // Repairs and Maintenance -> auto-generated JO reviewed & finalized
     $repairsPr = ProcurementFolder::create([
         'tracking_number' => 'TRK-2026-9302',
         'pr_number' => '2612PR-9302',
@@ -800,9 +801,9 @@ it('supports pipe/tab supplier CSV import, employee pipe/tab bulk import, AOC GS
     ]);
 
     expect($repairsPr->order_document_type)->toBe('JO');
+    $autoRepJo = app(PoRoutingService::class)->autoGenerateOrdersFromApprovedAoc($repairsPr, $this->procUser->employee_id)->first();
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $repairsPr->id])
-        ->assertSet('orderType', 'JO')
+        ->test(PoReviewWorkspace::class, ['poId' => $autoRepJo->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
@@ -863,10 +864,20 @@ it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-suppl
     expect(PurchaseOrder::generateNextOrderNumber('PO'))->toBe("{$yy}P-001")
         ->and(PurchaseOrder::generateNextOrderNumber('JO'))->toBe("{$yy}J-001");
 
-    // Generate PO for Supplier 1 -> stays AWARDED until Supplier 2 also has a PO
+    // Auto-generate 2 separate POs (1 per winning supplier) with only each supplier's won items
+    $multiOrders = app(PoRoutingService::class)->autoGenerateOrdersFromApprovedAoc($multiPr, $this->procUser->employee_id);
+    expect($multiOrders)->toHaveCount(2);
+
+    $poS1 = $multiOrders->firstWhere('supplier_id', $s1->id);
+    $poS2 = $multiOrders->firstWhere('supplier_id', $s2->id);
+    expect($poS1->po_number)->toBe("{$yy}P-001")
+        ->and($poS2->po_number)->toBe("{$yy}P-002")
+        ->and($poS1->items_json)->toHaveCount(1)
+        ->and($poS2->items_json)->toHaveCount(1);
+
+    // Finalize PO for Supplier 1 -> stays AWARDED until Supplier 2's PO is also finalized
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $multiPr->id, 'supplierId' => $s1->id])
-        ->assertSet('poNumber', "{$yy}P-001")
+        ->test(PoReviewWorkspace::class, ['poId' => $poS1->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
@@ -874,10 +885,9 @@ it('supports category PO/JO switching, YYMMP/YYMMJ yearly numbering, multi-suppl
 
     expect($multiPr->fresh()->status)->toBe('AWARDED');
 
-    // Generate PO for Supplier 2 -> now both suppliers covered -> PO_RELEASED
+    // Finalize PO for Supplier 2 -> now both suppliers finalized -> PO_RELEASED
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $multiPr->id, 'supplierId' => $s2->id])
-        ->assertSet('poNumber', "{$yy}P-002")
+        ->test(PoReviewWorkspace::class, ['poId' => $poS2->id])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')

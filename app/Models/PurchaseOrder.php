@@ -208,6 +208,11 @@ class PurchaseOrder extends Model
         return $this->isIssued() && in_array($this->routing_status, ['PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT'], true);
     }
 
+    public function isPendingFinalization(): bool
+    {
+        return $this->isIssued() && in_array($this->routing_status, ['PO_PENDING_FINALIZE', 'PO_RETURNED_FOR_EDIT'], true);
+    }
+
     public function getRoutingStatusLabelAttribute(): string
     {
         if ($this->isCancelled()) {
@@ -218,7 +223,8 @@ class PurchaseOrder extends Model
         }
 
         return match ($this->routing_status) {
-            'PO_CREATED' => 'Created · Forward to CU',
+            'PO_PENDING_FINALIZE' => 'Auto-Generated · Review & Finalize',
+            'PO_CREATED' => 'Finalized · Forward to CU',
             'PO_FOR_CU_RECEIVING' => 'For CU Receipt',
             'PO_CU_PROCESSING' => 'CU Obligation Stamping',
             'PO_CU_STAMPED' => 'CU Stamped · Forward to Budget',
@@ -246,7 +252,7 @@ class PurchaseOrder extends Model
             'PO_CREATED' => 'blue',
             'RESERVED' => 'indigo',
             'PO_RETURNED_FOR_EDIT', 'CANCELLED' => 'red',
-            default => 'amber',
+            default => 'amber', // includes PO_PENDING_FINALIZE & review stages
         };
 
         $tooltip = $this->obligation_number

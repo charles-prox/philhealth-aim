@@ -2,8 +2,9 @@
 
 use App\Livewire\Procurement\CanvassAndAocWorkspace;
 use App\Livewire\Procurement\JobOrdersPortal;
-use App\Livewire\Procurement\PoJoCreationWizard;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Livewire\Procurement\PurchaseOrdersPortal;
+use App\Services\PoRoutingService;
 use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\Office;
@@ -184,73 +185,58 @@ function createApprovedAocFolderForTest(object $ctx, string $status = 'AWARDED',
     return [$folder, $item, $winQ, $loseQ];
 }
 
-test('PoJoCreationWizard strictly enforces AOC approval, locks available suppliers to AOC winners, and rebuilds items & pricing from AOC', function () {
-    // 1. PR without approved AOC (still FOR_AOC) cannot mount PO/JO wizard
+test('Auto-PO generation strictly enforces AOC approval, generates per winning supplier from AOC items, and finalizes via PoReviewWorkspace', function () {
+    $routing = app(PoRoutingService::class);
+
+    // 1. PR without approved AOC (still FOR_AOC) cannot auto-generate PO/JO
     [$unapprovedFolder] = createApprovedAocFolderForTest($this, 'FOR_AOC');
+    expect($routing->autoGenerateOrdersFromApprovedAoc($unapprovedFolder, $this->procEmp->id))->toBeEmpty();
 
-    Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $unapprovedFolder->id])
-        ->assertStatus(422);
-
-    // 2. Approved AOC PR cannot be mounted for a non-winning RFQ supplier
+    // 2. Approved AOC PR auto-generates ONLY for the AOC winner with exact AOC pricing in PO_PENDING_FINALIZE
     [$awardedFolder] = createApprovedAocFolderForTest($this, 'AWARDED');
+    $orders = $routing->autoGenerateOrdersFromApprovedAoc($awardedFolder, $this->procEmp->id);
 
+    expect($orders)->toHaveCount(1);
+    $autoPo = $orders->first();
+    expect((string) $autoPo->supplier_id)->toBe((string) $this->winnerSupplier->id)
+        ->and($autoPo->routing_status)->toBe('PO_PENDING_FINALIZE')
+        ->and((float) $autoPo->total_amount)->toBe(7500.0)
+        ->and((float) $autoPo->items_json[0]['unit_price'])->toBe(1500.0)
+        ->and((float) $autoPo->items_json[0]['qty'])->toBe(5.0);
+
+    // 3. Review & Finalize workspace requires checklist confirmation and moves PO to PO_CREATED
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, [
-            'folderId' => $awardedFolder->id,
-            'supplierId' => (string) $this->losingSupplier->id,
-        ])
-        ->assertStatus(422);
-
-    // 3. Valid mount exposes ONLY the AOC winner, locks poItems against client tampering, and persists exact AOC values on finalizeOrder()
-    $component = Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $awardedFolder->id]);
-
-    expect($component->get('availableSuppliers'))->toHaveCount(1)
-        ->and($component->get('selectedSupplierId'))->toBe((string) $this->winnerSupplier->id)
-        ->and((float) $component->get('computedTotal'))->toBe(7500.0);
-
-    expect(fn () => $component->set('poItems.0.unit_price', 99999.00))
-        ->toThrow(\Exception::class, 'Cannot update locked property');
-
-    $component
+        ->test(PoReviewWorkspace::class, ['poId' => $autoPo->id])
+        ->call('finalizeOrder')
+        ->assertHasErrors(['checkAbcApproved', 'checkApprovedPr'])
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
-        ->assertHasNoErrors()
-        ->assertDispatched('po-created');
+        ->assertHasNoErrors();
 
-    $po = $awardedFolder->fresh('purchaseOrder')->purchaseOrder;
-    expect($po)->not->toBeNull()
-        ->and((string) $po->supplier_id)->toBe((string) $this->winnerSupplier->id)
-        ->and((float) $po->total_amount)->toBe(7500.0)
-        ->and((float) $po->items_json[0]['unit_price'])->toBe(1500.0)
-        ->and((float) $po->items_json[0]['qty'])->toBe(5.0);
+    expect($autoPo->fresh()->routing_status)->toBe('PO_CREATED')
+        ->and($awardedFolder->fresh()->status)->toBe('PO_RELEASED');
 });
 
-test('Approved AOC directly assigns and launches PO or JO wizard from deep-link query parameters', function () {
+test('Approved AOC generates PO or JO and redirects directly to PoReviewWorkspace from orders portal', function () {
     [$poFolder] = createApprovedAocFolderForTest($this, 'AWARDED', 'Office Supplies & Equipment');
     [$joFolder] = createApprovedAocFolderForTest($this, 'AWARDED', 'Repairs and Maintenance (Motor Vehicle, Appliances, Office Equipment, IT Equipment, etc.)');
 
     Livewire::actingAs($this->procUser)
-        ->withQueryParams([
-            'create_folder' => $poFolder->id,
-            'create_supplier' => (string) $this->winnerSupplier->id,
-        ])
         ->test(PurchaseOrdersPortal::class)
-        ->assertSet('isCreatingOrEditingOrder', true)
-        ->assertSet('wizardFolderId', $poFolder->id)
-        ->assertSet('wizardSupplierId', (string) $this->winnerSupplier->id);
+        ->call('generateFromApprovedAoc', $poFolder->id)
+        ->assertHasNoErrors();
+
+    $po = $poFolder->fresh('purchaseOrder')->purchaseOrder;
+    expect($po)->not->toBeNull()->and($po->order_type)->toBe('PO');
 
     Livewire::actingAs($this->procUser)
-        ->withQueryParams([
-            'create_folder' => $joFolder->id,
-            'create_supplier' => (string) $this->winnerSupplier->id,
-        ])
         ->test(JobOrdersPortal::class)
-        ->assertSet('isCreatingOrEditingOrder', true)
-        ->assertSet('wizardFolderId', $joFolder->id)
-        ->assertSet('wizardSupplierId', (string) $this->winnerSupplier->id);
+        ->call('generateFromApprovedAoc', $joFolder->id)
+        ->assertHasNoErrors();
+
+    $jo = $joFolder->fresh('purchaseOrder')->purchaseOrder;
+    expect($jo)->not->toBeNull()->and($jo->order_type)->toBe('JO');
 });
 
 test('Amending an AOC voids unapproved PO, reopens AOC so winning supplier can be changed, and is blocked once PO is RVP-approved', function () {
@@ -312,25 +298,19 @@ test('Amending an AOC voids unapproved PO, reopens AOC so winning supplier can b
         'aoc_ass_signed_at' => now(),
     ]);
 
-    // New PO wizard now strictly reflects the NEW AOC winner (losingSupplier @ ₱8,750)
-    $wizard = Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $folder->id]);
+    // Auto-generated PO now strictly reflects the NEW AOC winner (losingSupplier @ ₱8,750)
+    $newOrders = app(PoRoutingService::class)->autoGenerateOrdersFromApprovedAoc($folder->fresh(), $this->procEmp->id);
+    $newPo = $newOrders->first(fn ($o) => $o->isIssued());
 
-    expect($wizard->get('selectedSupplierId'))->toBe((string) $this->losingSupplier->id)
-        ->and((float) $wizard->get('computedTotal'))->toBe(8750.0);
+    expect($newPo)->not->toBeNull()
+        ->and((string) $newPo->supplier_id)->toBe((string) $this->losingSupplier->id)
+        ->and((float) $newPo->total_amount)->toBe(8750.0);
 
     // 3. Once PO completes RVP approval, AOC amendment is blocked
-    $approvedPo = PurchaseOrder::create([
-        'folder_id' => $folder->id,
-        'po_number' => '2612P-902',
-        'order_type' => 'PO',
-        'po_date' => '2026-12-22',
-        'status' => 'ISSUED',
+    $newPo->update([
         'routing_status' => 'PO_RETURNED_TO_PROCUREMENT',
         'rvp_signed_at' => now(),
         'delivery_status' => 'PENDING_FORWARD',
-        'supplier_id' => $this->losingSupplier->id,
-        'total_amount' => 8750.00,
     ]);
 
     $ws = Livewire::actingAs($this->procUser)

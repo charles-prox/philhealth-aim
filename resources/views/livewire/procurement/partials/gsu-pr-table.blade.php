@@ -38,12 +38,11 @@
                         <x-primary-button variant="secondary" icon="download" class="!px-3" />
                     </div>
                 </div>
-                <x-skeleton variant="table" :rows="6" :cols="8" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" />
+                <x-skeleton variant="table" :rows="6" :cols="7" :showHeader="false" class="!border-0 !rounded-none !shadow-none" wire:loading wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" />
                 <div wire:loading.remove wire:target="search, officeFilter, activeTab, gotoPage, nextPage, previousPage" class="overflow-x-auto lg:overflow-visible custom-scrollbar">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking Number</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Date Requested</th>
@@ -57,12 +56,11 @@
                            @forelse($folders as $folder)
                             <tr class="{{ $folder->urgency_row_class }}">
                                 <td class="p-table-cell-padding">
-                                    <div class="font-bold text-[#43474f] font-mono text-xs">{{ $folder->tracking_number }}</div>
+                                    <div class="font-bold text-[#001e40] font-mono">{{ $folder->pr_number ?: 'Draft PR' }}</div>
                                     <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
                                         {{ $folder->request_type_short }}
                                     </span>
                                 </td>
-                                <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $folder->pr_number ?? '—' }}</td>
                                 <td class="p-table-cell-padding">
                                     <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
                                     <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
@@ -154,18 +152,14 @@
                                                      :style="`top: ${top}px; left: ${left}px;`"
                                                      @click="open = false">
                                                     <div class="p-1.5 space-y-1 text-left">
-                                                        {{-- View PR Details (Always Available) --}}
-                                                        <button wire:click="viewDetails('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
-                                                            <x-icon name="info" class="text-[18px]" />
-                                                            <span>View PR Details</span>
-                                                        </button>
+                                                        {{-- Unified View / Review PR (PDFs + Details + Actions) --}}
+                                                        <a href="{{ route('procurement.review', $folder->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg transition-all whitespace-nowrap">
+                                                            <x-icon name="visibility" class="text-[18px]" />
+                                                            <span>View / Review PR</span>
+                                                        </a>
 
-                                                        {{-- View PDF Form & Print RFQ (Only if not Draft or Cancelled) --}}
+                                                        {{-- Print RFQ & Stage Shortcuts (Only if not Draft or Cancelled) --}}
                                                         @if(!in_array($folder->status, ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER']))
-                                                            <button wire:click="generateAndViewPdf('{{ $folder->id }}')" wire:loading.attr="disabled" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all relative whitespace-nowrap">
-                                                                <x-icon name="visibility" class="text-[18px]" />
-                                                                <span>View PDF Form</span>
-                                                            </button>
                                                             @if($folder->canUserPrintRfq(auth()->user()))
                                                                 <a href="{{ route('procurement.rfq.pdf', $folder->id) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] hover:text-[#001e40] rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="print" class="text-[18px]" />
@@ -190,13 +184,11 @@
                                                                     </a>
                                                                 @endif
                                                             @endif
-                                                            @if(auth()->user()->hasRole('Procurement Officer') && $folder->requiresPoJo() && in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true))
-                                                                <button wire:click="openPoJoModal('{{ $folder->id }}')" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
-                                                                    <x-icon name="receipt_long" class="text-[18px]" />
-                                                                    <span>{{ $folder->purchaseOrder ? "Edit {$folder->order_document_type}" : "Generate {$folder->order_document_type}" }}</span>
-                                                                </button>
-                                                            @endif
                                                             @foreach($folder->purchaseOrders->filter(fn ($po) => $po->isIssued()) as $orderItem)
+                                                                <a href="{{ route('procurement.po.review', $orderItem->id) }}" wire:navigate class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold {{ $orderItem->isPendingFinalization() ? 'text-amber-800 hover:bg-amber-50' : 'text-emerald-800 hover:bg-emerald-50' }} rounded-lg transition-all whitespace-nowrap">
+                                                                    <x-icon name="{{ $orderItem->isPendingFinalization() ? 'checklist' : 'receipt_long' }}" class="text-[18px]" />
+                                                                    <span>{{ $orderItem->isPendingFinalization() ? "Review & Finalize {$orderItem->order_type} ({$orderItem->po_number})" : "Review {$orderItem->order_type} ({$orderItem->po_number})" }}</span>
+                                                                </a>
                                                                 <a href="{{ route('procurement.po-jo.pdf', ['folder' => $folder->id, 'po' => $orderItem->id]) }}" target="_blank" class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all whitespace-nowrap">
                                                                     <x-icon name="print" class="text-[18px]" />
                                                                     <span>Print {{ $orderItem->order_type ?: $folder->order_document_type }} ({{ $orderItem->po_number }})</span>
@@ -337,7 +329,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="8" class="px-6 py-20 text-center">
+                                <td colspan="7" class="px-6 py-20 text-center">
                                     <div class="flex flex-col items-center gap-3 text-[#43474f]">
                                         <x-icon name="receipt_long" class="text-[56px] text-[#c3c6d1]" />
                                         @if($search)
@@ -396,7 +388,7 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-[#eeedf2] border-b border-[#c3c6d1]">
-                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Tracking Number</th>
+                                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Request</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Receipt Status</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                                 <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">Total Cost</th>
@@ -410,7 +402,7 @@
                             @endphp
                             <tr class="{{ $folder->urgency_row_class }}">
                                 <td class="p-table-cell-padding font-bold text-[#001e40]">
-                                    <div>{{ $folder->tracking_number ?? '—' }}</div>
+                                    <div class="max-w-xs truncate">{{ $folder->pr_number ?: (Str::limit($folder->overall_purpose ?: 'Submitted Purchase Request', 48)) }}</div>
                                     <div class="flex flex-wrap items-center gap-1 mt-1">
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
                                             {{ $folder->request_type_short }}

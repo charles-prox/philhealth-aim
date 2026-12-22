@@ -9,6 +9,7 @@ use App\Livewire\Procurement\CanvassAndAocWorkspace;
 use App\Livewire\Procurement\CuProcessorDesk;
 use App\Livewire\Procurement\JobOrdersPortal;
 use App\Livewire\Procurement\PhilgepsMonitor;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Livewire\Procurement\PurchaseOrdersPortal;
 use App\Livewire\Procurement\SupplierManagement;
 use App\Livewire\Procurement\TransmittalsPortal;
@@ -113,6 +114,10 @@ Route::get('procurement/purchase-orders', PurchaseOrdersPortal::class)
 Route::get('procurement/job-orders', JobOrdersPortal::class)
     ->middleware(['auth'])
     ->name('procurement.job-orders');
+
+Route::get('procurement/orders/{poId}/review', PoReviewWorkspace::class)
+    ->middleware(['auth'])
+    ->name('procurement.po.review');
 
 Route::get('procurement/deliveries', function (Request $request) {
     return redirect()->route('procurement.purchase-orders', $request->query());

@@ -1,6 +1,6 @@
 <?php
 
-use App\Livewire\Procurement\PoJoCreationWizard;
+use App\Livewire\Procurement\PoReviewWorkspace;
 use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\Office;
@@ -305,35 +305,39 @@ test('3-step PO/JO Creation Wizard enforces MPhilGEPS ref & checklist only when 
         'is_awarded' => true,
     ]);
 
-    // 1. Wizard for >= 50K RO PR: defaults delivery/payment from RFQ, requires Printed PhilGEPS Award checklist
+    // 1. Auto-generate POs from approved AOC & finalize via PoReviewWorkspace
+    $poRouting = app(PoRoutingService::class);
+    $roPo = $poRouting->autoGenerateOrdersFromApprovedAoc($roPr, $this->procEmp->id)->first();
+    $lhioPo = $poRouting->autoGenerateOrdersFromApprovedAoc($lhioPr, $this->procEmp->id)->first();
+
+    expect($roPo->delivery_period)->toBe('20 days')
+        ->and($roPo->term_of_payment)->toBe('15 days')
+        ->and($roPo->routing_status)->toBe('PO_PENDING_FINALIZE')
+        ->and($lhioPo->routing_status)->toBe('PO_PENDING_FINALIZE');
+
+    // >= 50K RO PR requires Printed PhilGEPS Award checklist
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $roPr->id])
-        ->assertSet('deliveryPeriod', '20 days')
-        ->assertSet('termOfPayment', '15 days')
+        ->test(PoReviewWorkspace::class, ['poId' => $roPo->id])
         ->assertSet('requiresPhilgepsAward', true)
-        ->call('goToStep', 2)
-        ->call('goToStep', 3)
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
-        ->assertHasErrors('checkPhilgepsAwardPrinted')
-        ->set('checkPhilgepsAwardPrinted', true)
+        ->assertHasErrors('checkPhilgepsAwardNotice')
+        ->set('checkPhilgepsAwardNotice', true)
         ->call('finalizeOrder')
-        ->assertHasNoErrors()
-        ->assertDispatched('po-created');
+        ->assertHasNoErrors();
 
-    // 2. Wizard for < 50K LHIO PR: does NOT require Printed PhilGEPS Award checklist
+    // < 50K LHIO PR does NOT require Printed PhilGEPS Award checklist
     Livewire::actingAs($this->procUser)
-        ->test(PoJoCreationWizard::class, ['folderId' => $lhioPr->id])
+        ->test(PoReviewWorkspace::class, ['poId' => $lhioPo->id])
         ->assertSet('requiresPhilgepsAward', false)
         ->set('checkAbcApproved', true)
         ->set('checkApprovedPr', true)
         ->call('finalizeOrder')
-        ->assertHasNoErrors()
-        ->assertDispatched('po-created');
+        ->assertHasNoErrors();
 
-    $roPo = $roPr->fresh('purchaseOrder')->purchaseOrder;
-    $lhioPo = $lhioPr->fresh('purchaseOrder')->purchaseOrder;
+    $roPo = $roPo->fresh();
+    $lhioPo = $lhioPo->fresh();
 
     expect($roPo->routing_status)->toBe('PO_CREATED')
         ->and((float) $roPo->total_amount)->toBe(55000.0)

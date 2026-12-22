@@ -79,7 +79,7 @@
             <table class="w-full border-collapse text-left bg-white">
                 <thead>
                     <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
-                        <th class="p-table-cell-padding">PR / Tracking No.</th>
+                        <th class="p-table-cell-padding">PR Number</th>
                         <th class="p-table-cell-padding">End-User / Office</th>
                         <th class="p-table-cell-padding">Purpose</th>
                         <th class="p-table-cell-padding text-right">Amount</th>
@@ -91,10 +91,7 @@
                     @forelse($folders as $folder)
                         <tr class="hover:bg-[#f4f3f8] transition-colors">
                             <td class="p-table-cell-padding">
-                                <div class="font-mono font-bold text-[#001e40]">{{ $folder->pr_number ?: $folder->tracking_number }}</div>
-                                @if($folder->pr_number)
-                                    <div class="font-mono text-[11px] text-[#43474f]">{{ $folder->tracking_number }}</div>
-                                @endif
+                                <div class="font-mono font-bold text-[#001e40]">{{ $folder->pr_number ?: 'Pending PR No.' }}</div>
                             </td>
                             <td class="p-table-cell-padding">
                                 <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>

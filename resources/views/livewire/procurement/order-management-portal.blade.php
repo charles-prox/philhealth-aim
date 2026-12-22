@@ -1,24 +1,8 @@
 <div class="p-container-padding bg-background flex flex-col gap-5"
      x-on:open-pdf.window="window.open($event.detail.url, '_blank')">
 
-    @section('header_title', $isCreatingOrEditingOrder ? (($wizardPoId ? 'Edit ' : 'Create ') . $docLabel) : $docPlural)
+    @section('header_title', $docPlural)
 
-    @push('header_actions')
-        @if($isCreatingOrEditingOrder)
-            <x-secondary-button type="button" icon="arrow_back" wire:click="onPoCancelled">
-                Back to {{ $docPlural }}
-            </x-secondary-button>
-        @endif
-    @endpush
-
-    @if($isCreatingOrEditingOrder && $wizardFolderId)
-        @livewire('procurement.po-jo-creation-wizard', [
-            'folderId' => $wizardFolderId,
-            'supplierId' => $wizardSupplierId,
-            'poId' => $wizardPoId,
-            'forcedOrderType' => $orderType,
-        ], key('order-wizard-' . $wizardFolderId . '-' . ($wizardPoId ?: ($wizardSupplierId ?: 'new'))))
-    @else
         {{-- Flash Feedback --}}
         @if($successMessage)
             <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold shadow-sm">
@@ -136,12 +120,13 @@
                     </div>
                 @endif
 
-                <div class="w-52">
+                <div class="w-56">
                     <x-form-select
                         wire:model.live="statusFilter"
                         size="sm"
                         :options="[
                             'all' => 'All ' . $docPlural,
+                            'pending_finalize' => 'Pending Review & Finalize',
                             'reserved' => 'Reserved ' . $orderType . ' Numbers',
                             'in_routing' => 'In CU/Budget/MSD/RVP Routing',
                             'awaiting_serve' => 'Approved · Awaiting Serving',
@@ -155,16 +140,17 @@
 
             <div class="flex items-center gap-2">
                 @if($canManageOrders)
+                    @if(($pendingFinalizeCount ?? 0) > 0)
+                        <button type="button"
+                                wire:click="$set('statusFilter', 'pending_finalize')"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-bold transition-colors">
+                            <x-icon name="checklist" class="text-[16px]" />
+                            <span>Pending Review &amp; Finalize ({{ $pendingFinalizeCount }})</span>
+                        </button>
+                    @endif
                     <x-secondary-button type="button" size="sm" icon="notifications" wire:click="runAlertCheckNow">
                         Check 3-Day Alerts
                     </x-secondary-button>
-
-                    <x-primary-button type="button" size="sm" icon="add" wire:click="openCreateOrderModal">
-                        Create {{ $orderType }}
-                        @if($readyToCreateCount > 0)
-                            <span class="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold leading-none">{{ $readyToCreateCount }}</span>
-                        @endif
-                    </x-primary-button>
                 @endif
             </div>
         </div>
@@ -387,14 +373,14 @@
                                                  :style="`top: ${top}px; left: ${left}px;`"
                                                  @click="open = false">
                                                 <div class="p-1.5 space-y-1 text-left">
-                                                    <button type="button"
-                                                            wire:click="viewOrderDetails('{{ $po->id }}')"
-                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-[#f4f3f8] rounded-lg transition-all whitespace-nowrap">
-                                                        <x-icon name="visibility" class="text-[18px]" />
-                                                        <span>View {{ $orderType }} Details</span>
-                                                    </button>
-
                                                     @if(!$isReserved)
+                                                        <a href="{{ route('procurement.po.review', $po->id) }}"
+                                                           wire:navigate
+                                                           class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold {{ $canEditThisOrder && $po->isPendingFinalization() ? 'text-amber-800 hover:bg-amber-50' : 'text-[#001e40] hover:bg-[#f4f3f8]' }} rounded-lg transition-all whitespace-nowrap">
+                                                            <x-icon name="{{ $canEditThisOrder && $po->isPendingFinalization() ? 'checklist' : 'visibility' }}" class="text-[18px]" />
+                                                            <span>{{ $canEditThisOrder && $po->isPendingFinalization() ? "Review & Finalize {$orderType}" : "View / Review {$orderType}" }}</span>
+                                                        </a>
+
                                                         <a href="{{ route('procurement.po-jo.pdf', ['folder' => $po->folder_id, 'po' => $po->id]) }}"
                                                            target="_blank"
                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#001e40] hover:bg-blue-50 rounded-lg transition-all whitespace-nowrap">
@@ -403,6 +389,13 @@
                                                         </a>
                                                     @endif
 
+                                                    <button type="button"
+                                                            wire:click="viewOrderDetails('{{ $po->id }}')"
+                                                            class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-[#43474f] hover:bg-[#f4f3f8] rounded-lg transition-all whitespace-nowrap">
+                                                        <x-icon name="info" class="text-[18px]" />
+                                                        <span>Quick Summary</span>
+                                                    </button>
+
                                                     @if($iar)
                                                         <a href="{{ route('procurement.iar.pdf', $iar->id) }}"
                                                            target="_blank"
@@ -410,15 +403,6 @@
                                                             <x-icon name="fact_check" class="text-[18px]" />
                                                             <span>Print IAR ({{ $iar->iar_number }})</span>
                                                         </a>
-                                                    @endif
-
-                                                    @if($canEditThisOrder)
-                                                        <button type="button"
-                                                                wire:click="openEditOrder('{{ $po->id }}')"
-                                                                class="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50 rounded-lg transition-all whitespace-nowrap">
-                                                            <x-icon name="edit" class="text-[18px]" />
-                                                            <span>{{ $isReserved ? "Issue {$orderType} from Reserved" : "Edit {$orderType}" }}</span>
-                                                        </button>
                                                     @endif
 
                                                     @if($canForwardThisOrder)
@@ -470,103 +454,6 @@
                 </div>
             @endif
         </div>
-    @endif
-
-    {{-- Modal: Select Awarded PR to Create PO / JO (Procurement Officer Only) --}}
-    @if($showCreateSelectModal && $canManageOrders)
-        @teleport('body')
-            <div class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#001e40]/45 backdrop-blur-sm">
-                <div class="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#c3c6d1] overflow-hidden max-h-[88vh] flex flex-col">
-                    <div class="px-5 py-4 bg-gradient-to-r from-[#001e40] to-[#1f477b] text-white flex items-center justify-between shrink-0">
-                        <div>
-                            <h3 class="text-sm font-bold">Select Awarded PR for {{ $docLabel }} ({{ $orderType }})</h3>
-                            <p class="text-[11px] text-white/75">Showing approved &amp; awarded PRs classified under {{ $orderType }} with pending suppliers or reserved numbers.</p>
-                        </div>
-                        <button type="button" wire:click="closeModals" class="text-white/80 hover:text-white">
-                            <x-icon name="close" class="text-[20px]" />
-                        </button>
-                    </div>
-
-                    <div class="p-4 border-b border-[#eeedf2] bg-[#f9f9fe] shrink-0">
-                        <div class="relative">
-                            <x-icon name="search" class="text-[18px] text-[#43474f]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input type="text"
-                                   wire:model.live.debounce.250ms="createPrSearch"
-                                   placeholder="Search awarded PR No., Tracking No., or purpose..."
-                                   class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#c3c6d1] rounded-lg focus:outline-none focus:border-[#001e40]" />
-                        </div>
-                    </div>
-
-                    <div class="p-4 overflow-y-auto space-y-2.5">
-                        @forelse($eligiblePrs as $eligiblePr)
-                            @php
-                                $totalAmt = (float) $eligiblePr->prItems->sum('estimated_total_cost');
-                                $reservedOrder = $eligiblePr->purchaseOrders->first(fn ($o) => $o->isReserved());
-                                $awards = $eligiblePr->winningSupplierAwards();
-                            @endphp
-                            <div class="p-3.5 rounded-xl border border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f9f9fe] transition-all space-y-2.5">
-                                <div class="flex flex-wrap items-center justify-between gap-3">
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex items-center gap-2 flex-wrap">
-                                            <span class="font-mono font-bold text-xs text-[#001e40]">{{ $eligiblePr->pr_number ?: $eligiblePr->tracking_number }}</span>
-                                            @if($eligiblePr->aoc_number)
-                                                <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10px] font-bold">
-                                                    AOC: {{ $eligiblePr->aoc_number }}
-                                                </span>
-                                            @endif
-                                            <span class="px-2 py-0.5 rounded bg-[#eeedf2] text-[#001e40] text-[10px] font-bold">{{ $eligiblePr->office_display_label }}</span>
-                                            @if($reservedOrder)
-                                                <span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
-                                                    Reserved: {{ $reservedOrder->po_number }}
-                                                </span>
-                                            @endif
-                                        </div>
-                                        <p class="text-xs font-semibold text-[#1a1c1f] mt-1 truncate">{{ $eligiblePr->overall_purpose ?: '—' }}</p>
-                                    </div>
-                                    <a href="{{ route('procurement.canvass', ['folderId' => $eligiblePr->id, 'tab' => 'aoc']) }}"
-                                       wire:navigate
-                                       class="text-[11px] font-bold text-[#43474f] hover:text-[#001e40] underline shrink-0">
-                                        Open / Amend AOC
-                                    </a>
-                                </div>
-
-                                <div class="space-y-1.5 pt-2 border-t border-[#eeedf2]">
-                                    @foreach($awards as $supId => $award)
-                                        @php $existingOrder = $award['existing_order']; @endphp
-                                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#f9f9fe] border border-[#eeedf2]">
-                                            <div class="text-xs">
-                                                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9px] font-extrabold uppercase mr-1">AOC Winner</span>
-                                                <strong class="text-[#001e40]">{{ $award['supplier']->name }}</strong>
-                                                <span class="text-[#43474f] ml-1.5">· ₱{{ number_format((float) $award['total'], 2) }} ({{ $award['items']->count() }} items)</span>
-                                            </div>
-                                            @if($existingOrder)
-                                                <span class="px-2 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                                                    Issued: {{ $existingOrder->po_number }}
-                                                </span>
-                                            @else
-                                                <x-primary-button type="button" size="sm" icon="add" wire:click="launchCreateWizard('{{ $eligiblePr->id }}', '{{ $supId }}')">
-                                                    Generate {{ $orderType }}
-                                                </x-primary-button>
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @empty
-                            <div class="py-10 text-center text-xs text-[#43474f]/70 italic">
-                                No approved AOCs pending {{ $orderType }} creation right now. Finalize &amp; approve the Abstract of Canvass first.
-                            </div>
-                        @endforelse
-                    </div>
-
-                    <div class="px-5 py-3 border-t border-[#eeedf2] flex justify-end shrink-0">
-                        <x-secondary-button type="button" wire:click="closeModals">Close</x-secondary-button>
-                    </div>
-                </div>
-            </div>
-        @endteleport
-    @endif
-
     {{-- Modal: Order Details Viewer --}}
     @if($showDetailsModal && $viewingPo)
         @teleport('body')

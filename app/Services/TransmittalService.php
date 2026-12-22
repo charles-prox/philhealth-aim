@@ -989,10 +989,15 @@ class TransmittalService
                     if ($folder->status === 'FOR_CANVASSING' && $folder->quotations()->count() >= 3) {
                         $folder->update(['status' => 'FOR_AOC']);
                     }
-                } elseif ($effectiveStage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
-                    $folder->update([
-                        'aoc_returned_to_procurement_at' => $now,
-                    ]);
+                } elseif ($effectiveStage === 'AOC_ASS_HEAD_TO_PROCUREMENT') {
+                    if (is_null($folder->aoc_returned_to_procurement_at)) {
+                        $folder->update([
+                            'aoc_returned_to_procurement_at' => $now,
+                        ]);
+                    }
+                    if ($folder->requiresPoJo()) {
+                        app(PoRoutingService::class)->autoGenerateOrdersFromApprovedAoc($folder, $actorEmployeeId);
+                    }
                 } elseif (in_array($effectiveStage, ['PO_TO_CU', 'PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP', 'PO_RVP_TO_PROCUREMENT', 'PO_TO_CANVASSER', 'PO_TO_LHIO_END_USER'], true)) {
                     $targetPos = $item->purchase_order_id
                         ? \App\Models\PurchaseOrder::where('id', $item->purchase_order_id)->get()

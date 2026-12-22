@@ -242,7 +242,7 @@ new #[Layout('layouts.app')] class extends Component
                 <thead>
                     <tr class="bg-[#eeedf2] border-b border-[#c3c6d1] text-xs font-bold text-[#001e40] uppercase tracking-wider">
                         <th class="p-table-cell-padding">Document Type</th>
-                        <th class="p-table-cell-padding">Tracking / PR / PO No.</th>
+                        <th class="p-table-cell-padding">Document No.</th>
                         <th class="p-table-cell-padding">End-User / Office</th>
                         <th class="p-table-cell-padding text-right">Total Amount</th>
                         <th class="p-table-cell-padding">Transmittal &amp; Receipt</th>
@@ -263,10 +263,14 @@ new #[Layout('layouts.app')] class extends Component
                             $docAmount = $resolvedOrder
                                 ? (float) $resolvedOrder->total_amount
                                 : (float) ($resolvedFolder?->prItems?->sum('estimated_total_cost') ?? 0);
+                            $docDisplayNo = $resolvedOrder?->po_number
+                                ?: ($task->document_label === 'Abstract of Canvass (AOC)' && $resolvedFolder?->aoc_number
+                                    ? $resolvedFolder->aoc_number
+                                    : ($resolvedFolder?->pr_number ?: $task->tracking_number));
                         @endphp
                         <tr class="hover:bg-[#f4f3f8] transition-colors">
                             <td class="p-table-cell-padding font-bold text-[#001e40]">{{ $task->document_label }}</td>
-                            <td class="p-table-cell-padding font-mono font-bold text-[#1a1c1f]">{{ $task->tracking_number }}</td>
+                            <td class="p-table-cell-padding font-mono font-bold text-[#1a1c1f]">{{ $docDisplayNo }}</td>
                             <td class="p-table-cell-padding">
                                 <div class="font-bold text-[#001e40] leading-snug">{{ $endUserText }}</div>
                                 <div class="text-[11px] text-[#43474f] mt-0.5">{{ $officeSubtext }}</div>

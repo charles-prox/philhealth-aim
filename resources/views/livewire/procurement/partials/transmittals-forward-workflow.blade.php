@@ -8,7 +8,7 @@
                            @checked($workflowForwardable->isNotEmpty() && count($selectedWorkflowFolders) === $workflowForwardable->count())
                            class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                 </th>
-                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR / Tracking No.</th>
+                <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">PR Number</th>
                 @if ($showEndUserColumn ?? false)
                     <th class="p-table-cell-padding text-[11px] font-bold text-[#001e40] uppercase tracking-wider">End-User / Office</th>
                 @endif
@@ -27,10 +27,7 @@
                                class="rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                     </td>
                     <td class="p-table-cell-padding">
-                        <div class="font-mono font-bold text-[#001e40]">{{ $doc->pr_number ?: $doc->tracking_number }}</div>
-                        @if ($doc->pr_number)
-                            <div class="font-mono text-[11px] text-[#43474f]">{{ $doc->tracking_number }}</div>
-                        @endif
+                        <div class="font-mono font-bold text-[#001e40]">{{ $doc->pr_number ?: 'Pending PR No.' }}</div>
                     </td>
                     @if ($showEndUserColumn ?? false)
                         <td class="p-table-cell-padding">
