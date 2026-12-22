@@ -83,7 +83,7 @@ class DashboardService
         $recentFoldersQuery = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems']);
         $applyPrScope($recentFoldersQuery);
         $recentFolders = $recentFoldersQuery
-            ->orderByDesc('created_at')
+            ->orderByLatestPrNumber()
             ->limit(5)
             ->get();
 
@@ -137,7 +137,7 @@ class DashboardService
 
         $myOfficeRecentFolders = (clone $officeScopedBase)
             ->with(['office', 'requestedBy', 'creator.employee', 'prItems'])
-            ->orderByDesc('created_at')
+            ->orderByLatestPrNumber()
             ->limit(6)
             ->get();
 
@@ -173,7 +173,7 @@ class DashboardService
                     });
                 }
             })
-            ->orderByDesc('created_at')
+            ->orderByLatestPrNumber()
             ->limit(8)
             ->get();
 

@@ -575,7 +575,7 @@ class TransmittalsPortal extends Component
             });
         }
 
-        return $query->latest('updated_at');
+        return $query->orderByLatestPrNumber();
     }
 
     protected function workflowForwardablePosQuery()
@@ -624,7 +624,7 @@ class TransmittalsPortal extends Component
             });
         }
 
-        return $query->latest('updated_at');
+        return $query->orderByLatestOrderNumber();
     }
 
     public function toggleSelectAllWorkflowPos(): void
@@ -732,7 +732,7 @@ class TransmittalsPortal extends Component
             });
         }
 
-        return $query->latest('updated_at')->limit(50);
+        return $query->orderByLatestPrNumber()->limit(50);
     }
 
     public function render(TransmittalService $service)

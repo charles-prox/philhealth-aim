@@ -583,7 +583,7 @@ class OrderManagementPortal extends Component
                         ->orWhere(DB::raw("LOWER(COALESCE(overall_purpose, ''))"), 'like', $like);
                 });
             })
-            ->orderByDesc('updated_at')
+            ->orderByLatestPrNumber()
             ->get()
             ->filter(function (ProcurementFolder $folder) {
                 if ($folder->order_document_type !== $this->orderType) {
@@ -701,14 +701,7 @@ class OrderManagementPortal extends Component
             });
         }
 
-        $orders = $query->orderByRaw("CASE
-            WHEN status = 'ISSUED' AND delivery_status = 'SERVED_TO_SUPPLIER' AND delivery_due_date IS NOT NULL THEN 0
-            WHEN status = 'ISSUED' AND routing_status IN ('PO_APPROVED', 'PO_RETURNED_TO_PROCUREMENT') AND delivery_status != 'DELIVERED' THEN 1
-            WHEN status = 'ISSUED' THEN 2
-            ELSE 3
-        END ASC")
-            ->orderBy('delivery_due_date', 'asc')
-            ->orderByDesc('created_at')
+        $orders = $query->orderByLatestOrderNumber()
             ->paginate(12);
 
         $base = PurchaseOrder::where('order_type', $this->orderType)->where('status', 'ISSUED');

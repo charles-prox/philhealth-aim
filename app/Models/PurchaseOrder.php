@@ -310,6 +310,20 @@ class PurchaseOrder extends Model
         return $remaining !== null && $remaining <= 3;
     }
 
+    /**
+     * Order PurchaseOrders / JobOrders by official PO/JO number (latest YYMM + highest trailing sequence first).
+     */
+    public function scopeOrderByLatestOrderNumber($query)
+    {
+        return $query
+            ->orderByRaw("CASE WHEN po_number IS NULL OR po_number = '' THEN 1 ELSE 0 END ASC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(po_number FROM '^([0-9]{2})'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(po_number FROM '^[0-9]{2}([0-9]{2})'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(po_number FROM '-([0-9]+)$'), '')::bigint, 0) DESC")
+            ->orderByDesc('po_number')
+            ->orderByDesc('created_at');
+    }
+
     public static function generateNextOrderNumber(string $orderType = 'PO', ?string $poDate = null): string
     {
         $refDate = $poDate ? Carbon::parse($poDate, 'Asia/Manila') : now('Asia/Manila');

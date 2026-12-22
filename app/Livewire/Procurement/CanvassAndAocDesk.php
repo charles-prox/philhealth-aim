@@ -71,8 +71,13 @@ class CanvassAndAocDesk extends Component
 
         $query = ($tab === 'PENDING' ? clone $pendingBaseQuery : clone $finalizedBaseQuery)
             ->with(['office.parent', 'requestedBy', 'creator.employee', 'prItems', 'quotations.supplier', 'aocSignedBy', 'currentSignatory', 'purchaseOrders', 'transmittals'])
-            ->when($officeId, fn ($q) => $q->where('office_id', $officeId))
-            ->orderByDesc('updated_at');
+            ->when($officeId, fn ($q) => $q->where('office_id', $officeId));
+
+        if ($tab === 'FINALIZED') {
+            $query->orderByLatestAocNumber();
+        } else {
+            $query->orderByLatestPrNumber();
+        }
 
         $folders = $query->get();
 

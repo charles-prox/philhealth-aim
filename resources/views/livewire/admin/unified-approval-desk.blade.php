@@ -104,7 +104,33 @@ new #[Layout('layouts.app')] class extends Component
             })->values();
         }
 
-        return $tasks;
+        return $tasks->sort(function (ApprovalTask $a, ApprovalTask $b) {
+            $resolveDocNo = function (ApprovalTask $t): ?string {
+                $order = $t->getRelation('resolvedOrder');
+                if ($order instanceof PurchaseOrder) {
+                    return $order->po_number ?: $t->tracking_number;
+                }
+
+                $folder = $t->getRelation('resolvedFolder');
+                if ($folder instanceof ProcurementFolder) {
+                    if ($t->document_label === 'Abstract of Canvass (AOC)' && $folder->aoc_number) {
+                        return $folder->aoc_number;
+                    }
+                    if ($t->document_label === 'Agency Procurement Request (APR)' && $folder->apr_number) {
+                        return $folder->apr_number;
+                    }
+
+                    return $folder->pr_number ?: $t->tracking_number;
+                }
+
+                return $t->tracking_number;
+            };
+
+            $ka = ProcurementFolder::documentNumberSortKey($resolveDocNo($a), $a->created_at);
+            $kb = ProcurementFolder::documentNumberSortKey($resolveDocNo($b), $b->created_at);
+
+            return $kb <=> $ka;
+        })->values();
     }
 
     public function receiveTask(int $taskId, \App\Services\TransmittalService $transmittalService): void

@@ -577,7 +577,7 @@ class ProcurementFolder extends Model
 
     public function purchaseOrders()
     {
-        return $this->hasMany(PurchaseOrder::class, 'folder_id')->orderBy('po_number');
+        return $this->hasMany(PurchaseOrder::class, 'folder_id')->orderByLatestOrderNumber();
     }
 
     public function inspectionAcceptanceReports()
@@ -2043,6 +2043,70 @@ class ProcurementFolder extends Model
         return $this->hasMany(ProcurementLog::class, 'procurement_folder_id')
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /**
+     * Order ProcurementFolders by official PR number (latest YYMM + highest trailing sequence first),
+     * placing unnumbered drafts/submissions last ordered by created_at DESC.
+     */
+    public function scopeOrderByLatestPrNumber($query)
+    {
+        return $query
+            ->orderByRaw("CASE WHEN pr_number IS NULL OR pr_number = '' THEN 1 ELSE 0 END ASC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(pr_number FROM '^([0-9]{2})'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(pr_number FROM '^[0-9]{2}([0-9]{2})'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(pr_number FROM '-([0-9]+)$'), '')::bigint, 0) DESC")
+            ->orderByDesc('pr_number')
+            ->orderByDesc('created_at');
+    }
+
+    /**
+     * Order ProcurementFolders by official AOC number (AOC-MM-DD-YYYY[-SEQ] latest to oldest),
+     * falling back to PR number ordering.
+     */
+    public function scopeOrderByLatestAocNumber($query)
+    {
+        return $query
+            ->orderByRaw("CASE WHEN aoc_number IS NULL OR aoc_number = '' THEN 1 ELSE 0 END ASC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(aoc_number FROM '^AOC-[0-9]{2}-[0-9]{2}-([0-9]{4})'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(aoc_number FROM '^AOC-([0-9]{2})-[0-9]{2}-[0-9]{4}'), '')::bigint, 0) DESC")
+            ->orderByRaw("COALESCE(NULLIF(SUBSTRING(aoc_number FROM '^AOC-[0-9]{2}-([0-9]{2})-[0-9]{4}'), '')::bigint, 0) DESC")
+            ->orderByRaw("CASE WHEN aoc_number ~ '^AOC-[0-9]{2}-[0-9]{2}-[0-9]{4}-[0-9]+$' THEN SUBSTRING(aoc_number FROM '-([0-9]+)$')::bigint WHEN aoc_number IS NOT NULL AND aoc_number <> '' THEN 1 ELSE 0 END DESC")
+            ->orderByDesc('aoc_number')
+            ->orderByLatestPrNumber();
+    }
+
+    /**
+     * Comparable sort key tuple for mixed document numbers (PR, PO, JO, AOC, APR) sorted latest to oldest.
+     *
+     * @return array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int, 6: string}
+     */
+    public static function documentNumberSortKey(?string $docNo, ?\Carbon\CarbonInterface $fallbackDate = null): array
+    {
+        $docNo = trim((string) $docNo);
+        $ts = $fallbackDate ? (int) $fallbackDate->getTimestamp() : 0;
+
+        if ($docNo !== '') {
+            if (preg_match('/^([0-9]{2})([0-9]{2})(?:PR|P|J|APR)-([0-9]+)$/i', $docNo, $m)) {
+                return [1, 2000 + (int) $m[1], (int) $m[2], 0, (int) $m[3], $ts, $docNo];
+            }
+
+            if (preg_match('/^AOC-([0-9]{2})-([0-9]{2})-([0-9]{4})(?:-([0-9]+))?$/i', $docNo, $m)) {
+                return [1, (int) $m[3], (int) $m[1], (int) $m[2], isset($m[4]) ? (int) $m[4] : 1, $ts, $docNo];
+            }
+
+            if (preg_match('/([0-9]{4}).*?-([0-9]+)$/', $docNo, $m)) {
+                return [0, (int) $m[1], 0, 0, (int) $m[2], $ts, $docNo];
+            }
+
+            if (preg_match('/-([0-9]+)$/', $docNo, $m)) {
+                return [0, 0, 0, 0, (int) $m[1], $ts, $docNo];
+            }
+
+            return [0, 0, 0, 0, 0, $ts, $docNo];
+        }
+
+        return [0, 0, 0, 0, 0, $ts, ''];
     }
 
     public static function generateNextPrNumber(): string

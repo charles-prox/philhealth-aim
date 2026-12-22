@@ -873,7 +873,7 @@ new #[Layout('layouts.app')] class extends Component
             });
         }
 
-        $folders = $query->orderBy('created_at', 'desc')->paginate(10);
+        $folders = $query->orderByLatestPrNumber()->paginate(10);
 
         // KPIs
         $totalActive = ProcurementFolder::whereNotIn('status', ['PO_RELEASED'])->count();
@@ -886,7 +886,7 @@ new #[Layout('layouts.app')] class extends Component
             $triageQuery->where('office_id', (int) $this->officeFilter);
         }
         $triageCount = $triageQuery->count();
-        $triageFolders = $triageQuery->orderBy('created_at', 'desc')->get();
+        $triageFolders = $triageQuery->orderByLatestPrNumber()->get();
 
         // Post-Approval PRs grouped by Request Type & Origin (LHIO vs Regional Office)
         // Exclude Reimbursement / Petty Cash and Cash Advance (they skip RFQ/AOC and return to Creator)
@@ -896,7 +896,7 @@ new #[Layout('layouts.app')] class extends Component
                 $q->whereNull('request_type')
                     ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
             })
-            ->orderByDesc('updated_at')
+            ->orderByLatestPrNumber()
             ->get();
 
         $originGroupOptions = ['all' => 'All Origins'] + $approvedAll

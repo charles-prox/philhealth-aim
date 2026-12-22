@@ -199,8 +199,7 @@ class CuProcessorDesk extends Component
                 ->whereIn('status', ['FOR_CU_RECEIVING', 'CU_PROCESSING'])
                 ->when($officeIdFilter, fn ($q) => $q->where('office_id', $officeIdFilter))
                 ->orderByRaw("CASE WHEN status = 'CU_PROCESSING' THEN 0 ELSE 1 END")
-                ->orderBy('cu_received_at', 'asc')
-                ->orderBy('created_at', 'asc')
+                ->orderByLatestPrNumber()
                 ->get();
 
             $poOrders = PurchaseOrder::with(['folder.office', 'folder.requestedBy', 'folder.creator.employee', 'supplier'])
@@ -208,21 +207,21 @@ class CuProcessorDesk extends Component
                 ->whereIn('routing_status', ['PO_FOR_CU_RECEIVING', 'PO_CU_PROCESSING'])
                 ->when($officeIdFilter, fn ($q) => $q->whereHas('folder', fn ($fq) => $fq->where('office_id', $officeIdFilter)))
                 ->orderByRaw("CASE WHEN routing_status = 'PO_CU_PROCESSING' THEN 0 ELSE 1 END")
-                ->orderBy('cu_received_at', 'asc')
+                ->orderByLatestOrderNumber()
                 ->get();
         } else {
             $folders = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'cuStampedBy', 'currentSignatory', 'purchaseOrders', 'transmittals'])
                 ->withCount('quotations')
                 ->whereNotNull('cu_stamped_at')
                 ->when($officeIdFilter, fn ($q) => $q->where('office_id', $officeIdFilter))
-                ->orderByDesc('cu_stamped_at')
+                ->orderByLatestPrNumber()
                 ->get();
 
             $poOrders = PurchaseOrder::with(['folder.office', 'folder.requestedBy', 'folder.creator.employee', 'supplier', 'cuStampedBy'])
                 ->where('status', 'ISSUED')
                 ->whereNotNull('cu_stamped_at')
                 ->when($officeIdFilter, fn ($q) => $q->whereHas('folder', fn ($fq) => $fq->where('office_id', $officeIdFilter)))
-                ->orderByDesc('cu_stamped_at')
+                ->orderByLatestOrderNumber()
                 ->get();
         }
 

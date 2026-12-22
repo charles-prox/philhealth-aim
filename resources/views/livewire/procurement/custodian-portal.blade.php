@@ -526,7 +526,7 @@ new #[Layout('layouts.app')] class extends Component
             });
         }
 
-        $folders = $query->orderBy('created_at', 'desc')->paginate(10);
+        $folders = $query->orderByLatestPrNumber()->paginate(10);
 
         // KPI counts matching the exact PR tracker office scope
         if ($canFilterOffices) {

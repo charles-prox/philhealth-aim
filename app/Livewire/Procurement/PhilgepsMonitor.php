@@ -125,8 +125,7 @@ class PhilgepsMonitor extends Component
             ->whereNotNull('philgeps_reference_number')
             ->where('philgeps_reference_number', '<>', '')
             ->whereNotIn('status', ['DRAFT', 'CANCELLED', 'CANCELLED_BY_USER'])
-            ->orderByDesc('philgeps_posted_at')
-            ->orderByDesc('created_at')
+            ->orderByLatestPrNumber()
             ->get();
 
         $stats = [
