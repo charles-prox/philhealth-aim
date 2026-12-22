@@ -8,11 +8,6 @@
             <x-secondary-button type="button" icon="arrow_back" wire:click="onPoCancelled">
                 Back to {{ $docPlural }}
             </x-secondary-button>
-        @elseif(!$canManageOrders)
-            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9c4]/80 border border-[#fbc02d]/30 text-[#f57f17] rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm">
-                <x-icon name="visibility" class="text-[14px]" />
-                {{ $canViewAllOffices ? 'Viewer Mode' : "Viewer Mode · {$userOfficeLabel}" }}
-            </span>
         @endif
     @endpush
 

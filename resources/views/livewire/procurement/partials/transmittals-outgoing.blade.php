@@ -29,7 +29,7 @@
                             <div class="text-xs font-semibold text-[#1a1c1f]">{{ $trm->from_office }}</div>
                             <div class="text-[11px] text-[#001e40] font-bold">→ {{ $trm->to_office }}</div>
                         </td>
-                        <td class="p-table-cell-padding text-center font-bold text-[#001e40]">{{ $trm->folders->count() }}</td>
+                        <td class="p-table-cell-padding text-center font-bold text-[#001e40]">{{ $trm->items->count() ?: $trm->folders->count() }}</td>
                         <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
                             @php
                                 $sentTotal = $trm->items->sum(fn ($it) => $it->purchase_order_id && $it->purchaseOrder

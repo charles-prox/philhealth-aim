@@ -117,6 +117,7 @@ class Transmittal extends Model
             'PO_RVP_TO_PROCUREMENT' => 'RVP → Procurement Officer (Approved PO/JO)',
             'PO_TO_CANVASSER' => 'Procurement Officer → Canvasser (Non-LHIO PO Serving)',
             'PO_TO_LHIO_END_USER' => 'Procurement Officer → LHIO End-User (LHIO PO Serving)',
+            'CUSTOM_MIXED' => 'Custom Mixed Document Transmittal',
             'GENERAL_FORWARD' => 'General Document Transmittal',
             default => str_replace('_', ' ', (string) $this->stage),
         };

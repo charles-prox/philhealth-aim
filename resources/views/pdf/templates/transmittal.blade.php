@@ -295,7 +295,7 @@
         </tr>
         <tr>
             <td class="meta-label">Documents</td>
-            <td class="meta-val">{{ $transmittal->folders->count() }} {{ \Illuminate\Support\Str::plural('Purchase Request', $transmittal->folders->count()) }}</td>
+            <td class="meta-val">{{ $transmittal->items->count() }} {{ \Illuminate\Support\Str::plural('Document', $transmittal->items->count()) }}</td>
             <td class="meta-label">System Status</td>
             <td class="meta-val">
                 @if($transmittal->received_at)
@@ -317,61 +317,79 @@
         <thead>
             <tr>
                 <th style="width: 5%;" class="text-center">#</th>
-                <th style="width: 17%;">PR / Tracking No.</th>
+                <th style="width: 19%;">Document No. &amp; Type</th>
                 <th style="width: 17%;">Requesting Office</th>
-                <th style="width: 31%;">Purpose / Particulars</th>
-                <th style="width: 14%;">Attachments</th>
-                <th style="width: 16%;" class="text-right">Estimated Cost</th>
+                <th style="width: 30%;">Purpose / Particulars</th>
+                <th style="width: 13%;">Attachments</th>
+                <th style="width: 16%;" class="text-right">Amount</th>
             </tr>
         </thead>
         <tbody>
-            @forelse($transmittal->folders as $idx => $folder)
+            @forelse($transmittal->items as $idx => $item)
                 @php
-                    $folderTotal = $folder->prItems->sum(fn ($item) => (float) $item->estimated_total_cost);
-                    $grandTotal += $folderTotal;
-                    $attachmentCount = $folder->attachments->count();
-                    $supportingCount = $folder->attachments->filter(fn ($a) => !str_starts_with((string) $a->attachment_type, 'SYSTEM_'))->count();
+                    $folder = $item->folder;
+                    $po = $item->purchaseOrder;
+                    $docType = $item->resolved_document_type;
+                    $docRef = $item->document_reference;
+                    $itemTotal = $item->document_amount;
+                    $grandTotal += $itemTotal;
+                    $attachmentCount = $folder?->attachments->count() ?? 0;
+                    $supportingCount = $folder ? $folder->attachments->filter(fn ($a) => !str_starts_with((string) $a->attachment_type, 'SYSTEM_'))->count() : 0;
                 @endphp
                 <tr>
                     <td class="text-center font-bold">{{ $idx + 1 }}</td>
                     <td>
-                        <div class="font-bold font-mono" style="color: #001e40;">{{ $folder->pr_number ?: 'PENDING' }}</div>
-                        <div class="muted font-mono">{{ $folder->tracking_number }}</div>
+                        <div class="font-bold font-mono" style="color: #001e40;">[{{ $docType }}] {{ $docRef }}</div>
+                        @if($po)
+                            <div class="muted font-mono">PR: {{ $folder?->pr_number ?: $folder?->tracking_number ?: '—' }}</div>
+                        @elseif($docType === 'AOC')
+                            <div class="muted font-mono">PR: {{ $folder?->pr_number ?: $folder?->tracking_number ?: '—' }}</div>
+                        @elseif($folder?->tracking_number)
+                            <div class="muted font-mono">{{ $folder->tracking_number }}</div>
+                        @endif
                     </td>
                     <td>
-                        <div class="font-bold">{{ $folder->office?->acronym ?? $folder->requesting_unit ?? '—' }}</div>
-                        @if($folder->requestedBy)
+                        <div class="font-bold">{{ $folder?->office?->acronym ?? $folder?->requesting_unit ?? '—' }}</div>
+                        @if($folder?->requestedBy)
                             <div class="muted">{{ $folder->requestedBy->fullname }}</div>
                         @endif
-                        @if(!empty($folder->resolved_event_dates))
+                        @if($folder && !empty($folder->resolved_event_dates))
                             <div class="muted">Event: {{ $folder->formatted_event_dates }}</div>
                         @endif
                     </td>
                     <td>
-                        <div>{{ \Illuminate\Support\Str::limit($folder->overall_purpose ?: '—', 140) }}</div>
+                        @if($po && $po->supplier)
+                            <div class="font-bold" style="color: #001e40;">{{ $po->supplier->name }}</div>
+                        @endif
+                        <div>{{ \Illuminate\Support\Str::limit(($po?->purpose ?: $folder?->overall_purpose) ?: '—', 140) }}</div>
                         <div class="muted" style="margin-top: 2px;">
-                            <strong>{{ $folder->request_type_label }}</strong> · {{ $folder->procurement_category ?: 'Standard' }} · {{ $folder->prItems->count() }} {{ \Illuminate\Support\Str::plural('item', $folder->prItems->count()) }}
+                            <strong>{{ $folder?->request_type_label ?? 'Standard' }}</strong> · {{ $folder?->procurement_category ?: 'Standard' }}
+                            @if($po && $po->obligation_number)
+                                · Ob: {{ $po->obligation_number }}
+                            @elseif($folder)
+                                · {{ $folder->prItems->count() }} {{ \Illuminate\Support\Str::plural('item', $folder->prItems->count()) }}
+                            @endif
                         </div>
                     </td>
                     <td>
                         <div><strong>{{ $attachmentCount }}</strong> files</div>
                         <div class="muted">{{ $supportingCount }} supporting</div>
-                        @if($folder->cu_stamped_at)
+                        @if($folder?->cu_stamped_at)
                             <div class="muted" style="color: #0f766e; font-weight: bold;">CU Stamped</div>
                         @endif
                     </td>
                     <td class="text-right font-bold font-mono">
-                        ₱{{ number_format($folderTotal, 2) }}
+                        ₱{{ number_format($itemTotal, 2) }}
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="text-center" style="padding: 16px;">No Purchase Requests listed on this transmittal.</td>
+                    <td colspan="6" class="text-center" style="padding: 16px;">No documents listed on this transmittal.</td>
                 </tr>
             @endforelse
             <tr class="total-row">
                 <td colspan="5" class="text-right">
-                    TOTAL ({{ $transmittal->folders->count() }} {{ \Illuminate\Support\Str::plural('DOCUMENT', $transmittal->folders->count()) }}):
+                    TOTAL ({{ $transmittal->items->count() }} {{ \Illuminate\Support\Str::plural('DOCUMENT', $transmittal->items->count()) }}):
                 </td>
                 <td class="text-right font-mono">₱{{ number_format($grandTotal, 2) }}</td>
             </tr>

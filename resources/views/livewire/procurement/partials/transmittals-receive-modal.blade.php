@@ -46,31 +46,45 @@
 
                 <div class="space-y-2">
                     @foreach ($receivingTransmittal->items as $item)
-                        @php $doc = $item->folder; @endphp
+                        @php
+                            $doc = $item->folder;
+                            $docType = $item->resolved_document_type;
+                            $docRef = $item->document_reference;
+                            $docAmt = $item->document_amount;
+                        @endphp
                         @if ($item->isReceived())
                             <div class="flex items-start gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 opacity-80">
                                 <x-icon name="check_circle" class="text-emerald-700 text-[20px] mt-0.5" />
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="font-mono font-bold text-xs text-[#001e40]">{{ $doc?->pr_number ?: $doc?->tracking_number }}</span>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-[9px] font-extrabold text-[#001e40]">{{ $docType }}</span>
+                                            <span class="font-mono font-bold text-xs text-[#001e40]">{{ $docRef }}</span>
+                                        </div>
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
                                             Received {{ $item->received_at?->format('M d, h:i A') }}
                                         </span>
                                     </div>
-                                    <p class="text-xs text-[#43474f] truncate mt-0.5">{{ $doc?->overall_purpose ?: '—' }}</p>
+                                    <p class="text-xs text-[#43474f] truncate mt-0.5">{{ $item->purchaseOrder?->supplier?->name ? "{$item->purchaseOrder->supplier->name} · " : '' }}{{ $doc?->overall_purpose ?: '—' }}</p>
                                 </div>
                             </div>
                         @else
-                            @php $isChecked = in_array($item->procurement_folder_id, $checkedReceiveFolders, true); @endphp
+                            @php
+                                $itemKey = (string) $item->id;
+                                $isChecked = in_array($itemKey, $checkedReceiveFolders, true) || in_array((string) $item->procurement_folder_id, $checkedReceiveFolders, true);
+                            @endphp
                             <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all {{ $isChecked ? 'bg-blue-50/60 border-[#001e40]' : 'bg-white border-[#c3c6d1] hover:border-[#001e40]' }}">
-                                <input type="checkbox" wire:model.live="checkedReceiveFolders" value="{{ $item->procurement_folder_id }}"
+                                <input type="checkbox" wire:model.live="checkedReceiveFolders" value="{{ $itemKey }}"
                                        class="mt-0.5 rounded border-[#c3c6d1] text-[#001e40] focus:ring-[#001e40]"/>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="font-mono font-bold text-xs text-[#001e40]">{{ $doc?->pr_number ?: $doc?->tracking_number }}</span>
-                                        <span class="text-xs font-bold text-[#001e40] font-mono">₱{{ number_format($doc?->prItems->sum('estimated_total_cost') ?? 0, 2) }}</span>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="px-1.5 py-0.5 rounded bg-[#eeedf2] text-[9px] font-extrabold text-[#001e40]">{{ $docType }}</span>
+                                            <span class="font-mono font-bold text-xs text-[#001e40]">{{ $docRef }}</span>
+                                        </div>
+                                        <span class="text-xs font-bold text-[#001e40] font-mono">₱{{ number_format($docAmt, 2) }}</span>
                                     </div>
-                                    <p class="text-xs text-[#43474f] truncate mt-0.5">{{ $doc?->overall_purpose ?: '—' }}</p>
+                                    <p class="text-xs text-[#43474f] truncate mt-0.5">{{ $item->purchaseOrder?->supplier?->name ? "{$item->purchaseOrder->supplier->name} · " : '' }}{{ $doc?->overall_purpose ?: '—' }}</p>
                                     <p class="text-[11px] text-[#43474f]/80 mt-0.5">{{ $doc?->office?->acronym ?? $doc?->requesting_unit ?? '—' }}</p>
                                 </div>
                             </label>

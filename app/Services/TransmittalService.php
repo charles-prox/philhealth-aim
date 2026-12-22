@@ -249,16 +249,29 @@ class TransmittalService
         return $user?->employee;
     }
 
+    public function buildRecipientKey(?int $toEmployeeId, ?string $toRole, ?string $toOffice): string
+    {
+        if ($toEmployeeId) {
+            return 'EMP:' . $toEmployeeId;
+        }
+
+        if ($toRole) {
+            return 'ROLE:' . $toRole;
+        }
+
+        return 'OFFICE:' . mb_strtolower(trim((string) $toOffice));
+    }
+
     /**
      * Resolve the next workflow transmittal stage and recipient details for a signed/ready PR folder.
      *
-     * @return array{stage: string, to_office: string, to_employee_id: int|null, to_role: string|null, group_key: string}|null
+     * @return array{stage: string, to_office: string, to_employee_id: int|null, to_role: string|null, group_key: string, recipient_key: string}|null
      */
     public function resolveWorkflowForwardMeta(ProcurementFolder $folder): ?array
     {
         $folder->loadMissing(['recommendedBy', 'approvedBy', 'creator.employee', 'office']);
 
-        return match ($folder->status) {
+        $meta = match ($folder->status) {
             'CREATOR_SIGNED' => [
                 'stage' => 'CREATOR_TO_RECOMMENDING',
                 'to_office' => $folder->recommendedBy
@@ -418,6 +431,18 @@ class TransmittalService
             })(),
             default => null,
         };
+
+        if (!$meta) {
+            return null;
+        }
+
+        $meta['recipient_key'] = $this->buildRecipientKey(
+            $meta['to_employee_id'] ?? null,
+            $meta['to_role'] ?? null,
+            $meta['to_office'] ?? null
+        );
+
+        return $meta;
     }
 
     /**
@@ -910,10 +935,14 @@ class TransmittalService
 
         $updated = DB::transaction(function () use ($transmittal, $receivedFolderIds, $actorEmployeeId, $actorUserId, $remarks, &$receivedCount, &$remainingUnreceived) {
             $now = now();
-            $transmittal->load(['items.folder']);
+            $transmittal->load(['items.folder', 'items.purchaseOrder']);
 
+            $receivedIdStrings = array_map(fn ($id) => (string) $id, $receivedFolderIds);
             $matchingItems = $transmittal->items
-                ->filter(fn ($item) => in_array($item->procurement_folder_id, $receivedFolderIds, true) && is_null($item->received_at));
+                ->filter(fn ($item) => (
+                    in_array((string) $item->id, $receivedIdStrings, true)
+                    || in_array((string) $item->procurement_folder_id, $receivedIdStrings, true)
+                ) && is_null($item->received_at));
 
             if ($matchingItems->isEmpty()) {
                 throw new \RuntimeException('The selected document(s) have already been received or do not belong to this transmittal.');
@@ -934,41 +963,43 @@ class TransmittalService
                     continue;
                 }
 
-                if ($transmittal->stage === 'GSU_TO_CU' && $folder->status === 'FOR_CU_RECEIVING') {
+                $effectiveStage = $item->item_stage ?: $transmittal->stage;
+
+                if ($effectiveStage === 'GSU_TO_CU' && $folder->status === 'FOR_CU_RECEIVING') {
                     $folder->update([
                         'status' => 'CU_PROCESSING',
                         'cu_received_at' => $now,
                         'cu_received_by_id' => $actorEmployeeId,
                     ]);
-                } elseif ($transmittal->stage === 'RECOMMENDING_TO_GSU' && $folder->status === 'SUBMITTED_TO_GSU' && is_null($folder->gsu_received_at)) {
+                } elseif ($effectiveStage === 'RECOMMENDING_TO_GSU' && $folder->status === 'SUBMITTED_TO_GSU' && is_null($folder->gsu_received_at)) {
                     $folder->update([
                         'gsu_received_at' => $now,
                         'gsu_received_by_id' => $actorEmployeeId,
                     ]);
-                } elseif ($transmittal->stage === 'APPROVING_TO_GSU' && is_null($folder->returned_to_procurement_at)) {
+                } elseif ($effectiveStage === 'APPROVING_TO_GSU' && is_null($folder->returned_to_procurement_at)) {
                     $folder->update([
                         'returned_to_procurement_at' => $now,
                     ]);
-                } elseif ($transmittal->stage === 'APPROVING_TO_CREATOR') {
+                } elseif ($effectiveStage === 'APPROVING_TO_CREATOR') {
                     $folder->update([
                         'status' => 'FOR_PAYMENT_PROCESSING',
                         'returned_to_procurement_at' => $now,
                     ]);
-                } elseif ($transmittal->stage === 'GSU_TO_REGIONAL_CANVASSER') {
+                } elseif ($effectiveStage === 'GSU_TO_REGIONAL_CANVASSER') {
                     if ($folder->status === 'FOR_CANVASSING' && $folder->quotations()->count() >= 3) {
                         $folder->update(['status' => 'FOR_AOC']);
                     }
-                } elseif ($transmittal->stage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
+                } elseif ($effectiveStage === 'AOC_ASS_HEAD_TO_PROCUREMENT' && is_null($folder->aoc_returned_to_procurement_at)) {
                     $folder->update([
                         'aoc_returned_to_procurement_at' => $now,
                     ]);
-                } elseif (in_array($transmittal->stage, ['PO_TO_CU', 'PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP', 'PO_RVP_TO_PROCUREMENT', 'PO_TO_CANVASSER', 'PO_TO_LHIO_END_USER'], true)) {
+                } elseif (in_array($effectiveStage, ['PO_TO_CU', 'PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP', 'PO_RVP_TO_PROCUREMENT', 'PO_TO_CANVASSER', 'PO_TO_LHIO_END_USER'], true)) {
                     $targetPos = $item->purchase_order_id
                         ? \App\Models\PurchaseOrder::where('id', $item->purchase_order_id)->get()
                         : $folder->purchaseOrders()->where('status', 'ISSUED')->get();
 
                     foreach ($targetPos as $targetPo) {
-                        if ($transmittal->stage === 'PO_TO_CU' && $targetPo->routing_status === 'PO_FOR_CU_RECEIVING') {
+                        if ($effectiveStage === 'PO_TO_CU' && $targetPo->routing_status === 'PO_FOR_CU_RECEIVING') {
                             $targetPo->update([
                                 'routing_status' => 'PO_CU_PROCESSING',
                                 'cu_received_at' => $now,
@@ -980,7 +1011,7 @@ class TransmittalService
                                 'actor_id' => $actorEmployeeId,
                                 'remarks' => "{$targetPo->order_type} {$targetPo->po_number} received by CU Admin Officer under Transmittal {$transmittal->transmittal_number} for Obligation Number stamping.",
                             ]);
-                        } elseif (in_array($transmittal->stage, ['PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP'], true)) {
+                        } elseif (in_array($effectiveStage, ['PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP'], true)) {
                             ApprovalTask::where('document_type', \App\Models\PurchaseOrder::class)
                                 ->where('document_id', $targetPo->id)
                                 ->where('status', 'PENDING')
@@ -993,7 +1024,7 @@ class TransmittalService
                                     'received_at' => $now,
                                     'received_by_employee_id' => $actorEmployeeId,
                                 ]);
-                        } elseif ($transmittal->stage === 'PO_RVP_TO_PROCUREMENT') {
+                        } elseif ($effectiveStage === 'PO_RVP_TO_PROCUREMENT') {
                             $targetPo->update([
                                 'routing_status' => 'PO_RETURNED_TO_PROCUREMENT',
                                 'returned_to_procurement_at' => $now,
@@ -1005,7 +1036,7 @@ class TransmittalService
                                 'actor_id' => $actorEmployeeId,
                                 'remarks' => "Approved {$targetPo->order_type} {$targetPo->po_number} received back by Procurement Officer under Transmittal {$transmittal->transmittal_number}.",
                             ]);
-                        } elseif ($transmittal->stage === 'PO_TO_CANVASSER') {
+                        } elseif ($effectiveStage === 'PO_TO_CANVASSER') {
                             $targetPo->update([
                                 'delivery_status' => 'RECEIVED_BY_CANVASSER',
                                 'canvasser_received_at' => $now,
@@ -1017,7 +1048,7 @@ class TransmittalService
                                 'actor_id' => $actorEmployeeId,
                                 'remarks' => "Approved {$targetPo->order_type} {$targetPo->po_number} received by Canvasser under Transmittal {$transmittal->transmittal_number} for supplier acknowledgement.",
                             ]);
-                        } elseif ($transmittal->stage === 'PO_TO_LHIO_END_USER') {
+                        } elseif ($effectiveStage === 'PO_TO_LHIO_END_USER') {
                             $targetPo->update([
                                 'delivery_status' => 'RECEIVED_BY_LHIO_END_USER',
                                 'canvasser_received_at' => $now,
@@ -1033,18 +1064,20 @@ class TransmittalService
                     }
                 }
 
-                ApprovalTask::where('document_type', ProcurementFolder::class)
-                    ->where('document_id', $folder->id)
-                    ->where('status', 'PENDING')
-                    ->whereNull('received_at')
-                    ->where(function ($q) use ($transmittal, $actorEmployeeId) {
-                        $q->where('transmittal_id', $transmittal->id)
-                            ->orWhere('target_employee_id', $actorEmployeeId);
-                    })
-                    ->update([
-                        'received_at' => $now,
-                        'received_by_employee_id' => $actorEmployeeId,
-                    ]);
+                if (!$item->purchase_order_id) {
+                    ApprovalTask::where('document_type', ProcurementFolder::class)
+                        ->where('document_id', $folder->id)
+                        ->where('status', 'PENDING')
+                        ->whereNull('received_at')
+                        ->where(function ($q) use ($transmittal, $actorEmployeeId) {
+                            $q->where('transmittal_id', $transmittal->id)
+                                ->orWhere('target_employee_id', $actorEmployeeId);
+                        })
+                        ->update([
+                            'received_at' => $now,
+                            'received_by_employee_id' => $actorEmployeeId,
+                        ]);
+                }
 
                 TransmittalLog::create([
                     'transmittal_id' => $transmittal->id,
@@ -1056,12 +1089,12 @@ class TransmittalService
                     'to_office' => $transmittal->to_office,
                     'to_employee_id' => $actorEmployeeId,
                     'remarks' => $remarks
-                        ? "Received under Transmittal {$transmittal->transmittal_number} — {$remarks}"
-                        : "Received under Transmittal {$transmittal->transmittal_number} ({$transmittal->stage_label}).",
+                        ? "Received {$item->resolved_document_type} {$item->document_reference} under Transmittal {$transmittal->transmittal_number} — {$remarks}"
+                        : "Received {$item->resolved_document_type} {$item->document_reference} under Transmittal {$transmittal->transmittal_number}.",
                     'logged_at' => $now,
                 ]);
 
-                $logAction = match ($transmittal->stage) {
+                $logAction = match ($effectiveStage) {
                     'GSU_TO_CU' => 'CU_RECEIVED',
                     'RECOMMENDING_TO_GSU' => 'GSU_RECEIVED',
                     'GSU_TO_REGIONAL_CANVASSER' => 'CANVASSER_RECEIVED',
@@ -1073,7 +1106,7 @@ class TransmittalService
                     'procurement_folder_id' => $folder->id,
                     'action' => $logAction,
                     'actor_id' => $actorEmployeeId,
-                    'remarks' => "Received by {$transmittal->to_office} under Transmittal {$transmittal->transmittal_number}" . ($remarks ? " — {$remarks}" : '.'),
+                    'remarks' => "Received {$item->resolved_document_type} {$item->document_reference} by {$transmittal->to_office} under Transmittal {$transmittal->transmittal_number}" . ($remarks ? " — {$remarks}" : '.'),
                 ]);
             }
 
@@ -1572,7 +1605,7 @@ class TransmittalService
     {
         $po->loadMissing(['folder.office', 'folder.creator.employee', 'folder.requestedBy']);
 
-        return match ($po->routing_status) {
+        $meta = match ($po->routing_status) {
             'PO_CREATED' => [
                 'stage' => 'PO_TO_CU',
                 'to_office' => 'Comptrollership Unit (CU Admin Officer)',
@@ -1660,6 +1693,18 @@ class TransmittalService
             })(),
             default => null,
         };
+
+        if (!$meta) {
+            return null;
+        }
+
+        $meta['recipient_key'] = $this->buildRecipientKey(
+            $meta['to_employee_id'] ?? null,
+            $meta['to_role'] ?? null,
+            $meta['to_office'] ?? null
+        );
+
+        return $meta;
     }
 
     /**
@@ -1946,5 +1991,537 @@ class TransmittalService
             'incoming' => $incoming,
             'forward' => $forward,
         ];
+    }
+
+    /**
+     * Collect all documents (PR, AOC, PO, JO) strictly received/owned by the current user
+     * and currently pending forwarding to a next recipient, normalized for custom mixed transmittals.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function resolveCustomForwardableItemsForUser(User $user): Collection
+    {
+        $empId = $user->employee_id;
+        $isProc = $user->hasRole('Procurement Officer');
+
+        $folders = ProcurementFolder::with([
+            'office',
+            'prItems',
+            'quotations',
+            'recommendedBy',
+            'approvedBy',
+            'creator.employee',
+            'transmittals',
+        ])
+            ->where(function ($root) use ($isProc) {
+                $root->whereIn('status', [
+                    'CREATOR_SIGNED',
+                    'RECOMMENDED_SIGNED',
+                    'READY_FOR_TRANSMITTAL',
+                    'CU_STAMPED',
+                    'BUDGET_SIGNED',
+                    'AOC_FOR_GSU_TRANSMITTAL',
+                    'AOC_GSU_SIGNED',
+                    'AOC_APPROVED',
+                ])->orWhere(function ($approved): void {
+                    $approved->where('status', 'APPROVED')
+                        ->whereNull('returned_to_procurement_at');
+                });
+
+                if ($isProc) {
+                    $root->orWhere(function ($toCanvass): void {
+                        $toCanvass->whereIn('status', ['APPROVED', 'AWAITING_RFQS'])
+                            ->whereNotNull('returned_to_procurement_at');
+                    });
+                }
+            })
+            ->where(function ($q) use ($user, $empId, $isProc) {
+                $q->where(function ($sub) use ($user, $empId) {
+                    $sub->where('status', 'CREATOR_SIGNED')
+                        ->where(function ($own) use ($user, $empId) {
+                            $own->where('created_by_id', $user->id);
+                            if ($empId) {
+                                $own->orWhere('requested_by_id', $empId);
+                            }
+                        });
+                });
+
+                if ($empId) {
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'RECOMMENDED_SIGNED')
+                            ->where('recommended_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'READY_FOR_TRANSMITTAL')
+                            ->where(function ($gsu) use ($empId) {
+                                $gsu->where('gsu_accepted_by_id', $empId)
+                                    ->orWhere(function ($fallback) use ($empId) {
+                                        $fallback->whereNull('gsu_accepted_by_id')
+                                            ->where('gsu_received_by_id', $empId);
+                                    });
+                            });
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'CU_STAMPED')
+                            ->where('cu_stamped_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'BUDGET_SIGNED')
+                            ->where('budget_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'APPROVED')
+                            ->whereNull('returned_to_procurement_at')
+                            ->where('approved_by_id', $empId)
+                            ->whereDoesntHave('transmittals', function ($t) {
+                                $t->whereIn('stage', ['APPROVING_TO_GSU', 'APPROVING_TO_CREATOR']);
+                            });
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_FOR_GSU_TRANSMITTAL')
+                            ->where('aoc_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_GSU_SIGNED')
+                            ->where('aoc_gsu_signed_by_id', $empId);
+                    });
+
+                    $q->orWhere(function ($sub) use ($empId) {
+                        $sub->where('status', 'AOC_APPROVED')
+                            ->where('aoc_ass_signed_by_id', $empId);
+                    });
+
+                    if ($isProc) {
+                        $q->orWhere(function ($sub) use ($empId) {
+                            $sub->whereIn('status', ['APPROVED', 'AWAITING_RFQS'])
+                                ->whereNotNull('returned_to_procurement_at')
+                                ->where(function ($rcv) use ($empId) {
+                                    $rcv->whereHas('transmittals', function ($t) use ($empId) {
+                                        $t->where('transmittals.stage', 'APPROVING_TO_GSU')
+                                            ->where('transmittals.received_by_id', $empId);
+                                    })->orWhere('gsu_accepted_by_id', $empId);
+                                });
+                        });
+                    }
+                }
+            })
+            ->latest('updated_at')
+            ->get();
+
+        $items = collect();
+
+        foreach ($folders as $folder) {
+            if ($folder->status === 'AWAITING_RFQS' || ($folder->status === 'APPROVED' && !is_null($folder->returned_to_procurement_at))) {
+                if (!$folder->requiresPoJo()) {
+                    continue;
+                }
+                if ($folder->isFromLhio() && $folder->quotations->count() < 3) {
+                    continue;
+                }
+            }
+
+            $meta = $this->resolveWorkflowForwardMeta($folder);
+            if (!$meta) {
+                continue;
+            }
+
+            $isAocDoc = str_starts_with($meta['stage'], 'AOC_');
+            $docType = $isAocDoc ? 'AOC' : 'PR';
+
+            $items->push([
+                'key' => 'PR:' . $folder->id,
+                'kind' => 'PR',
+                'doc_type' => $docType,
+                'id' => (string) $folder->id,
+                'folder_id' => (string) $folder->id,
+                'purchase_order_id' => null,
+                'reference' => $isAocDoc && $folder->aoc_number ? (string) $folder->aoc_number : (string) ($folder->pr_number ?: $folder->tracking_number),
+                'secondary_ref' => $isAocDoc
+                    ? ('PR: ' . ($folder->pr_number ?: $folder->tracking_number))
+                    : (string) ($folder->pr_number ? $folder->tracking_number : 'Unnumbered PR'),
+                'office' => $folder->office_display_label,
+                'purpose' => (string) ($folder->overall_purpose ?: '—'),
+                'amount' => (float) $folder->prItems->sum('estimated_total_cost'),
+                'stage' => $meta['stage'],
+                'to_office' => $meta['to_office'],
+                'to_employee_id' => $meta['to_employee_id'],
+                'to_role' => $meta['to_role'],
+                'recipient_key' => $meta['recipient_key'],
+            ]);
+        }
+
+        if ($empId) {
+            $orders = \App\Models\PurchaseOrder::with(['folder.office', 'folder.creator.employee', 'folder.requestedBy', 'supplier'])
+                ->where('status', 'ISSUED')
+                ->where(function ($q) use ($empId, $isProc) {
+                    $q->where(function ($s) use ($empId) {
+                        $s->where('routing_status', 'PO_CREATED')
+                            ->where('generated_by_id', $empId);
+                    })->orWhere(function ($s) use ($empId) {
+                        $s->where('routing_status', 'PO_CU_STAMPED')
+                            ->where('cu_stamped_by_id', $empId);
+                    })->orWhere(function ($s) use ($empId) {
+                        $s->where('routing_status', 'PO_BUDGET_SIGNED')
+                            ->where('budget_signed_by_id', $empId);
+                    })->orWhere(function ($s) use ($empId) {
+                        $s->where('routing_status', 'PO_MSD_SIGNED')
+                            ->where('msd_signed_by_id', $empId);
+                    })->orWhere(function ($s) use ($empId) {
+                        $s->where('routing_status', 'PO_APPROVED')
+                            ->where('rvp_signed_by_id', $empId);
+                    });
+
+                    if ($isProc) {
+                        $q->orWhere(function ($s) use ($empId) {
+                            $s->where('routing_status', 'PO_RETURNED_TO_PROCUREMENT')
+                                ->where('delivery_status', 'PENDING_FORWARD')
+                                ->where(function ($rcv) use ($empId) {
+                                    $rcv->whereHas('transmittalItems', function ($ti) use ($empId) {
+                                        $ti->where('received_by_id', $empId);
+                                    })->orWhere('generated_by_id', $empId);
+                                });
+                        });
+                    }
+                })
+                ->latest('updated_at')
+                ->get();
+
+            foreach ($orders as $po) {
+                $meta = $this->resolvePoForwardMeta($po);
+                if (!$meta) {
+                    continue;
+                }
+
+                $docType = strtoupper((string) ($po->order_type ?: 'PO')) === 'JO' ? 'JO' : 'PO';
+
+                $items->push([
+                    'key' => 'PO:' . $po->id,
+                    'kind' => 'PO',
+                    'doc_type' => $docType,
+                    'id' => (string) $po->id,
+                    'folder_id' => (string) $po->folder_id,
+                    'purchase_order_id' => (string) $po->id,
+                    'reference' => (string) $po->po_number,
+                    'secondary_ref' => 'PR: ' . ($po->folder?->pr_number ?: $po->folder?->tracking_number ?: '—'),
+                    'office' => $po->folder?->office_display_label ?? '—',
+                    'purpose' => ($po->supplier?->name ? "{$po->supplier->name} · " : '') . ($po->purpose ?: $po->folder?->overall_purpose ?: '—'),
+                    'amount' => (float) $po->total_amount,
+                    'stage' => $meta['stage'],
+                    'to_office' => $meta['to_office'],
+                    'to_employee_id' => $meta['to_employee_id'],
+                    'to_role' => $meta['to_role'],
+                    'recipient_key' => $meta['recipient_key'],
+                ]);
+            }
+        }
+
+        return $items->values();
+    }
+
+    /**
+     * Create one mixed-document Transmittal bundling multiple eligible documents (PR, AOC, PO, JO)
+     * held by the actor user and addressed to the exact same next recipient.
+     *
+     * @param  array<int, string>  $selectedKeys
+     */
+    public function createCustomMixedTransmittal(array $selectedKeys, User $actorUser, ?string $remarks = null): Transmittal
+    {
+        $selectedKeys = array_values(array_unique(array_filter($selectedKeys)));
+        if (empty($selectedKeys)) {
+            throw new \RuntimeException('Please select at least one eligible document to include in this transmittal.');
+        }
+
+        if (!$actorUser->employee_id) {
+            throw new \RuntimeException('Your account must be linked to an HRIS Employee profile to create a transmittal.');
+        }
+
+        $eligible = $this->resolveCustomForwardableItemsForUser($actorUser)->keyBy('key');
+
+        $selectedItems = collect();
+        foreach ($selectedKeys as $key) {
+            if (!$eligible->has($key)) {
+                throw new \RuntimeException('One or more selected documents are not currently held by you or are no longer eligible for forwarding.');
+            }
+            $selectedItems->push($eligible->get($key));
+        }
+
+        if ($selectedItems->pluck('recipient_key')->unique()->count() > 1) {
+            throw new \RuntimeException('All selected documents in a transmittal must share the same next receiving officer or office.');
+        }
+
+        $distinctStages = $selectedItems->pluck('stage')->unique()->values();
+        if ($distinctStages->count() === 1) {
+            $singleStage = $distinctStages->first();
+            $onlyPo = $selectedItems->every(fn ($i) => $i['kind'] === 'PO');
+            $onlyPr = $selectedItems->every(fn ($i) => $i['kind'] === 'PR');
+
+            if ($onlyPr) {
+                return $this->createBulkTransmittal(
+                    $selectedItems->pluck('folder_id')->all(),
+                    $singleStage,
+                    $actorUser->employee_id,
+                    $remarks
+                );
+            }
+
+            if ($onlyPo) {
+                return $this->createBulkPoTransmittal(
+                    $selectedItems->pluck('purchase_order_id')->all(),
+                    $singleStage,
+                    $actorUser->employee_id,
+                    $remarks
+                );
+            }
+        }
+
+        $actor = $actorUser->employee;
+        $actorEmployeeId = $actorUser->employee_id;
+        $actorUserId = $actorUser->id;
+        $first = $selectedItems->first();
+
+        $transmittal = DB::transaction(function () use ($selectedItems, $first, $actor, $actorUser, $actorEmployeeId, $actorUserId, $remarks) {
+            $fromOffice = $actor?->office?->name
+                ?: ($actor?->office_division ?: ($actorUser->office?->name ?: 'Originating Office'));
+            if ($actor?->fullname) {
+                $fromOffice = "{$actor->fullname} — {$fromOffice}";
+            }
+            $fromOfficeId = $actor?->office_id ?: $actorUser->office_id;
+
+            $toEmployeeId = $first['to_employee_id'] ? (int) $first['to_employee_id'] : null;
+            $toRole = $first['to_role'] ?: null;
+            $toOffice = (string) $first['to_office'];
+            $toEmp = $toEmployeeId ? Employee::find($toEmployeeId) : null;
+            $toOfficeId = $toEmp?->office_id ?: match ($toRole) {
+                'CU Admin Officer' => Office::where('acronym', 'CU')->value('id'),
+                'Procurement Officer' => Office::where('acronym', 'GSU')->value('id'),
+                default => null,
+            };
+
+            $now = now();
+            $transmittal = Transmittal::create([
+                'transmittal_number' => Transmittal::generateNextNumber(),
+                'stage' => 'CUSTOM_MIXED',
+                'from_office' => $fromOffice,
+                'from_office_id' => $fromOfficeId,
+                'to_office' => $toOffice,
+                'to_office_id' => $toOfficeId,
+                'to_employee_id' => $toEmployeeId,
+                'to_role' => $toRole,
+                'forwarded_by_id' => $actorEmployeeId,
+                'forwarded_at' => $now,
+                'status' => 'IN_TRANSIT',
+                'remarks' => $remarks ?: null,
+            ]);
+
+            foreach ($selectedItems as $itemMeta) {
+                if ($itemMeta['kind'] === 'PO') {
+                    $po = \App\Models\PurchaseOrder::with('folder.office')->lockForUpdate()->findOrFail($itemMeta['purchase_order_id']);
+                    $transmittal->items()->create([
+                        'procurement_folder_id' => $po->folder_id,
+                        'purchase_order_id' => $po->id,
+                        'document_type' => $itemMeta['doc_type'],
+                        'item_stage' => $itemMeta['stage'],
+                    ]);
+                    $this->applyMixedPoTransition($po, $itemMeta['stage'], $transmittal, $toEmployeeId, $toOffice, $actorEmployeeId, $actorUserId, $remarks, $now);
+                } else {
+                    $folder = ProcurementFolder::with(['office', 'quotations'])->lockForUpdate()->findOrFail($itemMeta['folder_id']);
+                    $transmittal->items()->create([
+                        'procurement_folder_id' => $folder->id,
+                        'purchase_order_id' => null,
+                        'document_type' => $itemMeta['doc_type'],
+                        'item_stage' => $itemMeta['stage'],
+                    ]);
+                    $this->applyMixedFolderTransition($folder, $itemMeta['stage'], $transmittal, $toEmployeeId, $toOffice, $actorEmployeeId, $actorUserId, $remarks, $now);
+                }
+            }
+
+            return $transmittal->load([
+                'items.folder.office',
+                'items.folder.prItems',
+                'items.purchaseOrder.supplier',
+                'folders.office',
+                'folders.prItems',
+                'forwardedBy',
+                'toEmployee',
+            ]);
+        });
+
+        $folderIdsToClear = $selectedItems->where('kind', 'PR')->pluck('folder_id')->unique()->values()->all();
+        if (!empty($folderIdsToClear)) {
+            $this->markForwardNotificationsReadForFolders($folderIdsToClear);
+        }
+        $this->notifyIncomingTransmittal($transmittal);
+
+        return $transmittal;
+    }
+
+    protected function applyMixedFolderTransition(
+        ProcurementFolder $folder,
+        string $stage,
+        Transmittal $transmittal,
+        ?int $toEmployeeId,
+        string $toOffice,
+        int $actorEmployeeId,
+        ?int $actorUserId,
+        ?string $remarks,
+        \Carbon\CarbonInterface $now
+    ): void {
+        [$nextStatus, $logAction] = match ($stage) {
+            'CREATOR_TO_RECOMMENDING' => ['ROUTING', 'FORWARDED_TO_RECOMMENDING'],
+            'RECOMMENDING_TO_GSU' => ['SUBMITTED_TO_GSU', 'FORWARDED_TO_GSU'],
+            'GSU_TO_CU' => ['FOR_CU_RECEIVING', 'TRANSMITTED_TO_CU'],
+            'CU_TO_BUDGET' => ['ROUTING', 'TRANSMITTED_TO_BUDGET'],
+            'BUDGET_TO_APPROVING' => ['ROUTING', 'FORWARDED_TO_APPROVING'],
+            'APPROVING_TO_GSU' => ['APPROVED', 'FORWARDED_TO_GSU'],
+            'APPROVING_TO_CREATOR' => ['APPROVED', 'RETURNED_TO_CREATOR'],
+            'GSU_TO_REGIONAL_CANVASSER' => [
+                $folder->quotations->count() >= 3 ? 'FOR_AOC' : 'FOR_CANVASSING',
+                'FORWARDED_TO_CANVASSER',
+            ],
+            'AOC_CANVASSER_TO_GSU_HEAD' => ['AOC_FOR_GSU_REVIEW', 'AOC_FORWARDED_TO_GSU_HEAD'],
+            'AOC_GSU_HEAD_TO_ASS_HEAD' => ['AOC_FOR_ASS_REVIEW', 'AOC_FORWARDED_TO_ASS_HEAD'],
+            'AOC_ASS_HEAD_TO_PROCUREMENT' => ['AWARDED', 'AOC_RETURNED_TO_PROCUREMENT'],
+            default => throw new \InvalidArgumentException("Unsupported PR/AOC stage in custom transmittal: {$stage}"),
+        };
+
+        $updateFields = ['status' => $nextStatus];
+        if ($stage === 'RECOMMENDING_TO_GSU') {
+            $updateFields['gsu_received_at'] = null;
+            $updateFields['gsu_received_by_id'] = null;
+        } elseif ($stage === 'APPROVING_TO_GSU') {
+            $updateFields['returned_to_procurement_at'] = $now;
+        } elseif ($stage === 'GSU_TO_REGIONAL_CANVASSER') {
+            $updateFields['rfq_status'] = $nextStatus === 'FOR_AOC' ? 'READY_FOR_AOC' : 'FOR_REGIONAL_CANVASS';
+        } elseif (in_array($stage, ['AOC_CANVASSER_TO_GSU_HEAD', 'AOC_GSU_HEAD_TO_ASS_HEAD'], true)) {
+            $updateFields['current_signatory_id'] = $toEmployeeId;
+        } elseif ($stage === 'AOC_ASS_HEAD_TO_PROCUREMENT') {
+            $updateFields['current_signatory_id'] = null;
+            $updateFields['aoc_returned_to_procurement_at'] = $now;
+        }
+
+        $folder->update($updateFields);
+
+        if (in_array($stage, ['CREATOR_TO_RECOMMENDING', 'CU_TO_BUDGET', 'BUDGET_TO_APPROVING', 'AOC_CANVASSER_TO_GSU_HEAD', 'AOC_GSU_HEAD_TO_ASS_HEAD'], true) && $toEmployeeId) {
+            ApprovalTask::where('document_type', ProcurementFolder::class)
+                ->where('document_id', $folder->id)
+                ->where('target_employee_id', $toEmployeeId)
+                ->where('status', 'PENDING')
+                ->update([
+                    'transmittal_id' => $transmittal->id,
+                    'received_at' => null,
+                    'received_by_employee_id' => null,
+                ]);
+        }
+
+        $docKind = str_starts_with($stage, 'AOC_') ? 'AOC' : 'PR';
+        $docRef = $docKind === 'AOC' && $folder->aoc_number ? $folder->aoc_number : ($folder->pr_number ?: $folder->tracking_number);
+
+        TransmittalLog::create([
+            'transmittal_id' => $transmittal->id,
+            'procurement_folder_id' => $folder->id,
+            'action' => 'FORWARDED',
+            'actor_employee_id' => $actorEmployeeId,
+            'actor_user_id' => $actorUserId,
+            'from_office' => $transmittal->from_office,
+            'to_office' => $toOffice,
+            'to_employee_id' => $toEmployeeId,
+            'remarks' => $remarks ?: "Forwarded {$docKind} {$docRef} via Transmittal {$transmittal->transmittal_number}.",
+            'logged_at' => $now,
+        ]);
+
+        ProcurementLog::create([
+            'procurement_folder_id' => $folder->id,
+            'action' => $logAction,
+            'actor_id' => $actorEmployeeId,
+            'remarks' => "Forwarded {$docKind} {$docRef} to {$toOffice} via Transmittal {$transmittal->transmittal_number}" . ($remarks ? " — {$remarks}" : '.'),
+        ]);
+    }
+
+    protected function applyMixedPoTransition(
+        \App\Models\PurchaseOrder $po,
+        string $stage,
+        Transmittal $transmittal,
+        ?int $toEmployeeId,
+        string $toOffice,
+        int $actorEmployeeId,
+        ?int $actorUserId,
+        ?string $remarks,
+        \Carbon\CarbonInterface $now
+    ): void {
+        if ($stage === 'PO_CU_TO_BUDGET' && empty($po->obligation_number)) {
+            throw new \RuntimeException("{$po->order_type} {$po->po_number} must have an Obligation Number stamped by CU before forwarding to Budget Officer.");
+        }
+
+        [$nextRouting, $logAction] = match ($stage) {
+            'PO_TO_CU' => ['PO_FOR_CU_RECEIVING', 'PO_FORWARDED_TO_CU'],
+            'PO_CU_TO_BUDGET' => ['PO_BUDGET_REVIEW', 'PO_FORWARDED_TO_BUDGET'],
+            'PO_BUDGET_TO_MSD' => ['PO_MSD_REVIEW', 'PO_FORWARDED_TO_MSD'],
+            'PO_MSD_TO_RVP' => ['PO_RVP_REVIEW', 'PO_FORWARDED_TO_RVP'],
+            'PO_RVP_TO_PROCUREMENT' => ['PO_RETURNED_TO_PROCUREMENT', 'PO_RETURNED_TO_PROCUREMENT'],
+            'PO_TO_CANVASSER' => ['PO_RETURNED_TO_PROCUREMENT', 'PO_FORWARDED_TO_CANVASSER'],
+            'PO_TO_LHIO_END_USER' => ['PO_RETURNED_TO_PROCUREMENT', 'PO_FORWARDED_TO_LHIO'],
+            default => throw new \InvalidArgumentException("Unsupported PO/JO stage in custom transmittal: {$stage}"),
+        };
+
+        $poUpdates = ['routing_status' => $nextRouting];
+        if (in_array($stage, ['PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP'], true) && $toEmployeeId) {
+            $poUpdates['current_signatory_id'] = $toEmployeeId;
+        } elseif ($stage === 'PO_TO_CANVASSER') {
+            $poUpdates['delivery_status'] = 'FORWARDED_TO_CANVASSER';
+            $poUpdates['forwarded_to_canvasser_at'] = $now;
+        } elseif ($stage === 'PO_TO_LHIO_END_USER') {
+            $poUpdates['delivery_status'] = 'FORWARDED_TO_LHIO_END_USER';
+            $poUpdates['forwarded_to_canvasser_at'] = $now;
+        } elseif ($stage === 'PO_RVP_TO_PROCUREMENT') {
+            $poUpdates['current_signatory_id'] = null;
+            $poUpdates['returned_to_procurement_at'] = $now;
+            $poUpdates['delivery_status'] = 'PENDING_FORWARD';
+        }
+        $po->update($poUpdates);
+
+        if (in_array($stage, ['PO_CU_TO_BUDGET', 'PO_BUDGET_TO_MSD', 'PO_MSD_TO_RVP'], true) && $toEmployeeId) {
+            ApprovalTask::updateOrCreate(
+                [
+                    'document_type' => \App\Models\PurchaseOrder::class,
+                    'document_id' => $po->id,
+                    'target_employee_id' => $toEmployeeId,
+                    'status' => 'PENDING',
+                ],
+                [
+                    'transmittal_id' => $transmittal->id,
+                    'tracking_number' => $po->po_number,
+                    'document_label' => $po->order_type === 'JO' ? 'Job Order (JO)' : 'Purchase Order (PO)',
+                    'originating_office' => $po->folder?->office?->acronym ?? $po->folder?->requesting_unit ?? 'GSU',
+                    'received_at' => null,
+                    'received_by_employee_id' => null,
+                ]
+            );
+        }
+
+        TransmittalLog::create([
+            'transmittal_id' => $transmittal->id,
+            'procurement_folder_id' => $po->folder_id,
+            'action' => 'FORWARDED',
+            'actor_employee_id' => $actorEmployeeId,
+            'actor_user_id' => $actorUserId,
+            'from_office' => $transmittal->from_office,
+            'to_office' => $toOffice,
+            'to_employee_id' => $toEmployeeId,
+            'remarks' => $remarks ?: "Forwarded {$po->order_type} {$po->po_number} via Transmittal {$transmittal->transmittal_number}.",
+            'logged_at' => $now,
+        ]);
+
+        ProcurementLog::create([
+            'procurement_folder_id' => $po->folder_id,
+            'action' => $logAction,
+            'actor_id' => $actorEmployeeId,
+            'remarks' => "Forwarded {$po->order_type} {$po->po_number} to {$toOffice} via Transmittal {$transmittal->transmittal_number}" . ($remarks ? " — {$remarks}" : '.'),
+        ]);
     }
 }

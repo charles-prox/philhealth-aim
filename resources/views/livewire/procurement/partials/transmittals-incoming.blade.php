@@ -31,14 +31,15 @@
                         </td>
                         <td class="p-table-cell-padding">
                             <div class="flex flex-wrap gap-1">
-                                @foreach ($trm->folders->take(3) as $doc)
-                                    <span class="px-2 py-0.5 rounded bg-[#eeedf2] text-[#001e40] font-mono text-[11px] font-bold">
-                                        {{ $doc->pr_number ?: $doc->tracking_number }}
+                                @foreach ($trm->items->take(3) as $item)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#eeedf2] text-[#001e40] font-mono text-[11px] font-bold">
+                                        <span class="text-[9px] font-extrabold text-[#43474f]">{{ $item->resolved_document_type }}</span>
+                                        <span>{{ $item->document_reference }}</span>
                                     </span>
                                 @endforeach
-                                @if ($trm->folders->count() > 3)
+                                @if ($trm->items->count() > 3)
                                     <span class="px-2 py-0.5 rounded bg-blue-50 text-[#001e40] text-[11px] font-bold">
-                                        +{{ $trm->folders->count() - 3 }} more
+                                        +{{ $trm->items->count() - 3 }} more
                                     </span>
                                 @endif
                             </div>

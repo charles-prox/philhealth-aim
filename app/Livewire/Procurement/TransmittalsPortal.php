@@ -67,48 +67,119 @@ class TransmittalsPortal extends Component
 
     public string $logActionFilter = 'all';
 
-    // New PR Compiler Modal state
-    public bool $isCreatingPr = false;
+    // New Mixed-Document Custom Transmittal Modal state
+    public bool $showCustomTransmittalModal = false;
 
-    public ?string $editingFolderId = null;
+    public array $selectedCustomKeys = [];
 
-    public function canCreatePr(): bool
+    public string $customRecipientFilter = 'all';
+
+    public string $customTypeFilter = 'all';
+
+    public string $customSearch = '';
+
+    public string $customRemarks = '';
+
+    public function openCustomTransmittalModal(): void
     {
-        $user = auth()->user();
-
-        return $user && $user->hasAnyRole(['System Admin', 'Procurement Officer', 'Admin Designate', 'Canvasser', 'Regional Canvasser']);
+        $this->resetErrorBag();
+        $this->selectedCustomKeys = [];
+        $this->customRecipientFilter = 'all';
+        $this->customTypeFilter = 'all';
+        $this->customSearch = '';
+        $this->customRemarks = '';
+        $this->showCustomTransmittalModal = true;
     }
 
-    public function openNewPr(): void
+    public function closeCustomTransmittalModal(): void
     {
-        if (!$this->canCreatePr()) {
-            $this->dispatch('toast', type: 'error', message: 'You do not have permission to create a Purchase Request.');
+        $this->showCustomTransmittalModal = false;
+        $this->selectedCustomKeys = [];
+        $this->customRemarks = '';
+        $this->resetErrorBag();
+    }
 
+    public function selectAllForCustomRecipient(TransmittalService $service): void
+    {
+        $items = $service->resolveCustomForwardableItemsForUser(auth()->user());
+        $filtered = $this->filterCustomModalItems($items);
+
+        if ($filtered->isEmpty()) {
             return;
         }
 
-        $currentYear = BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
-        $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
-            ->where('is_approved', true)
-            ->exists();
+        $targetRecipientKey = null;
+        if (!empty($this->selectedCustomKeys)) {
+            $firstPicked = $items->firstWhere('key', $this->selectedCustomKeys[0]);
+            $targetRecipientKey = $firstPicked['recipient_key'] ?? null;
+        } elseif ($this->customRecipientFilter !== 'all') {
+            $targetRecipientKey = $this->customRecipientFilter;
+        } else {
+            $targetRecipientKey = $filtered->first()['recipient_key'] ?? null;
+        }
 
-        if (!$appGateCleared) {
-            $this->dispatch('toast', type: 'error', message: "PR Creation Suspended: The Annual Procurement Plan (APP) for fiscal year {$currentYear} has not been approved yet.");
-
+        if (!$targetRecipientKey) {
             return;
         }
 
-        $this->editingFolderId = null;
-        $this->isCreatingPr = true;
+        $matchingKeys = $filtered
+            ->where('recipient_key', $targetRecipientKey)
+            ->pluck('key')
+            ->values()
+            ->all();
+
+        $allSelected = !empty($matchingKeys) && empty(array_diff($matchingKeys, $this->selectedCustomKeys));
+        $this->selectedCustomKeys = $allSelected ? [] : $matchingKeys;
     }
 
-    #[On('close-pr-creation')]
-    #[On('pr-cancelled')]
-    #[On('pr-created')]
-    public function closePrCreation(): void
+    public function createCustomTransmittal(TransmittalService $service): void
     {
-        $this->isCreatingPr = false;
-        $this->editingFolderId = null;
+        $this->validate([
+            'selectedCustomKeys' => 'required|array|min:1',
+            'customRemarks' => 'nullable|string|max:500',
+        ], [
+            'selectedCustomKeys.required' => 'Please select at least one eligible document to forward.',
+            'selectedCustomKeys.min' => 'Please select at least one eligible document to forward.',
+        ]);
+
+        try {
+            $transmittal = $service->createCustomMixedTransmittal(
+                $this->selectedCustomKeys,
+                auth()->user(),
+                $this->customRemarks
+            );
+
+            $count = $transmittal->items()->count();
+            $this->closeCustomTransmittalModal();
+            $this->lastCreatedTransmittalId = $transmittal->id;
+            $this->lastCreatedTransmittalNumber = $transmittal->transmittal_number;
+            $this->lastCreatedTransmittalTo = $transmittal->to_office;
+            $this->activeTab = 'outgoing';
+
+            $this->dispatch('sidebar-badges-updated');
+            $this->dispatch('toast', type: 'success', message: "Transmittal {$transmittal->transmittal_number} created for {$count} document(s). Print 2 copies for signature.");
+            $this->dispatch('open-pdf', url: route('procurement.transmittal.pdf', $transmittal->id));
+        } catch (\Throwable $e) {
+            $this->addError('selectedCustomKeys', $e->getMessage());
+            $this->dispatch('toast', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    protected function filterCustomModalItems(\Illuminate\Support\Collection $items): \Illuminate\Support\Collection
+    {
+        return $items
+            ->when($this->customRecipientFilter !== 'all', fn ($c) => $c->where('recipient_key', $this->customRecipientFilter))
+            ->when($this->customTypeFilter !== 'all', fn ($c) => $c->where('doc_type', $this->customTypeFilter))
+            ->when(trim($this->customSearch) !== '', function ($c) {
+                $needle = mb_strtolower(trim($this->customSearch));
+
+                return $c->filter(fn ($i) => str_contains(mb_strtolower((string) $i['reference']), $needle)
+                    || str_contains(mb_strtolower((string) $i['secondary_ref']), $needle)
+                    || str_contains(mb_strtolower((string) $i['purpose']), $needle)
+                    || str_contains(mb_strtolower((string) $i['office']), $needle)
+                    || str_contains(mb_strtolower((string) $i['to_office']), $needle));
+            })
+            ->values();
     }
 
     public function updatedLogSearch(): void
@@ -160,7 +231,8 @@ class TransmittalsPortal extends Component
         $pendingIds = Transmittal::find($this->receivingTransmittalId)
             ?->items()
             ->whereNull('received_at')
-            ->pluck('procurement_folder_id')
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
             ->all() ?? [];
 
         if (!empty($pendingIds) && count($this->checkedReceiveFolders) === count($pendingIds)) {
@@ -668,7 +740,16 @@ class TransmittalsPortal extends Component
         $user = auth()->user();
         $isAdmin = $user->hasRole('System Admin');
 
-        $incomingTransmittals = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'items.folder.office', 'items.folder.prItems', 'folders.office', 'folders.prItems'])
+        $incomingTransmittals = Transmittal::with([
+            'forwardedBy',
+            'receivedBy',
+            'toEmployee',
+            'items.folder.office',
+            'items.folder.prItems',
+            'items.purchaseOrder.supplier',
+            'folders.office',
+            'folders.prItems',
+        ])
             ->incomingForUser($user)
             ->orderByRaw('CASE WHEN received_at IS NULL THEN 0 ELSE 1 END')
             ->latest('forwarded_at')
@@ -686,7 +767,25 @@ class TransmittalsPortal extends Component
             fn ($po) => [$po->id => $service->resolvePoForwardMeta($po)]
         );
 
-        $outgoingQuery = Transmittal::with(['forwardedBy', 'receivedBy', 'toEmployee', 'folders.office', 'folders.prItems'])
+        $customForwardableItems = $service->resolveCustomForwardableItemsForUser($user);
+        $filteredCustomItems = $this->showCustomTransmittalModal
+            ? $this->filterCustomModalItems($customForwardableItems)
+            : collect();
+        $customRecipientOptions = ['all' => 'All Next Recipients'] + $customForwardableItems
+            ->groupBy('recipient_key')
+            ->map(fn ($group) => ($group->first()['to_office'] ?? 'Recipient') . ' (' . $group->count() . ')')
+            ->all();
+
+        $outgoingQuery = Transmittal::with([
+            'forwardedBy',
+            'receivedBy',
+            'toEmployee',
+            'items.folder.office',
+            'items.folder.prItems',
+            'items.purchaseOrder.supplier',
+            'folders.office',
+            'folders.prItems',
+        ])
             ->latest('forwarded_at');
 
         if ($user->employee_id) {
@@ -729,13 +828,8 @@ class TransmittalsPortal extends Component
         $movementLogs = $logsQuery->paginate(15, ['*'], 'logsPage');
 
         $receivingTransmittal = $this->receivingTransmittalId
-            ? Transmittal::with(['forwardedBy', 'items.folder.office', 'items.folder.prItems', 'items.receivedBy'])->find($this->receivingTransmittalId)
+            ? Transmittal::with(['forwardedBy', 'items.folder.office', 'items.folder.prItems', 'items.purchaseOrder.supplier', 'items.receivedBy'])->find($this->receivingTransmittalId)
             : null;
-
-        $currentYear = BudgetYear::where('status', 'OPEN')->value('fiscal_year') ?? now()->year;
-        $appGateCleared = AppHeader::where('fiscal_year', $currentYear)
-            ->where('is_approved', true)
-            ->exists();
 
         return view('livewire.procurement.transmittals-portal', [
             'incomingTransmittals' => $incomingTransmittals,
@@ -745,14 +839,16 @@ class TransmittalsPortal extends Component
             'workflowMetaMap' => $workflowMetaMap,
             'workflowForwardablePos' => $workflowForwardablePos,
             'workflowPoMetaMap' => $workflowPoMetaMap,
+            'customForwardableCount' => $customForwardableItems->count(),
+            'customForwardableItems' => $customForwardableItems,
+            'filteredCustomItems' => $filteredCustomItems,
+            'customRecipientOptions' => $customRecipientOptions,
             'outgoingTransmittals' => $outgoingTransmittals,
             'eligibleDocuments' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? $this->eligibleDocumentsQuery()->get() : collect(),
             'employees' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Employee::orderBy('fullname')->get(['id', 'fullname', 'designation', 'office_division']) : collect(),
             'offices' => ($this->activeTab === 'forward' && $this->forwardMode === 'general') ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),
             'movementLogs' => $movementLogs,
             'totalLogsCount' => TransmittalLog::count(),
-            'canCreatePr' => $this->canCreatePr(),
-            'appGateCleared' => $appGateCleared,
             'canFilterOffices' => $user->canFilterByAllOffices(),
             'showEndUserColumn' => $user->isOfficerViewer(),
             'filterOffices' => $user->canFilterByAllOffices() ? Office::orderBy('name')->get(['id', 'name', 'acronym']) : collect(),

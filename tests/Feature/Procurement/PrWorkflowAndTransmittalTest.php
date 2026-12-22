@@ -464,28 +464,21 @@ it('allows any user to forward documents via general transmittal and logs forwar
         ->assertSee('Received');
 });
 
-it('delivers incoming transmittal and ready-to-forward notifications and exposes New PR button on Transmittals page', function () {
+it('delivers incoming transmittal and ready-to-forward notifications and exposes New Transmittal button on Transmittals page', function () {
     Bus::fake([GenerateProcurementDocumentsJob::class]);
 
-    // 0. Ensure APP Gate is cleared so New PR button renders on /transmittals
-    $year = now()->year;
-    BudgetYear::firstOrCreate(['fiscal_year' => $year], ['status' => 'OPEN']);
-    AppHeader::firstOrCreate(
-        ['fiscal_year' => $year],
-        ['is_approved' => true, 'uploaded_by_id' => $this->creatorEmp->id]
-    );
-
-    // 1. Authorized PR Creator sees New PR button on /transmittals and can open the wizard modal
+    // 1. Transmittals page exposes New Transmittal button (instead of New PR) and opens the custom transmittal modal
     $this->actingAs($this->creatorUser);
     $this->get(route('transmittals.index'))
         ->assertOk()
-        ->assertSee('New PR');
+        ->assertSee('New Transmittal')
+        ->assertDontSee('openNewPr');
 
     Livewire::test(TransmittalsPortal::class)
-        ->call('openNewPr')
-        ->assertSet('isCreatingPr', true)
-        ->call('closePrCreation')
-        ->assertSet('isCreatingPr', false);
+        ->call('openCustomTransmittalModal')
+        ->assertSet('showCustomTransmittalModal', true)
+        ->call('closeCustomTransmittalModal')
+        ->assertSet('showCustomTransmittalModal', false);
 
     // 2. Creator signs a PR -> receives DocumentReadyToForwardNotification
     $folder = ProcurementFolder::create([

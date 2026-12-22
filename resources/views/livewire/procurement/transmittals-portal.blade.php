@@ -1,6 +1,5 @@
 <div class="p-container-padding bg-background flex flex-col gap-6"
-     x-on:open-pdf.window="window.open($event.detail.url, '_blank')"
-     x-on:open-new-pr.window="$wire.openNewPr()">
+     x-on:open-pdf.window="window.open($event.detail.url, '_blank')">
     @section('header_title', 'Document Transmittals & Movement Log')
 
     @if (session('status'))
@@ -46,8 +45,8 @@
             color="amber"
         />
         <x-kpi-card
-            label="Signed &amp; Ready to Forward"
-            :value="number_format($workflowForwardable->count())"
+            label="Ready to Forward"
+            :value="number_format($customForwardableCount)"
             icon="send"
             color="teal"
         />
@@ -81,8 +80,8 @@
                     class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 {{ $activeTab === 'forward' ? 'bg-[#001e40] text-white shadow-sm' : 'bg-white text-[#43474f] border border-[#c3c6d1] hover:text-[#001e40]' }}">
                 <x-icon name="send" class="text-[16px]" />
                 <span>Forward Documents</span>
-                @if ($workflowForwardable->count() > 0)
-                    <span class="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $workflowForwardable->count() }}</span>
+                @if ($customForwardableCount > 0)
+                    <span class="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $customForwardableCount }}</span>
                 @endif
             </button>
 
@@ -99,9 +98,12 @@
             </button>
         </div>
 
-        @if ($canCreatePr && $appGateCleared)
-            <x-primary-button icon="add" wire:click="openNewPr" class="shrink-0">New PR</x-primary-button>
-        @endif
+        <x-primary-button type="button" icon="add" wire:click="openCustomTransmittalModal" class="shrink-0">
+            New Transmittal
+            @if ($customForwardableCount > 0)
+                <span class="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold leading-none">{{ $customForwardableCount }}</span>
+            @endif
+        </x-primary-button>
     </div>
 
     {{-- Active Tab Panel --}}
@@ -119,5 +121,5 @@
     </div>
 
     @include('livewire.procurement.partials.transmittals-receive-modal')
-    @include('livewire.procurement.partials.pr-compiler-modal')
+    @include('livewire.procurement.partials.transmittals-custom-modal')
 </div>
