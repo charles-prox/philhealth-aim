@@ -67,10 +67,15 @@ class CanvassAndAocWorkspace extends Component
 
     public array $overrideReasons = [];
 
-    // Amend AOC Modal state
+    // Amend AOC Modal state (Major Revision) & Clerical Edit Mode + Show All RFQ Modal state
     public bool $showAmendAocModal = false;
 
     public string $amendAocReason = '';
+
+    #[Url(as: 'clerical_edit')]
+    public bool $clericalEditMode = false;
+
+    public ?string $viewingQuotationId = null;
 
     // PS-DBM Agency Procurement Request (APR) State (Common-Use Supplies & Equipment)
     public string $aprControlNo = '';
@@ -115,6 +120,10 @@ class CanvassAndAocWorkspace extends Component
         $isSignedAoc = !is_null($this->folder->aoc_signed_at);
         $canAccessAoc = $isSignedAoc || ($canBuildAoc && $this->folder->isPrApprovedForAoc() && $this->folder->isReceivedByRegionalCanvasser());
         $canManageApr = $this->folder->canUserManageApr(auth()->user());
+
+        if ($this->clericalEditMode && !$this->canEnterClericalEditMode()) {
+            $this->clericalEditMode = false;
+        }
 
         if (!in_array($this->activeTab, ['rfqs', 'aoc', 'apr'], true)) {
             $this->activeTab = ($canAccessAoc && in_array($this->folder->status, ['FOR_AOC', 'AWARDED'], true))
@@ -416,10 +425,58 @@ class CanvassAndAocWorkspace extends Component
         $this->initBidInputs();
     }
 
+    public function canEnterClericalEditMode(): bool
+    {
+        if (is_null($this->folder->aoc_signed_at)) {
+            return false;
+        }
+
+        if (!$this->folder->canUserManageCanvass(auth()->user())) {
+            return false;
+        }
+
+        $this->folder->loadMissing('purchaseOrders');
+
+        return !$this->folder->purchaseOrders->contains(function (\App\Models\PurchaseOrder $po) {
+            if ($po->isCancelled()) {
+                return false;
+            }
+
+            return $po->isPoApprovedForDelivery()
+                || in_array($po->delivery_status, ['SERVED_TO_SUPPLIER', 'PARTIALLY_DELIVERED', 'DELIVERED'], true);
+        });
+    }
+
+    public function enableClericalEditMode(): void
+    {
+        if (!$this->canEnterClericalEditMode()) {
+            abort(403, 'Clerical Edit Mode is only permitted for authorized canvass/procurement/end-user roles before PO/JO RVP approval.');
+        }
+
+        $this->clericalEditMode = true;
+        $this->dispatch('toast', type: 'info', message: 'Clerical Edit Mode enabled — edits to existing RFQs automatically sync to the AOC and connected PO/JO.');
+    }
+
+    public function disableClericalEditMode(): void
+    {
+        $this->clericalEditMode = false;
+        $this->startNewQuotation();
+    }
+
+    public function openRfqDetailsModal(string $quotationId): void
+    {
+        $this->viewingQuotationId = $quotationId;
+    }
+
+    public function closeRfqDetailsModal(): void
+    {
+        $this->viewingQuotationId = null;
+    }
+
     public function editQuotation(string $quotationId): void
     {
-        if ($this->folder->aoc_signed_at) {
-            $this->dispatch('toast', type: 'error', message: 'Cannot modify RFQs once the Abstract of Canvass has been signed.');
+        if ($this->folder->aoc_signed_at && !($this->clericalEditMode && $this->canEnterClericalEditMode())) {
+            $this->dispatch('toast', type: 'error', message: 'RFQs are locked after AOC signing. Enable Clerical Edit Mode for minor clerical syncs or use Amend AOC for major revisions.');
 
             return;
         }
@@ -448,10 +505,26 @@ class CanvassAndAocWorkspace extends Component
 
     public function saveQuotation(): void
     {
-        if ($this->folder->aoc_signed_at) {
-            $this->dispatch('toast', type: 'error', message: 'Abstract of Canvass is already signed and locked.');
+        $isSignedAoc = !is_null($this->folder->aoc_signed_at);
+        if ($isSignedAoc && !($this->clericalEditMode && $this->canEnterClericalEditMode())) {
+            $this->dispatch('toast', type: 'error', message: 'Abstract of Canvass is already signed and RFQs are locked. Enable Clerical Edit Mode or Amend AOC.');
 
             return;
+        }
+
+        if ($isSignedAoc) {
+            if (!$this->editingQuotationId) {
+                $this->addError('selectedSupplierId', 'Adding a new supplier is a Major Revision and is blocked in Clerical Edit Mode. Use Amend AOC instead.');
+
+                return;
+            }
+
+            $existingQuotation = Quotation::where('folder_id', $this->folder->id)->findOrFail($this->editingQuotationId);
+            if ((string) $existingQuotation->supplier_id !== (string) $this->selectedSupplierId) {
+                $this->addError('selectedSupplierId', 'Changing the supplier on an awarded RFQ is a Major Revision. Use Amend AOC instead.');
+
+                return;
+            }
         }
 
         $existingHasScan = $this->editingQuotationId
@@ -511,8 +584,9 @@ class CanvassAndAocWorkspace extends Component
 
         $user = auth()->user();
         $supplier = Supplier::findOrFail($this->selectedSupplierId);
+        $savedQuotation = null;
 
-        DB::transaction(function () use ($user, $supplier): void {
+        DB::transaction(function () use ($user, $supplier, &$savedQuotation): void {
             $attachmentId = null;
 
             if ($this->editingQuotationId) {
@@ -597,12 +671,191 @@ class CanvassAndAocWorkspace extends Component
                     );
                 }
             }
+
+            $savedQuotation = $quotation->fresh(['supplier', 'items']);
         });
 
         $this->folder->refresh();
+        if ($isSignedAoc && $savedQuotation) {
+            $syncedOrders = $this->syncClericalRfqChangesToAocAndOrders($savedQuotation, $user->employee_id ?: ($this->folder->requested_by_id ?: 1));
+            $this->folder->refresh();
+            $this->startNewQuotation();
+            $this->syncAocStateFromFolder();
+            $syncMsg = $syncedOrders > 0
+                ? "Clerical RFQ update for {$supplier->name} synced to AOC and {$syncedOrders} active PO/JO(s)."
+                : "Clerical RFQ update for {$supplier->name} synced to AOC.";
+            $this->dispatch('toast', type: 'success', message: $syncMsg);
+
+            return;
+        }
+
         $this->startNewQuotation();
         $this->syncAocStateFromFolder();
         $this->dispatch('toast', type: 'success', message: "Saved RFQ quotation from {$supplier->name}.");
+    }
+
+    protected function syncClericalRfqChangesToAocAndOrders(Quotation $quotation, int $actorEmpId): int
+    {
+        $freshFolder = $this->folder->fresh([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'purchaseOrders.supplier',
+            'aocSignedBy',
+            'aocGsuSignedBy',
+            'aocAssSignedBy',
+        ]);
+
+        if ($quotation->is_winning_bid) {
+            $folderUpdates = array_filter([
+                'aoc_delivery_period' => $quotation->delivery_period ?: $freshFolder->aoc_delivery_period,
+                'aoc_warranty' => $quotation->warranty_terms ?? $freshFolder->aoc_warranty,
+                'aoc_price_validity' => $quotation->price_validity_text ?? $freshFolder->aoc_price_validity,
+                'aoc_terms_of_payment' => $quotation->terms_of_payment ?: $freshFolder->aoc_terms_of_payment,
+            ], fn ($v) => $v !== null);
+
+            if (!empty($folderUpdates)) {
+                $freshFolder->update($folderUpdates);
+                $freshFolder->refresh();
+            }
+        }
+
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+
+        $aocPath = "{$folderDir}/generated/AOC_{$freshFolder->id}.pdf";
+        Pdf::view('pdf.templates.abstract-of-canvass', ['folder' => $freshFolder])
+            ->landscape()
+            ->save($disk->path($aocPath));
+
+        $freshFolder->attachments()->updateOrCreate(
+            ['attachment_type' => 'SYSTEM_AOC'],
+            [
+                'file_path' => $aocPath,
+                'original_name' => 'AOC_' . ($freshFolder->aoc_number ?: $freshFolder->tracking_number) . '.pdf',
+                'mime_type' => 'application/pdf',
+                'file_size' => $disk->exists($aocPath) ? $disk->size($aocPath) : 0,
+                'uploaded_by_employee_id' => $actorEmpId,
+            ]
+        );
+
+        $syncedCount = 0;
+        $awards = $freshFolder->winningSupplierAwards();
+        $poRouting = app(\App\Services\PoRoutingService::class);
+        $award = $awards->get((string) $quotation->supplier_id);
+
+        foreach ($freshFolder->purchaseOrders as $po) {
+            if ($po->isCancelled() || $po->isPoApprovedForDelivery()) {
+                continue;
+            }
+            if ((string) $po->supplier_id !== (string) $quotation->supplier_id) {
+                continue;
+            }
+
+            if ($award && $award['items']->isNotEmpty()) {
+                $finalItems = $award['items']->map(function ($entry) {
+                    $prItem = $entry['pr_item'];
+                    $qi = $entry['quotation_item'];
+                    $qty = (float) ($prItem->total_qty ?: $prItem->quantity ?: 1);
+                    $price = round((float) $qi->unit_price, 2);
+
+                    return [
+                        'pr_item_id' => (string) $prItem->id,
+                        'description' => trim((string) $prItem->item_desc),
+                        'unit' => trim((string) ($prItem->unit ?: 'pc')),
+                        'qty' => $qty,
+                        'unit_price' => $price,
+                        'total_price' => round((float) $qi->total_price ?: ($qty * $price), 2),
+                    ];
+                })->values()->all();
+
+                $totalAmount = round((float) collect($finalItems)->sum('total_price'), 2);
+                $po->update([
+                    'items_json' => $finalItems,
+                    'total_amount' => $totalAmount,
+                    'delivery_period' => $quotation->delivery_period ?: $po->delivery_period,
+                    'term_of_payment' => $quotation->terms_of_payment ?: $po->term_of_payment,
+                ]);
+
+                $poRouting->regeneratePoPdf($po->fresh());
+                $syncedCount++;
+            }
+        }
+
+        ProcurementLog::create([
+            'procurement_folder_id' => $freshFolder->id,
+            'action' => 'CLERICAL_SYNC_RFQ_AOC_PO',
+            'actor_id' => $actorEmpId,
+            'remarks' => "Clerical RFQ update for {$quotation->supplier?->name} synced to signed AOC" . ($syncedCount > 0 ? " and {$syncedCount} connected PO/JO document(s)." : '.'),
+        ]);
+
+        return $syncedCount;
+    }
+
+    public function saveAocClericalEdits(): void
+    {
+        if (is_null($this->folder->aoc_signed_at) || !$this->clericalEditMode || !$this->canEnterClericalEditMode()) {
+            abort(403, 'Clerical AOC edits require active Clerical Edit Mode prior to PO/JO RVP approval.');
+        }
+
+        $actorEmpId = auth()->user()->employee_id ?: ($this->folder->requested_by_id ?: 1);
+
+        $this->folder->update([
+            'aoc_delivery_period' => trim($this->aocDeliveryPeriod) !== '' ? trim($this->aocDeliveryPeriod) : null,
+            'aoc_warranty' => trim($this->aocWarranty) !== '' ? trim($this->aocWarranty) : null,
+            'aoc_price_validity' => trim($this->aocPriceValidity) !== '' ? trim($this->aocPriceValidity) : null,
+            'aoc_terms_of_payment' => trim($this->aocTermsOfPayment) !== '' ? trim($this->aocTermsOfPayment) : null,
+        ]);
+
+        $freshFolder = $this->folder->fresh([
+            'office.parent',
+            'prItems',
+            'quotations.supplier',
+            'quotations.items',
+            'purchaseOrders.supplier',
+            'aocSignedBy',
+            'aocGsuSignedBy',
+            'aocAssSignedBy',
+        ]);
+
+        $disk = Storage::disk('secure_procurement');
+        $folderDir = preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $freshFolder->tracking_number);
+        if (!$disk->exists("{$folderDir}/generated")) {
+            $disk->makeDirectory("{$folderDir}/generated");
+        }
+        $aocPath = "{$folderDir}/generated/AOC_{$freshFolder->id}.pdf";
+        Pdf::view('pdf.templates.abstract-of-canvass', ['folder' => $freshFolder])
+            ->landscape()
+            ->save($disk->path($aocPath));
+
+        $poRouting = app(\App\Services\PoRoutingService::class);
+        $syncedCount = 0;
+        foreach ($freshFolder->purchaseOrders as $po) {
+            if ($po->isCancelled() || $po->isPoApprovedForDelivery()) {
+                continue;
+            }
+            $po->update([
+                'delivery_period' => $freshFolder->aoc_delivery_period ?: $po->delivery_period,
+                'term_of_payment' => $freshFolder->aoc_terms_of_payment ?: $po->term_of_payment,
+            ]);
+            $poRouting->regeneratePoPdf($po->fresh());
+            $syncedCount++;
+        }
+
+        ProcurementLog::create([
+            'procurement_folder_id' => $freshFolder->id,
+            'action' => 'CLERICAL_SYNC_AOC_PO',
+            'actor_id' => $actorEmpId,
+            'remarks' => 'Clerical AOC terms updated & synced across signed AOC' . ($syncedCount > 0 ? " and {$syncedCount} connected PO/JO(s)." : '.'),
+        ]);
+
+        $this->folder = $freshFolder;
+        $this->syncAocStateFromFolder();
+        $this->dispatch('toast', type: 'success', message: 'Clerical AOC metadata synced to AOC' . ($syncedCount > 0 ? " and {$syncedCount} PO/JO(s)." : '.'));
     }
 
     public function deleteQuotation(string $quotationId): void
@@ -1037,6 +1290,10 @@ class CanvassAndAocWorkspace extends Component
             ? (bool) $this->folder->quotations->firstWhere('id', $this->editingQuotationId)?->scanned_rfq_attachment_id
             : false;
 
+        $viewingQuotation = $this->viewingQuotationId
+            ? $this->folder->quotations->firstWhere('id', $this->viewingQuotationId)
+            : null;
+
         return view('livewire.procurement.canvass-and-aoc-workspace', [
             'supplierOptions' => $supplierOptions,
             'disabledSupplierIds' => $disabledSupplierIds,
@@ -1050,6 +1307,8 @@ class CanvassAndAocWorkspace extends Component
             'editingQuotationHasScan' => $editingQuotationHasScan,
             'winningAwards' => $this->folder->winningSupplierAwards(),
             'canAmendAoc' => $this->canAmendApprovedAoc(),
+            'canEnterClericalEdit' => $this->canEnterClericalEditMode(),
+            'viewingQuotation' => $viewingQuotation,
             'isProcurementOfficer' => (bool) auth()->user()?->hasRole('Procurement Officer'),
             'isAocApproved' => in_array($this->folder->status, ['AWARDED', 'PO_RELEASED'], true),
         ]);

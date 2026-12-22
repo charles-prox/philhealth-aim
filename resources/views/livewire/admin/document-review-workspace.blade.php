@@ -395,38 +395,143 @@ new #[Layout('layouts.app')] class extends Component
 
         \DB::transaction(function () {
             $document = $this->task->document;
+            $actorEmpId = auth()->user()->employee_id;
+            $actorName = auth()->user()->employee?->fullname ?? auth()->user()->name;
+
+            if ($document instanceof \App\Models\PurchaseOrder) {
+                // Branch A: PO / JO Approval Major Revision / Reject
+                app(\App\Services\PoRoutingService::class)->returnForMajorRevision(
+                    $document,
+                    $actorEmpId,
+                    $this->rejectionRemarks,
+                    $this->rejectionType
+                );
+                $this->task->update(['status' => 'REJECTED']);
+
+                return;
+            }
+
+            if ($document instanceof \App\Models\ProcurementFolder && in_array($document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true)) {
+                $prevAocSignerEmpId = $document->aoc_signed_by_id;
+
+                // Branch B: AOC Approval Return -> returns directly to RFQ & AOC Editing and resets all AOC signatures
+                if ($this->rejectionType === 'PERMANENT') {
+                    $document->update([
+                        'status' => 'REJECTED',
+                        'current_signatory_id' => null,
+                    ]);
+                    if (method_exists($document, 'prItems')) {
+                        foreach ($document->prItems as $item) {
+                            if ($item->appLineItem) {
+                                $item->appLineItem->decrement('utilized_budget', ($item->quantity * $item->estimated_unit_cost));
+                            }
+                        }
+                    }
+                    $document->logs()->create([
+                        'action' => 'DOCUMENT_REJECTION_PERMANENT',
+                        'actor_id' => $actorEmpId,
+                        'remarks' => $this->rejectionRemarks,
+                        'created_at' => now(),
+                    ]);
+                } else {
+                    $document->update([
+                        'aoc_signed_at' => null,
+                        'aoc_signed_by_id' => null,
+                        'aoc_gsu_signed_at' => null,
+                        'aoc_gsu_signed_by_id' => null,
+                        'aoc_ass_signed_at' => null,
+                        'aoc_ass_signed_by_id' => null,
+                        'aoc_returned_to_procurement_at' => null,
+                        'current_signatory_id' => null,
+                        'status' => 'FOR_AOC',
+                        'rfq_status' => 'RETURNED_FOR_RFQ_REVISION',
+                    ]);
+
+                    $document->logs()->create([
+                        'action' => 'AOC_RETURNED_MAJOR_REVISION',
+                        'actor_id' => $actorEmpId,
+                        'remarks' => "Abstract of Canvass returned for Major Revision (RFQ & AOC Editing) by {$actorName} — Reason: {$this->rejectionRemarks}. All AOC signatures cleared; full GSU Head → ASS Head re-approval required.",
+                        'created_at' => now(),
+                    ]);
+                }
+
+                \App\Models\ApprovalTask::where('document_type', \App\Models\ProcurementFolder::class)
+                    ->where('document_id', $document->id)
+                    ->where('status', 'PENDING')
+                    ->update(['status' => 'REJECTED']);
+
+                $notifyTargets = collect([$document->creator])
+                    ->merge($prevAocSignerEmpId ? \App\Models\User::where('employee_id', $prevAocSignerEmpId)->get() : collect())
+                    ->merge(\App\Models\User::role(['Regional Canvasser', 'Procurement Officer'])->where('is_active', true)->get())
+                    ->filter()
+                    ->unique('id');
+
+                foreach ($notifyTargets as $recipient) {
+                    $recipient->notify(new \App\Notifications\DocumentReturnedNotification([
+                        'tracking_number' => $document->aoc_number ?: ($document->pr_number ?: $document->tracking_number),
+                        'type' => $this->rejectionType,
+                        'remarks' => $this->rejectionRemarks,
+                        'officer_name' => $actorName,
+                    ]));
+                }
+
+                return;
+            }
+
+            // Branch C: PR Approval Return -> restarts full PR creation -> Recommending -> GSU -> CU -> Budget -> Approving pipeline on EDIT
             $creatorId = $document->created_by_id;
 
             switch ($this->rejectionType) {
                 case 'EDIT':
-                    // Soft Return: Fields unlock entirely for structural modifications
-                    $document->update([
-                        'status' => 'RETURNED_FOR_EDIT',
-                        'current_signatory_id' => $creatorId
-                    ]);
+                    if ($document instanceof \App\Models\ProcurementFolder) {
+                        app(\App\Services\DocumentLifecycleService::class)->archivePrRevision(
+                            folder: $document,
+                            reason: "Returned for Major Revision by {$actorName}: {$this->rejectionRemarks}",
+                            changes: ['returned_from_status' => $document->status],
+                            actorEmployeeId: $actorEmpId,
+                            // Clear signatures atomically with RETURNED_FOR_EDIT below so saved() hook doesn't re-route mid-ROUTING
+                            clearDownstreamSignatures: false,
+                        );
+
+                        $document->update([
+                            'status' => 'RETURNED_FOR_EDIT',
+                            'requested_signed_at' => null,
+                            'gsu_received_at' => null,
+                            'gsu_received_by_id' => null,
+                            'gsu_accepted_at' => null,
+                            'gsu_accepted_by_id' => null,
+                            'cu_received_at' => null,
+                            'cu_received_by_id' => null,
+                            'cu_stamped_at' => null,
+                            'cu_stamped_by_id' => null,
+                            'budget_signed_at' => null,
+                            'budget_signed_by_id' => null,
+                            'recommended_signed_at' => null,
+                            'approved_signed_at' => null,
+                            'returned_to_procurement_at' => null,
+                            'current_signatory_id' => $document->requested_by_id ?? $creatorId,
+                        ]);
+                    }
                     break;
 
                 case 'COMPLIANCE':
-                    // Compliance Return: Core text inputs lock down, file upload streams activate
                     $document->update([
                         'status' => 'RETURNED_FOR_COMPLIANCE',
-                        'current_signatory_id' => $creatorId
+                        'current_signatory_id' => $creatorId,
                     ]);
                     break;
 
                 case 'PERMANENT':
-                    // Hard Rejection: Document lifecycle terminates permanently
                     $document->update([
                         'status' => 'REJECTED',
-                        'current_signatory_id' => null
+                        'current_signatory_id' => null,
                     ]);
 
-                    // AUTOMATED BUDGET REVERSAL ROUTINE
                     if (method_exists($document, 'prItems')) {
                         foreach ($document->prItems as $item) {
                             if ($item->appLineItem) {
                                 $item->appLineItem->decrement(
-                                    'utilized_budget', 
+                                    'utilized_budget',
                                     ($item->quantity * $item->estimated_unit_cost)
                                 );
                             }
@@ -435,24 +540,26 @@ new #[Layout('layouts.app')] class extends Component
                     break;
             }
 
-            // Close out the approval task row entry
-            $this->task->update(['status' => 'REJECTED']);
+            \App\Models\ApprovalTask::where('document_type', \App\Models\ProcurementFolder::class)
+                ->where('document_id', $document->id)
+                ->where('status', 'PENDING')
+                ->update(['status' => 'REJECTED']);
 
-            // Write a permanent tracking log entry
             $document->logs()->create([
                 'action' => 'DOCUMENT_REJECTION_' . $this->rejectionType,
-                'actor_id' => auth()->user()->employee_id,
-                'remarks' => $this->rejectionRemarks,
+                'actor_id' => $actorEmpId,
+                'remarks' => $this->rejectionType === 'EDIT'
+                    ? "Returned for Major Revision by {$actorName}: {$this->rejectionRemarks} (Prior signatures cleared — full PR re-approval required)."
+                    : $this->rejectionRemarks,
                 'created_at' => now(),
             ]);
 
-            // Dispatch immediate notification banner to the end-user
             if ($document->creator) {
                 $document->creator->notify(new \App\Notifications\DocumentReturnedNotification([
                     'tracking_number' => $document->pr_number ?: $document->tracking_number,
-                    'type'            => $this->rejectionType,
-                    'remarks'         => $this->rejectionRemarks,
-                    'officer_name'    => auth()->user()->employee->fullname
+                    'type' => $this->rejectionType,
+                    'remarks' => $this->rejectionRemarks,
+                    'officer_name' => $actorName,
                 ]));
             }
         });
@@ -854,6 +961,10 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
 
                         {{-- Rejection Segment --}}
+                        @php
+                            $isAocTaskDoc = $task->document instanceof \App\Models\ProcurementFolder && in_array($task->document->status, ['AOC_FOR_GSU_REVIEW', 'AOC_FOR_ASS_REVIEW'], true);
+                            $isPoTaskDoc = $task->document instanceof \App\Models\PurchaseOrder;
+                        @endphp
                         <div class="border-t border-[#eeedf2] pt-6 space-y-4">
                             <h4 class="font-bold text-xs text-[#ba1a1a] uppercase tracking-wider">Return or Reject Document</h4>
                             
@@ -862,19 +973,29 @@ new #[Layout('layouts.app')] class extends Component
                                 <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
                                     <input type="radio" wire:model.live="rejectionType" value="EDIT" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
                                     <div>
-                                        <p class="font-bold text-[#1a1c1f]">Return for Editing</p>
-                                        <p class="text-[10px] text-[#43474f] mt-0.5">Allows the requesting office to edit the form details and items.</p>
+                                        @if ($isPoTaskDoc)
+                                            <p class="font-bold text-[#1a1c1f]">Return for Major Revision (PO/JO Editing)</p>
+                                            <p class="text-[10px] text-[#43474f] mt-0.5">Clears CU/Budget/MSD/RVP signatures and returns PO/JO to Procurement for editing (or AOC amendment) and full re-routing.</p>
+                                        @elseif ($isAocTaskDoc)
+                                            <p class="font-bold text-[#1a1c1f]">Return for Major Revision (RFQ &amp; AOC Editing)</p>
+                                            <p class="text-[10px] text-[#43474f] mt-0.5">Clears AOC signatures, unlocks RFQs for revision, and requires full Regional Canvasser → GSU Head → ASS Head re-approval.</p>
+                                        @else
+                                            <p class="font-bold text-[#1a1c1f]">Return for Major Revision (PR Editing)</p>
+                                            <p class="text-[10px] text-[#43474f] mt-0.5">Clears prior approval signatures and returns PR to creator for editing and full workflow re-approval.</p>
+                                        @endif
                                     </div>
                                 </label>
 
                                 {{-- Radio Type Option 2 --}}
-                                <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
-                                    <input type="radio" wire:model.live="rejectionType" value="COMPLIANCE" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
-                                    <div>
-                                        <p class="font-bold text-[#1a1c1f]">Return for Missing Attachments</p>
-                                        <p class="text-[10px] text-[#43474f] mt-0.5">Keeps form details locked and allows uploading corrected or missing attachments.</p>
-                                    </div>
-                                </label>
+                                @if (!$isPoTaskDoc && !$isAocTaskDoc)
+                                    <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">
+                                        <input type="radio" wire:model.live="rejectionType" value="COMPLIANCE" class="mt-0.5 text-[#ba1a1a] focus:ring-[#ba1a1a]">
+                                        <div>
+                                            <p class="font-bold text-[#1a1c1f]">Return for Missing Attachments</p>
+                                            <p class="text-[10px] text-[#43474f] mt-0.5">Keeps form details locked and allows uploading corrected or missing attachments.</p>
+                                        </div>
+                                    </label>
+                                @endif
 
                                 {{-- Radio Type Option 3 --}}
                                 <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#c3c6d1] hover:bg-[#f4f3f8] cursor-pointer transition-colors">

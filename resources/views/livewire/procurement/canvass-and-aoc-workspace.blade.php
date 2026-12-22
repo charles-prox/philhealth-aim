@@ -287,11 +287,57 @@
                         </a>
                     </div>
 
-                    @if ($folder->aoc_signed_at)
-                        <x-alert type="info">
-                            Abstract of Canvass ({{ $folder->aoc_number }}) is already signed. RFQ records are locked.
-                        </x-alert>
+                    @if ($folder->aoc_signed_at && !($clericalEditMode && $canEnterClericalEdit))
+                        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3 text-xs text-[#001e40]">
+                            <div class="flex items-start gap-2">
+                                <x-icon name="lock" class="text-[18px] shrink-0 mt-0.5" />
+                                <div>
+                                    <p class="font-bold">RFQs Locked ({{ $folder->aoc_number }})</p>
+                                    <p class="text-[11px] text-[#43474f] mt-0.5">
+                                        RFQ bids are locked while an Abstract of Canvass is signed. Use <strong>Clerical Edit Mode</strong> for minor spelling, amount, or terms adjustments (syncs to AOC &amp; PO), or <strong>Amend AOC</strong> to change awarded suppliers.
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if ($canEnterClericalEdit)
+                                    <x-primary-button type="button" size="sm" icon="edit" wire:click="enableClericalEditMode">
+                                        Enable Clerical Edit Mode
+                                    </x-primary-button>
+                                @endif
+                                @if ($canAmendAoc)
+                                    <x-secondary-button type="button" size="sm" icon="edit_note" wire:click="openAmendAocModal">
+                                        Major Revision (Amend AOC)
+                                    </x-secondary-button>
+                                @endif
+                            </div>
+                        </div>
+                    @elseif ($folder->aoc_signed_at && $clericalEditMode && !$editingQuotationId)
+                        <div class="p-4 rounded-xl bg-teal-50 border border-teal-300 space-y-3 text-xs text-teal-950">
+                            <p class="font-bold flex items-center gap-1.5">
+                                <x-icon name="edit_note" class="text-[18px]" />
+                                <span>Clerical Edit Mode Active — Select a Saved RFQ to Edit</span>
+                            </p>
+                            <p class="text-[11px]">
+                                Click the <strong>Edit</strong> button on any existing RFQ card on the right to fix clerical spelling, unit prices, or terms. Changes will automatically sync across the AOC and connected PO/JO.
+                            </p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-secondary-button type="button" size="sm" wire:click="disableClericalEditMode">
+                                    Exit Clerical Edit Mode
+                                </x-secondary-button>
+                                @if ($canAmendAoc)
+                                    <x-secondary-button type="button" size="sm" icon="edit_note" wire:click="openAmendAocModal">
+                                        Major Revision (Amend AOC)
+                                    </x-secondary-button>
+                                @endif
+                            </div>
+                        </div>
                     @else
+                        @if ($folder->aoc_signed_at && $clericalEditMode)
+                            <div class="p-3 rounded-xl bg-teal-50 border border-teal-300 text-[11px] text-teal-950 flex flex-wrap items-center justify-between gap-2">
+                                <span><strong>Clerical Edit Mode:</strong> Syncs directly to AOC &amp; PO/JO. Supplier cannot be switched here.</span>
+                                <button type="button" wire:click="disableClericalEditMode" class="font-bold text-[#001e40] underline">Exit Mode</button>
+                            </div>
+                        @endif
                         <form wire:submit.prevent="saveQuotation" class="space-y-4">
                             <div>
                                 <x-form-select
@@ -303,6 +349,7 @@
                                     :options="$supplierOptions"
                                     :disabledOptions="$disabledSupplierIds"
                                     disabledHint="Already quoted"
+                                    :disabled="!is_null($folder->aoc_signed_at)"
                                     :error="$errors->first('selectedSupplierId')"
                                 />
                             </div>
@@ -444,8 +491,10 @@
                                             tooltip="View Scanned RFQ"
                                         />
                                     @endif
+                                    @if (!$folder->aoc_signed_at || ($clericalEditMode && $canEnterClericalEdit))
+                                        <x-icon-button wire:click="editQuotation('{{ $quotation->id }}')" icon="edit" variant="secondary" size="sm" tooltip="{{ $folder->aoc_signed_at ? 'Clerical Edit RFQ (Syncs AOC & PO)' : 'Edit RFQ Bid' }}" />
+                                    @endif
                                     @if (!$folder->aoc_signed_at)
-                                        <x-icon-button wire:click="editQuotation('{{ $quotation->id }}')" icon="edit" variant="secondary" size="sm" tooltip="Edit RFQ Bid" />
                                         <x-icon-button wire:click="deleteQuotation('{{ $quotation->id }}')" icon="delete" variant="danger" size="sm" tooltip="Remove Bid" />
                                     @endif
                                 </div>
@@ -462,7 +511,7 @@
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-[#eeedf2]">
-                                        @foreach ($folder->prItems as $item)
+                                        @foreach ($folder->prItems->take(3) as $item)
                                             @php
                                                 $qi = $quotation->items->firstWhere('pr_item_id', $item->id);
                                             @endphp
@@ -487,6 +536,19 @@
                                         @endforeach
                                     </tbody>
                                 </table>
+                                @if ($folder->prItems->count() > 3)
+                                    <div class="mt-2 pt-2 border-t border-[#eeedf2] flex items-center justify-between gap-2 text-[11px]">
+                                        <span class="text-[#43474f]">
+                                            Showing 3 of <strong>{{ $folder->prItems->count() }}</strong> items (+{{ $folder->prItems->count() - 3 }} more)
+                                        </span>
+                                        <button type="button"
+                                                wire:click="openRfqDetailsModal('{{ $quotation->id }}')"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f4f3f8] hover:bg-[#001e40] text-[#001e40] hover:text-white border border-[#c3c6d1] text-[11px] font-bold transition-colors">
+                                            <x-icon name="visibility" class="text-[14px]" />
+                                            <span>Show All ({{ $folder->prItems->count() }} Items)</span>
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     @empty
@@ -547,7 +609,7 @@
                                 </p>
                             </div>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 @if ($canManageApr)
                                     <button type="button"
                                             wire:click="$set('activeTab', 'apr')"
@@ -556,9 +618,18 @@
                                         <span>PS-DBM APR</span>
                                     </button>
                                 @endif
+                                @if ($canEnterClericalEdit && !$clericalEditMode)
+                                    <x-secondary-button type="button" size="sm" icon="edit" wire:click="enableClericalEditMode">
+                                        Clerical Edit Mode
+                                    </x-secondary-button>
+                                @elseif ($clericalEditMode)
+                                    <x-secondary-button type="button" size="sm" wire:click="disableClericalEditMode">
+                                        Exit Clerical Edit
+                                    </x-secondary-button>
+                                @endif
                                 @if ($canAmendAoc)
                                     <x-secondary-button type="button" size="sm" icon="edit_note" wire:click="openAmendAocModal">
-                                        Amend AOC
+                                        Major Revision (Amend AOC)
                                     </x-secondary-button>
                                 @endif
                             </div>
@@ -611,6 +682,7 @@
                 @endif
 
                 {{-- AOC Metadata Header --}}
+                @php $canEditAocTerms = is_null($folder->aoc_signed_at) || ($clericalEditMode && $canEnterClericalEdit); @endphp
                 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 p-4 rounded-xl bg-[#f9f9fe] border border-[#c3c6d1]">
                     <div>
                         <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">AOC No. <span class="text-[#ba1a1a]">*</span></label>
@@ -624,24 +696,31 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Delivery Period</label>
-                        <input type="text" wire:model="aocDeliveryPeriod" @disabled(!is_null($folder->aoc_signed_at))
+                        <input type="text" wire:model="aocDeliveryPeriod" @disabled(!$canEditAocTerms)
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Warranty</label>
-                        <input type="text" wire:model="aocWarranty" @disabled(!is_null($folder->aoc_signed_at))
+                        <input type="text" wire:model="aocWarranty" @disabled(!$canEditAocTerms)
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Price Validity</label>
-                        <input type="text" wire:model="aocPriceValidity" @disabled(!is_null($folder->aoc_signed_at))
+                        <input type="text" wire:model="aocPriceValidity" @disabled(!$canEditAocTerms)
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-[#001e40] uppercase mb-1">Terms of Payment (Check)</label>
-                        <input type="text" wire:model="aocTermsOfPayment" @disabled(!is_null($folder->aoc_signed_at)) placeholder="e.g. 30 days"
+                        <input type="text" wire:model="aocTermsOfPayment" @disabled(!$canEditAocTerms) placeholder="e.g. 30 days"
                                class="w-full px-2.5 py-1.5 bg-white border border-[#c3c6d1] rounded-lg text-xs" />
                     </div>
+                    @if ($folder->aoc_signed_at && $clericalEditMode && $canEnterClericalEdit)
+                        <div class="md:col-span-3 lg:col-span-6 flex items-center justify-end gap-2 pt-2 border-t border-[#eeedf2]">
+                            <x-primary-button type="button" size="sm" icon="save" wire:click="saveAocClericalEdits">
+                                Save Clerical AOC Terms &amp; Sync PO/JO
+                            </x-primary-button>
+                        </div>
+                    @endif
                 </div>
 
                 @if ($folder->quotations->isEmpty())
@@ -782,6 +861,119 @@
             </div>
         @endif
     </div>
+
+    {{-- Modal: Show All RFQ Items & Full Quotation Details --}}
+    @if ($viewingQuotation)
+        @teleport('body')
+            <div class="fixed inset-0 bg-[#001e40]/45 backdrop-blur-sm z-[9999] flex items-center justify-center p-4"
+                 wire:click.self="closeRfqDetailsModal"
+                 @keydown.escape.window="$wire.closeRfqDetailsModal()">
+                <div class="bg-white border border-[#c3c6d1] rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col aim-scale-in">
+                    <div class="p-5 border-b border-[#c3c6d1] bg-gradient-to-r from-[#001e40] to-[#1f477b] text-white flex items-center justify-between gap-4 shrink-0">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold truncate">
+                                RFQ Full Item Breakdown · {{ $viewingQuotation->supplier?->name ?? 'Supplier' }}
+                            </h3>
+                            <p class="text-[11px] text-white/80 truncate mt-0.5">
+                                {{ $viewingQuotation->supplier?->address ?: 'No address recorded' }}
+                                @if ($viewingQuotation->supplier?->contact_number)
+                                    · {{ $viewingQuotation->supplier->contact_number }}
+                                @endif
+                            </p>
+                        </div>
+                        <button type="button" wire:click="closeRfqDetailsModal" class="p-1 rounded-lg text-white/80 hover:text-white">
+                            <x-icon name="close" class="text-[20px]" />
+                        </button>
+                    </div>
+
+                    <div class="p-5 overflow-y-auto custom-scrollbar space-y-4 text-xs">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-[#f9f9fe] border border-[#eeedf2]">
+                            <div>
+                                <p class="text-[10px] font-bold uppercase text-[#43474f]">Delivery Period</p>
+                                <p class="font-bold text-[#001e40] mt-0.5">{{ $viewingQuotation->delivery_period ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase text-[#43474f]">Terms of Payment</p>
+                                <p class="font-bold text-[#001e40] mt-0.5">{{ $viewingQuotation->terms_of_payment ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase text-[#43474f]">Warranty</p>
+                                <p class="font-bold text-[#001e40] mt-0.5">{{ $viewingQuotation->warranty_terms ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase text-[#43474f]">Price Validity</p>
+                                <p class="font-bold text-[#001e40] mt-0.5">{{ $viewingQuotation->price_validity_text ?: '—' }}</p>
+                            </div>
+                        </div>
+
+                        @if ($viewingQuotation->remarks)
+                            <div class="p-3 rounded-xl bg-[#f4f3f8] border border-[#eeedf2]">
+                                <span class="font-bold text-[#001e40]">Remarks:</span> {{ $viewingQuotation->remarks }}
+                            </div>
+                        @endif
+
+                        <div class="border border-[#c3c6d1] rounded-xl overflow-hidden">
+                            <table class="w-full text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-[#f4f3f8] text-[10px] font-bold text-[#001e40] uppercase border-b border-[#c3c6d1]">
+                                        <th class="p-2.5 text-center w-10">#</th>
+                                        <th class="p-2.5 text-left">Item Description</th>
+                                        <th class="p-2.5 text-right">Qty</th>
+                                        <th class="p-2.5 text-right">Unit Price</th>
+                                        <th class="p-2.5 text-right">Total Price</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#eeedf2]">
+                                    @foreach ($folder->prItems as $itemIdx => $item)
+                                        @php $qi = $viewingQuotation->items->firstWhere('pr_item_id', $item->id); @endphp
+                                        <tr class="hover:bg-[#f9f9fe]">
+                                            <td class="p-2.5 text-center font-mono text-[#43474f]">{{ $itemIdx + 1 }}</td>
+                                            <td class="p-2.5 text-[#1a1c1f]">{{ $item->item_desc }}</td>
+                                            <td class="p-2.5 text-right whitespace-nowrap">{{ number_format($item->total_qty) }} {{ $item->unit }}</td>
+                                            <td class="p-2.5 text-right font-mono">
+                                                @if ($qi && $qi->is_not_available)
+                                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-sans font-bold">N/A</span>
+                                                @else
+                                                    {{ $qi && $qi->unit_price !== null ? '₱' . number_format($qi->unit_price, 2) : '—' }}
+                                                @endif
+                                            </td>
+                                            <td class="p-2.5 text-right font-mono font-bold text-[#001e40]">
+                                                @if ($qi && $qi->is_not_available)
+                                                    <span class="text-slate-400 text-[10px] font-sans italic">Cannot Quote</span>
+                                                @else
+                                                    {{ $qi && $qi->total_price !== null ? '₱' . number_format($qi->total_price, 2) : '—' }}
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr class="bg-[#f9f9fe] border-t border-[#c3c6d1] font-bold text-[#001e40]">
+                                        <td colspan="4" class="p-2.5 text-right uppercase text-[10px] tracking-wider">Total Quoted Bid</td>
+                                        <td class="p-2.5 text-right font-mono text-sm">₱{{ number_format((float) $viewingQuotation->total_bid_amount, 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="p-4 border-t border-[#eeedf2] flex items-center justify-between gap-2 shrink-0">
+                        <div>
+                            @if ($viewingQuotation->scannedRfqAttachment)
+                                <a href="{{ route('admin.file-stream', $viewingQuotation->scannedRfqAttachment->id) }}"
+                                   target="_blank"
+                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#001e40] text-white text-xs font-bold hover:bg-[#1f477b]">
+                                    <x-icon name="description" class="text-[15px]" />
+                                    <span>View Scanned RFQ</span>
+                                </a>
+                            @endif
+                        </div>
+                        <x-secondary-button type="button" wire:click="closeRfqDetailsModal">Close</x-secondary-button>
+                    </div>
+                </div>
+            </div>
+        @endteleport
+    @endif
 
     {{-- Modal: Amend Signed/Approved AOC --}}
     @if ($showAmendAocModal)

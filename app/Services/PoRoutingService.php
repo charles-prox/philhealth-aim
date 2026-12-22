@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\ApprovalTask;
 use App\Models\Employee;
 use App\Models\ProcurementFolder;
 use App\Models\ProcurementLog;
 use App\Models\PurchaseOrder;
 use App\Models\SignatoryRegistry;
+use App\Models\User;
+use App\Notifications\DocumentReturnedNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -220,6 +223,124 @@ class PoRoutingService
         });
 
         $this->regeneratePoPdf($updated);
+
+        return $updated->fresh();
+    }
+
+    /**
+     * Returns a routed PO/JO for major revision (clearing CU/Budget/MSD/RVP signatures
+     * so it re-follows the full CU -> Budget -> MSD -> RVP approval pipeline after editing)
+     * or permanently cancels the PO/JO.
+     */
+    public function returnForMajorRevision(
+        PurchaseOrder $po,
+        int $actorEmployeeId,
+        string $remarks,
+        string $rejectionType = 'EDIT'
+    ): PurchaseOrder {
+        $remarks = trim($remarks);
+        if ($remarks === '') {
+            throw ValidationException::withMessages([
+                'rejectionRemarks' => 'Please state clear remarks explaining the return or rejection.',
+            ]);
+        }
+
+        $actorName = Employee::find($actorEmployeeId)?->fullname ?? 'Approving Officer';
+
+        $updated = DB::transaction(function () use ($po, $actorEmployeeId, $actorName, $remarks, $rejectionType) {
+            $lockedPo = PurchaseOrder::lockForUpdate()->with(['folder', 'generatedBy'])->findOrFail($po->id);
+            $folder = $lockedPo->folder;
+
+            if ($rejectionType === 'PERMANENT') {
+                $lockedPo->update([
+                    'status' => 'CANCELLED',
+                    'routing_status' => 'CANCELLED',
+                    'cancelled_at' => now(),
+                    'cancelled_by_id' => $actorEmployeeId,
+                    'cancellation_reason' => $remarks,
+                    'current_signatory_id' => null,
+                ]);
+
+                ApprovalTask::where('document_type', PurchaseOrder::class)
+                    ->where('document_id', $lockedPo->id)
+                    ->where('status', 'PENDING')
+                    ->update(['status' => 'REJECTED']);
+
+                if ($folder) {
+                    $hasOtherIssued = $folder->purchaseOrders()
+                        ->where('id', '!=', $lockedPo->id)
+                        ->where('status', 'ISSUED')
+                        ->whereNull('cancelled_at')
+                        ->exists();
+
+                    if (!$hasOtherIssued && $folder->status === 'PO_RELEASED') {
+                        $folder->update(['status' => 'AWARDED']);
+                    }
+
+                    ProcurementLog::create([
+                        'procurement_folder_id' => $folder->id,
+                        'action' => 'PO_PERMANENT_REJECTED',
+                        'actor_id' => $actorEmployeeId,
+                        'remarks' => "{$lockedPo->order_type} {$lockedPo->po_number} permanently rejected by {$actorName} — Reason: {$remarks}.",
+                    ]);
+                }
+
+                return $lockedPo->fresh();
+            }
+
+            // Major Revision Return: clear all CU/Budget/MSD/RVP signatures/stamps so PO re-enters full approval chain
+            $lockedPo->update([
+                'routing_status' => 'PO_RETURNED_FOR_EDIT',
+                'cu_received_at' => null,
+                'cu_received_by_id' => null,
+                'cu_stamped_at' => null,
+                'cu_stamped_by_id' => null,
+                'budget_signed_at' => null,
+                'budget_signed_by_id' => null,
+                'msd_signed_at' => null,
+                'msd_signed_by_id' => null,
+                'rvp_signed_at' => null,
+                'rvp_signed_by_id' => null,
+                'returned_to_procurement_at' => null,
+                'current_signatory_id' => null,
+            ]);
+
+            ApprovalTask::where('document_type', PurchaseOrder::class)
+                ->where('document_id', $lockedPo->id)
+                ->where('status', 'PENDING')
+                ->update(['status' => 'REJECTED']);
+
+            if ($folder) {
+                ProcurementLog::create([
+                    'procurement_folder_id' => $folder->id,
+                    'action' => 'PO_RETURNED_MAJOR_REVISION',
+                    'actor_id' => $actorEmployeeId,
+                    'remarks' => "{$lockedPo->order_type} {$lockedPo->po_number} returned for Major Revision by {$actorName} — Reason: {$remarks}. All prior PO signatures cleared; edit PO/JO (or Amend AOC) and re-route CU → Budget → MSD → RVP.",
+                ]);
+            }
+
+            return $lockedPo->fresh();
+        });
+
+        $recipientUsers = collect();
+        if ($updated->generated_by_id) {
+            $recipientUsers = $recipientUsers->merge(User::where('employee_id', $updated->generated_by_id)->get());
+        }
+        if ($recipientUsers->isEmpty()) {
+            $recipientUsers = User::role('Procurement Officer')->where('is_active', true)->get();
+        }
+        foreach ($recipientUsers->unique('id') as $notifyUser) {
+            $notifyUser->notify(new DocumentReturnedNotification([
+                'tracking_number' => $updated->po_number,
+                'type' => $rejectionType,
+                'remarks' => $remarks,
+                'officer_name' => $actorName,
+            ]));
+        }
+
+        if ($updated->isIssued()) {
+            $this->regeneratePoPdf($updated);
+        }
 
         return $updated->fresh();
     }

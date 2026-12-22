@@ -420,6 +420,11 @@ class PoJoCreationWizard extends Component
             $existingIssued = $folder->purchaseOrders->first(fn ($o) => (string) $o->supplier_id === $this->selectedSupplierId && $o->isIssued());
             $reservedPo = $folder->purchaseOrders->first(fn ($o) => $o->isReserved());
 
+            $existingRouting = $existingIssued?->routing_status;
+            $nextRouting = (!$existingIssued || $existingRouting === 'PO_RETURNED_FOR_EDIT')
+                ? 'PO_CREATED'
+                : ($existingRouting ?: 'PO_CREATED');
+
             $payload = [
                 'supplier_id' => $this->selectedSupplierId,
                 'po_number' => trim($this->poNumber),
@@ -430,7 +435,7 @@ class PoJoCreationWizard extends Component
                 'pre_checklist' => $checklistSnapshot,
                 'philgeps_award_reference_number' => $requiresAwardRef ? trim($this->philgepsAwardRef) : null,
                 'status' => 'ISSUED',
-                'routing_status' => $existingIssued ? ($existingIssued->routing_status ?: 'PO_CREATED') : 'PO_CREATED',
+                'routing_status' => $nextRouting,
                 'delivery_status' => $existingIssued ? ($existingIssued->delivery_status ?: 'PENDING_APPROVAL') : 'PENDING_APPROVAL',
                 'total_amount' => $totalAmount,
                 'mode_of_procurement' => 'Small value Procurement - Sec 53.9',

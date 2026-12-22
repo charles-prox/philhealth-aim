@@ -229,6 +229,7 @@ class PurchaseOrder extends Model
             'PO_RVP_REVIEW' => 'For RVP Final Approval',
             'PO_APPROVED' => 'RVP Approved · Return to GSU',
             'PO_RETURNED_TO_PROCUREMENT' => 'Approved PO · With Procurement',
+            'PO_RETURNED_FOR_EDIT' => 'Returned for Major Revision (Edit PO/JO)',
             default => str_replace('_', ' ', (string) ($this->routing_status ?: 'PO_CREATED')),
         };
     }
@@ -244,7 +245,7 @@ class PurchaseOrder extends Model
             'PO_CU_STAMPED', 'PO_BUDGET_SIGNED', 'PO_MSD_SIGNED' => 'teal',
             'PO_CREATED' => 'blue',
             'RESERVED' => 'indigo',
-            'CANCELLED' => 'red',
+            'PO_RETURNED_FOR_EDIT', 'CANCELLED' => 'red',
             default => 'amber',
         };
 

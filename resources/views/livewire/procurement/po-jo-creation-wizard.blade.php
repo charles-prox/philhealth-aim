@@ -56,12 +56,20 @@
                         </p>
                     </div>
                 </div>
-                <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
-                   wire:navigate
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40] transition-colors shrink-0">
-                    <x-icon name="edit_note" class="text-[15px]" />
-                    <span>Open / Amend AOC</span>
-                </a>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'rfqs', 'clerical_edit' => 1]) }}"
+                       wire:navigate
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition-colors">
+                        <x-icon name="edit" class="text-[15px]" />
+                        <span>Clerical Edit RFQ (Syncs AOC &amp; PO)</span>
+                    </a>
+                    <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
+                       wire:navigate
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40] transition-colors">
+                        <x-icon name="edit_note" class="text-[15px]" />
+                        <span>Major Revision (Amend AOC)</span>
+                    </a>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -172,12 +180,20 @@
                     </div>
                     <p class="text-xs text-[#43474f] mt-0.5">Items, quantities, and unit prices reflect the signed Abstract of Canvass. To modify items or pricing, amend the AOC first.</p>
                 </div>
-                <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
-                   wire:navigate
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f4f3f8] border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40]">
-                    <x-icon name="edit_note" class="text-[15px]" />
-                    <span>Open / Amend AOC</span>
-                </a>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'rfqs', 'clerical_edit' => 1]) }}"
+                       wire:navigate
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition-colors">
+                        <x-icon name="edit" class="text-[15px]" />
+                        <span>Clerical Edit RFQ</span>
+                    </a>
+                    <a href="{{ route('procurement.canvass', ['folderId' => $folder->id, 'tab' => 'aoc']) }}"
+                       wire:navigate
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f4f3f8] border border-[#c3c6d1] hover:border-[#001e40] text-xs font-bold text-[#001e40]">
+                        <x-icon name="edit_note" class="text-[15px]" />
+                        <span>Major Revision (Amend AOC)</span>
+                    </a>
+                </div>
             </div>
 
             @error('poItems') <p class="text-xs font-bold text-[#ba1a1a]">{{ $message }}</p> @enderror
