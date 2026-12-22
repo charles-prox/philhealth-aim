@@ -1702,7 +1702,7 @@ class ProcurementFolder extends Model
             }
         }
 
-        // 5. Imminent Event Warning badge (event within <= 3 working days and no issued PO/JO yet)
+        // 5. Imminent / Past Event Warning badge (event past, today, tomorrow, or <= 3 working days and no reserved/issued PO/JO yet)
         if ($this->requiresPoJo() && !in_array($status, ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true)) {
             $imminent = $this->imminent_event_warning;
             if ($imminent) {
@@ -1714,15 +1714,36 @@ class ProcurementFolder extends Model
     }
 
     /**
-     * Returns an urgent warning badge array when this PR is tied to an event happening
-     * today, tomorrow, or within 3 working days and still has no issued PO/JO.
-     *
-     * @return array{doc: null, label: string, icon: string, tone: string, newline: bool, tooltip_title: string, tooltip_detail: string, tooltip_meta: string}|null
+     * Whether this PR already has an active (RESERVED or ISSUED, non-cancelled) PO/JO.
      */
-    public function getImminentEventWarningAttribute(): ?array
+    public function hasActiveReservedOrIssuedOrder(): bool
     {
+        if ($this->relationLoaded('purchaseOrders')) {
+            return $this->purchaseOrders->contains(
+                fn ($po) => in_array($po->status, ['RESERVED', 'ISSUED'], true) && is_null($po->cancelled_at)
+            );
+        }
+
+        return $this->purchaseOrders()
+            ->whereIn('status', ['RESERVED', 'ISSUED'])
+            ->whereNull('cancelled_at')
+            ->exists();
+    }
+
+    /**
+     * Urgency tier for PO/JO-requiring PRs with an event date that still have no reserved/issued PO/JO:
+     * - 'past': event start date already passed
+     * - 'imminent': event is today or tomorrow
+     * - 'soon': event is within 3 working days
+     */
+    public function getEventUrgencyLevelAttribute(): ?string
+    {
+        if (!$this->requiresPoJo() || in_array($this->status, ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true)) {
+            return null;
+        }
+
         $dates = $this->resolved_event_dates;
-        if (empty($dates)) {
+        if (empty($dates) || $this->hasActiveReservedOrIssuedOrder()) {
             return null;
         }
 
@@ -1731,30 +1752,100 @@ class ProcurementFolder extends Model
         $firstEventDate = \Carbon\Carbon::parse($dates[0], $tz)->startOfDay();
 
         if ($firstEventDate->lt($today)) {
+            return 'past';
+        }
+
+        $calendarDays = (int) $today->diffInDays($firstEventDate, false);
+        if ($calendarDays <= 1) {
+            return 'imminent';
+        }
+
+        $workingDaysAway = \App\Services\DocumentAgingService::workingDaysBetween($today, $firstEventDate);
+        if ($workingDaysAway <= 3) {
+            return 'soon';
+        }
+
+        return null;
+    }
+
+    /**
+     * True when the PR's event is today, tomorrow, or already past with no reserved/issued PO/JO.
+     */
+    public function getNeedsPoReservationAttribute(): bool
+    {
+        return in_array($this->event_urgency_level, ['past', 'imminent'], true);
+    }
+
+    /**
+     * Tailwind row styling classes communicating urgency for unreserved event PRs.
+     */
+    public function getUrgencyRowClassAttribute(): string
+    {
+        return match ($this->event_urgency_level) {
+            'past' => 'bg-red-100/90 hover:bg-red-100 border-l-4 border-l-[#ba1a1a] shadow-[inset_0_0_0_1px_rgba(186,26,26,0.22)] transition-colors',
+            'imminent' => 'bg-red-50/90 hover:bg-red-100/75 border-l-4 border-l-red-500 transition-colors',
+            'soon' => 'bg-amber-50/60 hover:bg-amber-50 border-l-4 border-l-amber-400 transition-colors',
+            default => 'hover:bg-[#f4f3f8] transition-colors',
+        };
+    }
+
+    /**
+     * Returns an urgent warning badge array when this PR is tied to an event that is past,
+     * today, tomorrow, or within 3 working days and still has no reserved or issued PO/JO.
+     *
+     * @return array{doc: null, label: string, icon: string, tone: string, newline: bool, tooltip_title: string, tooltip_detail: string, tooltip_meta: string}|null
+     */
+    public function getImminentEventWarningAttribute(): ?array
+    {
+        $dates = $this->resolved_event_dates;
+        if (empty($dates) || $this->hasActiveReservedOrIssuedOrder()) {
             return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Manila');
+        $today = now()->setTimezone($tz)->startOfDay();
+        $firstEventDate = \Carbon\Carbon::parse($dates[0], $tz)->startOfDay();
+        $orderType = $this->order_document_type;
+
+        if ($firstEventDate->lt($today)) {
+            $daysPast = max(1, (int) $firstEventDate->diffInDays($today));
+            $label = "Event Past ({$daysPast}d) · No {$orderType}";
+
+            return [
+                'doc' => null,
+                'label' => $label,
+                'icon' => 'warning',
+                'tone' => 'red',
+                'newline' => true,
+                'tooltip_title' => "Past Event Alert — Needs {$orderType} Reservation",
+                'tooltip_detail' => "Event date ({$firstEventDate->format('M d, Y')}) has already passed with no reserved or issued {$orderType}. Reserve a backdated {$orderType} number or issue the {$orderType} immediately.",
+                'tooltip_meta' => $this->formatted_event_dates ?? $firstEventDate->format('M d, Y'),
+            ];
         }
 
         $calendarDays = (int) $today->diffInDays($firstEventDate, false);
         $workingDaysAway = \App\Services\DocumentAgingService::workingDaysBetween($today, $firstEventDate);
 
-        if ($calendarDays > 0 && $workingDaysAway > 3) {
+        if ($calendarDays > 1 && $workingDaysAway > 3) {
             return null;
         }
 
         $label = match (true) {
-            $calendarDays === 0 => 'Event Today',
-            $calendarDays === 1 => 'Event Tomorrow',
-            default => "Event in {$workingDaysAway} wd",
+            $calendarDays === 0 => "Event Today · No {$orderType}",
+            $calendarDays === 1 => "Event Tomorrow · No {$orderType}",
+            default => "Event in {$workingDaysAway} wd · No {$orderType}",
         };
+
+        $tone = $calendarDays <= 1 ? 'red' : 'amber';
 
         return [
             'doc' => null,
             'label' => $label,
             'icon' => 'warning',
-            'tone' => 'red',
+            'tone' => $tone,
             'newline' => true,
             'tooltip_title' => "Imminent Event Alert — {$label}",
-            'tooltip_detail' => 'Event starts ' . $firstEventDate->format('M d, Y') . ' and still has no issued PO/JO. Procurement Officer may reserve a sequential PO/JO number if needed.',
+            'tooltip_detail' => 'Event starts ' . $firstEventDate->format('M d, Y') . " and still has no reserved or issued {$orderType}. Procurement Officer may reserve a sequential {$orderType} number immediately.",
             'tooltip_meta' => $this->formatted_event_dates ?? $firstEventDate->format('M d, Y'),
         ];
     }

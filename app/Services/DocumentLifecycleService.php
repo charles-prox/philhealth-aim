@@ -648,35 +648,7 @@ class DocumentLifecycleService
                     ->whereNull('cancelled_at');
             })
             ->orderBy('event_start_date', 'asc')
-            ->get(['id', 'pr_number', 'tracking_number', 'event_start_date']);
-    }
-
-    /**
-     * Throws a RuntimeException if any PR with an event tomorrow or in the past lacks a reserved PO/JO.
-     */
-    public function assertNoUnreservedImminentEvents(?string $excludeFolderId = null): void
-    {
-        $blocking = $this->findUnreservedImminentEventPrs($excludeFolderId);
-        if ($blocking->isEmpty()) {
-            return;
-        }
-
-        $summary = $blocking->take(5)
-            ->map(function (ProcurementFolder $f) {
-                $ref = $f->pr_number ?: $f->tracking_number;
-                $dateStr = $f->event_start_date?->format('M d, Y') ?? '—';
-
-                return "{$ref} ({$dateStr})";
-            })
-            ->implode(', ');
-
-        if ($blocking->count() > 5) {
-            $summary .= ' +' . ($blocking->count() - 5) . ' more';
-        }
-
-        throw new \RuntimeException(
-            "Action Blocked: There are PR(s) with an event tomorrow or already past that still have no reserved PO/JO number: {$summary}. Please reserve a PO/JO number for those PR(s) first."
-        );
+            ->get(['id', 'pr_number', 'tracking_number', 'event_start_date', 'event_end_date', 'event_dates', 'overall_purpose', 'procurement_category', 'status', 'request_type']);
     }
 
     /**
@@ -719,8 +691,6 @@ class DocumentLifecycleService
                 );
             }
         }
-
-        $this->assertNoUnreservedImminentEvents($folder->id);
 
         $orderType = strtoupper((string) ($customOrderType ?: $folder->order_document_type));
         if (!in_array($orderType, ['PO', 'JO'], true)) {

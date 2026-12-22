@@ -278,15 +278,6 @@ class OrderManagementPortal extends Component
             return;
         }
 
-        try {
-            app(DocumentLifecycleService::class)->assertNoUnreservedImminentEvents($folder->id);
-        } catch (\RuntimeException $e) {
-            $this->errorMessage = $e->getMessage();
-            $this->showCreateSelectModal = false;
-
-            return;
-        }
-
         $this->showCreateSelectModal = false;
         $this->wizardFolderId = $folder->id;
         $this->wizardSupplierId = $supplierId;
@@ -319,14 +310,6 @@ class OrderManagementPortal extends Component
 
         if ($po->isReserved() && !in_array($folder->status, ['AWARDED', 'PO_RELEASED'], true)) {
             $this->errorMessage = "Reserved {$this->orderType} {$po->po_number} can only be formally issued once its PR & AOC are approved.";
-
-            return;
-        }
-
-        try {
-            app(DocumentLifecycleService::class)->assertNoUnreservedImminentEvents($folder->id);
-        } catch (\RuntimeException $e) {
-            $this->errorMessage = $e->getMessage();
 
             return;
         }
@@ -787,6 +770,10 @@ class OrderManagementPortal extends Component
             ])->all()
             : [];
 
+        $unreservedUrgentPrs = $canManage
+            ? app(DocumentLifecycleService::class)->findUnreservedImminentEventPrs()
+            : collect();
+
         return view('livewire.procurement.order-management-portal', [
             'orders' => $orders,
             'kpis' => $kpis,
@@ -800,6 +787,7 @@ class OrderManagementPortal extends Component
             'officeOptions' => $officeOptions,
             'eligiblePrs' => $this->getEligiblePrsForOrderCreation(),
             'readyToCreateCount' => $readyToCreateCount,
+            'unreservedUrgentPrs' => $unreservedUrgentPrs,
             'viewingPo' => $viewingPo,
             'userOfficeLabel' => $user->office?->acronym ?: ($user->office?->name ?: ($user->employee?->office?->name ?? 'Your Office')),
         ]);

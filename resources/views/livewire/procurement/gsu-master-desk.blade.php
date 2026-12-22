@@ -432,13 +432,6 @@ new #[Layout('layouts.app')] class extends Component
             return;
         }
 
-        try {
-            app(\App\Services\DocumentLifecycleService::class)->assertNoUnreservedImminentEvents($folder->id);
-        } catch (\RuntimeException $e) {
-            $this->errorMessage = $e->getMessage();
-            return;
-        }
-
         $this->poJoFolderId = $folder->id;
         $this->poJoInitialSupplierId = $supplierId;
         $this->isCreatingPr = false;
@@ -816,14 +809,17 @@ new #[Layout('layouts.app')] class extends Component
         }
 
         if ($this->imminentOnly) {
-            $today = now('Asia/Manila')->startOfDay()->toDateString();
             $horizon = now('Asia/Manila')->addDays(5)->endOfDay()->toDateString();
             $query->whereNotNull('event_start_date')
-                ->whereBetween('event_start_date', [$today, $horizon])
-                ->whereNotIn('status', ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'CANCELLATION_PENDING', 'FOR_PAYMENT_PROCESSING'])
+                ->whereDate('event_start_date', '<=', $horizon)
+                ->whereNotIn('status', ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'CANCELLATION_PENDING', 'FOR_PAYMENT_PROCESSING'])
                 ->where(function ($q) {
                     $q->whereNull('request_type')
                         ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+                })
+                ->whereDoesntHave('purchaseOrders', function ($po) {
+                    $po->whereIn('status', ['RESERVED', 'ISSUED'])
+                        ->whereNull('cancelled_at');
                 });
         }
 
@@ -940,8 +936,11 @@ new #[Layout('layouts.app')] class extends Component
             ->where('is_approved', true)
             ->exists();
 
+        $unreservedUrgentPrs = app(\App\Services\DocumentLifecycleService::class)->findUnreservedImminentEventPrs();
+
         return [
             'folders'                 => $folders,
+            'unreservedUrgentPrs'     => $unreservedUrgentPrs,
             'totalActive'             => $totalActive,
             'totalPending'            => $totalPending,
             'totalValue'              => \App\Models\PurchaseOrder::sum('total_amount') ?? 0,
@@ -1029,6 +1028,46 @@ new #[Layout('layouts.app')] class extends Component
                     <button @click="show = false" @if($errorMessage) wire:click="$set('errorMessage', null)" @endif class="p-1 hover:bg-red-100 rounded-lg">
                         <x-icon name="close" class="text-[18px]" />
                     </button>
+                </div>
+            @endif
+
+            @if(isset($unreservedUrgentPrs) && $unreservedUrgentPrs->isNotEmpty())
+                <div class="bg-red-50 border border-red-300 border-l-4 border-l-[#ba1a1a] rounded-xl px-5 py-3.5 shadow-sm flex flex-col gap-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 text-[#ba1a1a]">
+                            <x-icon name="warning" class="text-[20px] shrink-0" />
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wider">
+                                    {{ $unreservedUrgentPrs->count() }} PR(s) Need PO/JO Reservation (Event Past or Tomorrow)
+                                </p>
+                                <p class="text-[11px] text-red-900">
+                                    Highlighted for urgent action — other PO/JO assignments remain unblocked so work can proceed freely.
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button"
+                                wire:click="$toggle('imminentOnly')"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all {{ $imminentOnly ? 'bg-[#ba1a1a] text-white border-[#ba1a1a]' : 'bg-white text-[#ba1a1a] border-red-300 hover:bg-red-100' }}">
+                            <x-icon name="event" class="text-[14px]" />
+                            <span>{{ $imminentOnly ? 'Showing Urgent PRs' : 'Filter Urgent PRs' }}</span>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @foreach($unreservedUrgentPrs->take(6) as $urgentPr)
+                            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-[11px]">
+                                <span class="font-mono font-bold text-[#001e40]">{{ $urgentPr->pr_number ?: $urgentPr->tracking_number }}</span>
+                                <span class="font-semibold text-[#ba1a1a]">{{ $urgentPr->event_start_date?->format('M d, Y') }}</span>
+                                <button type="button"
+                                        wire:click="openReserveOrderModal('{{ $urgentPr->id }}')"
+                                        class="px-2 py-0.5 rounded bg-[#ba1a1a] text-white hover:bg-red-800 font-bold text-[10px] transition-colors">
+                                    Reserve {{ $urgentPr->order_document_type }}
+                                </button>
+                            </div>
+                        @endforeach
+                        @if($unreservedUrgentPrs->count() > 6)
+                            <span class="text-[11px] font-bold text-[#ba1a1a]">+{{ $unreservedUrgentPrs->count() - 6 }} more</span>
+                        @endif
+                    </div>
                 </div>
             @endif
 

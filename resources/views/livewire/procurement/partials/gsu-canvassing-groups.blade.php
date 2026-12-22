@@ -106,7 +106,7 @@
                                                 $canForwardRegional = (!$isLhio || $rfqCount >= 3) && in_array($folder->status, ['APPROVED', 'AWAITING_RFQS'], true);
                                                 $totalAmt = (float) $folder->prItems->sum('estimated_total_cost');
                                             @endphp
-                                            <tr class="hover:bg-[#f4f3f8] transition-colors">
+                                            <tr class="{{ $folder->urgency_row_class }}">
                                                 <td class="p-table-cell-padding text-center">
                                                     @if ($canForwardRegional)
                                                         <input type="checkbox"
@@ -127,7 +127,22 @@
                                                     <div class="font-bold text-[#001e40] leading-snug">{{ $folder->end_user_name }}</div>
                                                     <div class="text-[11px] text-[#43474f] mt-0.5">{{ $folder->office_display_label }}</div>
                                                 </td>
-                                                <td class="p-table-cell-padding text-[#43474f] max-w-xs truncate">{{ $folder->overall_purpose ?: '—' }}</td>
+                                                <td class="p-table-cell-padding text-[#43474f] max-w-xs">
+                                                    <div class="truncate" title="{{ $folder->overall_purpose ?: '—' }}">{{ $folder->overall_purpose ?: '—' }}</div>
+                                                    @if(!empty($folder->resolved_event_dates))
+                                                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] {{ $folder->needs_po_reservation ? 'font-bold text-[#ba1a1a]' : ($folder->event_urgency_level === 'soon' ? 'font-bold text-amber-800' : 'font-medium text-[#43474f]') }}">
+                                                            <x-icon name="event" class="text-[13px] shrink-0" />
+                                                            <span>Event: {{ $folder->formatted_event_dates }}</span>
+                                                            @if($folder->needs_po_reservation)
+                                                                <button type="button"
+                                                                        wire:click="openReserveOrderModal('{{ $folder->id }}')"
+                                                                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#ba1a1a] text-white hover:bg-red-800 text-[9px] font-bold uppercase tracking-wide transition-colors">
+                                                                    Reserve {{ $folder->order_document_type }}
+                                                                </button>
+                                                            @endif
+                                                        </div>
+                                                    @endif
+                                                </td>
                                                 <td class="p-table-cell-padding text-right font-mono font-bold text-[#001e40] whitespace-nowrap">
                                                     ₱{{ number_format($totalAmt, 2) }}
                                                 </td>

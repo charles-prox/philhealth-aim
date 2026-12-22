@@ -138,7 +138,7 @@ beforeEach(function () {
     ]);
 });
 
-test('PO reservation enforces custom PO date <= event date and blocks other PO reservations or creations when an imminent/past event PR lacks a reserved PO', function () {
+test('PO reservation enforces custom PO date <= event date without blocking other PO reservations or creations, restores past-event warning badge, shows event date under Purpose, and highlights urgent rows', function () {
     ProcurementFolder::$skipAutoDocumentGeneration = true;
     try {
         $pastEventDate = now('Asia/Manila')->subDays(2)->toDateString();
@@ -156,6 +156,7 @@ test('PO reservation enforces custom PO date <= event date and blocks other PO r
             'request_type' => 'STANDARD_PROCUREMENT',
             'event_start_date' => $pastEventDate,
             'event_end_date' => $pastEventDate,
+            'event_dates' => [$pastEventDate],
         ]);
 
         $otherPr = ProcurementFolder::create([
@@ -170,6 +171,7 @@ test('PO reservation enforces custom PO date <= event date and blocks other PO r
             'request_type' => 'STANDARD_PROCUREMENT',
             'event_start_date' => $futureEventDate,
             'event_end_date' => $futureEventDate,
+            'event_dates' => [$futureEventDate],
         ]);
     } finally {
         ProcurementFolder::$skipAutoDocumentGeneration = false;
@@ -177,22 +179,41 @@ test('PO reservation enforces custom PO date <= event date and blocks other PO r
 
     $lifecycle = app(DocumentLifecycleService::class);
 
-    // 1. Trying to reserve a PO for another PR while $pastEventPr has no reserved PO -> BLOCKED
-    expect(fn () => $lifecycle->reserveOrderNumber($otherPr, $this->procUser, 'Regular reserve'))
-        ->toThrow(\RuntimeException::class);
+    // 0. Before reserving on $pastEventPr: past-event urgency warning, row class, GSU desk banner & event date under Purpose are shown
+    expect($pastEventPr->event_urgency_level)->toBe('past')
+        ->and($pastEventPr->needs_po_reservation)->toBeTrue()
+        ->and($pastEventPr->imminent_event_warning)->not->toBeNull()
+        ->and($pastEventPr->imminent_event_warning['tone'])->toBe('red')
+        ->and($pastEventPr->imminent_event_warning['label'])->toContain('Event Past')
+        ->and($pastEventPr->imminent_event_warning['label'])->toContain('No PO')
+        ->and($pastEventPr->urgency_row_class)->toContain('border-l-[#ba1a1a]')
+        ->and($pastEventPr->urgency_row_class)->toContain('bg-red-100');
 
-    // 2. Trying to reserve on $pastEventPr using today's date (past the event date) -> BLOCKED
+    \Livewire\Volt\Volt::actingAs($this->procUser)
+        ->test('procurement.gsu-master-desk')
+        ->assertSee('2612PR-710')
+        ->assertSee('Event: ' . $pastEventPr->formatted_event_dates)
+        ->assertSee('Event Past')
+        ->assertSee('bg-red-100/90')
+        ->assertSee('Need PO/JO Reservation');
+
+    // 1. Trying to reserve a PO for another PR while $pastEventPr has no reserved PO -> SUCCEEDS freely (not blocked)
+    $otherReserved = $lifecycle->reserveOrderNumber($otherPr, $this->procUser, 'Regular reserve');
+    expect($otherReserved->status)->toBe('RESERVED');
+
+    // 2. Trying to reserve on $pastEventPr using today's date (past the event date) -> still BLOCKED by per-PR date rule
     expect(fn () => $lifecycle->reserveOrderNumber($pastEventPr, $this->procUser, 'Forgot to reserve', 'PO', now('Asia/Manila')->toDateString()))
         ->toThrow(\RuntimeException::class);
 
-    // 3. Setting PO date <= event date ($pastEventDate) -> SUCCEEDS
+    // 3. Setting PO date <= event date ($pastEventDate) -> SUCCEEDS and clears unreserved warning
     $reserved = $lifecycle->reserveOrderNumber($pastEventPr, $this->procUser, 'Backdated PO reservation before event', 'PO', $pastEventDate);
     expect($reserved->status)->toBe('RESERVED')
         ->and($reserved->po_date->toDateString())->toBe($pastEventDate);
 
-    // 4. Now $otherPr is unblocked and can reserve cleanly
-    $otherReserved = $lifecycle->reserveOrderNumber($otherPr, $this->procUser, 'Now unblocked', 'PO', now('Asia/Manila')->toDateString());
-    expect($otherReserved->status)->toBe('RESERVED');
+    $pastEventPr->refresh();
+    $pastEventPr->load('purchaseOrders');
+    expect($pastEventPr->needs_po_reservation)->toBeFalse()
+        ->and($pastEventPr->imminent_event_warning)->toBeNull();
 });
 
 test('3-step PO/JO Creation Wizard enforces MPhilGEPS ref & checklist only when >= 50K and supports full CU -> Budget -> MSD -> RVP -> Procurement routing and LHIO/Non-LHIO delivery alerts', function () {

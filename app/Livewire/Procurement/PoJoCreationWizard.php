@@ -265,13 +265,6 @@ class PoJoCreationWizard extends Component
 
     protected function validateStepOne(DocumentLifecycleService $lifecycle): void
     {
-        try {
-            $lifecycle->assertNoUnreservedImminentEvents($this->folder->id);
-        } catch (\RuntimeException $e) {
-            $this->addError('poNumber', $e->getMessage());
-            throw \Illuminate\Validation\ValidationException::withMessages(['poNumber' => $e->getMessage()]);
-        }
-
         $ignoreId = $this->existingIssuedPoId ?: $this->existingReservedPoId;
 
         $rules = [

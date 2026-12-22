@@ -74,7 +74,7 @@
                         </thead>
                         <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                             @forelse($folders as $folder)
-                                <tr class="hover:bg-[#f4f3f8] transition-colors">
+                                <tr class="{{ $folder->urgency_row_class }}">
                                     <td class="p-table-cell-padding font-bold text-[#001e40] whitespace-nowrap">{{ $folder->pr_number ?? '—' }}</td>
                                     @php
                                         $purposeLines = explode("\n", trim($folder->overall_purpose ?: 'No purpose specified'));
@@ -86,6 +86,19 @@
                                         <div class="{{ $hasMultipleLines ? 'cursor-help font-medium hover:text-[#001e40] transition-colors' : 'font-medium text-[#43474f]' }}">
                                             {{ $displayPurpose }}
                                         </div>
+                                        @if(!empty($folder->resolved_event_dates))
+                                            <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] {{ $folder->needs_po_reservation ? 'font-bold text-[#ba1a1a]' : ($folder->event_urgency_level === 'soon' ? 'font-bold text-amber-800' : 'font-medium text-[#43474f]') }}">
+                                                <x-icon name="event" class="text-[13px] shrink-0" />
+                                                <span>Event: {{ $folder->formatted_event_dates }}</span>
+                                                @if($folder->needs_po_reservation && auth()->user()->hasAnyRole(['System Admin', 'Procurement Officer']))
+                                                    <button type="button"
+                                                            wire:click="openReserveOrderModal('{{ $folder->id }}')"
+                                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#ba1a1a] text-white hover:bg-red-800 text-[9px] font-bold uppercase tracking-wide transition-colors">
+                                                        Reserve {{ $folder->order_document_type }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        @endif
                                         @if($hasMultipleLines)
                                             <!-- Custom Hover Tooltip (Scrollable) -->
                                             <div class="absolute left-0 top-full mt-1 hidden group-hover:block w-80 max-h-32 overflow-y-auto bg-white text-[#43474f] text-[12px] leading-relaxed p-3 rounded-lg shadow-lg border border-[#c3c6d1] z-50 whitespace-pre-line custom-scrollbar">{{ trim($folder->overall_purpose) ?: 'No purpose specified' }}</div>

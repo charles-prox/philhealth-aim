@@ -39,6 +39,35 @@
             </div>
         @endif
 
+        @if($canManageOrders && isset($unreservedUrgentPrs) && $unreservedUrgentPrs->isNotEmpty())
+            <div class="bg-red-50 border border-red-300 border-l-4 border-l-[#ba1a1a] rounded-xl px-4 py-3 shadow-sm flex flex-col gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-[#ba1a1a]">
+                        <x-icon name="warning" class="text-[18px] shrink-0" />
+                        <span class="text-xs font-bold">
+                            {{ $unreservedUrgentPrs->count() }} PR(s) with Past / Tomorrow Event Still Need PO/JO Reservation
+                        </span>
+                    </div>
+                    <a href="{{ route('procurement.admin') }}" wire:navigate
+                       class="text-[11px] font-bold text-[#ba1a1a] underline hover:text-red-900">
+                        Open GSU Desk to Reserve &rarr;
+                    </a>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    @foreach($unreservedUrgentPrs->take(6) as $urgentPr)
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-red-300 text-[11px]">
+                            <span class="font-mono font-bold text-[#001e40]">{{ $urgentPr->pr_number ?: $urgentPr->tracking_number }}</span>
+                            <span class="font-semibold text-[#ba1a1a]">{{ $urgentPr->event_start_date?->format('M d, Y') }}</span>
+                            <span class="text-[10px] font-bold uppercase text-[#43474f]">({{ $urgentPr->order_document_type }})</span>
+                        </span>
+                    @endforeach
+                    @if($unreservedUrgentPrs->count() > 6)
+                        <span class="text-[11px] font-bold text-[#ba1a1a]">+{{ $unreservedUrgentPrs->count() - 6 }} more</span>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         {{-- Minimal Standard KPI Strip --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 aim-stagger">
             <x-kpi-card

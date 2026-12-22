@@ -7,9 +7,14 @@
                     <div class="flex flex-wrap items-center gap-3">
                         <button type="button"
                                 wire:click="$toggle('imminentOnly')"
-                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-all {{ $imminentOnly ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-red-400 hover:text-red-700' }}">
-                            <x-icon name="warning" class="text-[16px]" />
-                            <span>Imminent Events</span>
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-all {{ $imminentOnly ? 'bg-[#ba1a1a] text-white border-[#ba1a1a] shadow-sm' : 'bg-white text-[#001e40] border-[#c3c6d1] hover:border-red-400 hover:text-[#ba1a1a]' }}">
+                            <x-icon name="warning" class="text-[16px] {{ !$imminentOnly && isset($unreservedUrgentPrs) && $unreservedUrgentPrs->isNotEmpty() ? 'text-[#ba1a1a]' : '' }}" />
+                            <span>Urgent / Unreserved</span>
+                            @if(isset($unreservedUrgentPrs) && $unreservedUrgentPrs->isNotEmpty())
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $imminentOnly ? 'bg-white text-[#ba1a1a]' : 'bg-[#ba1a1a] text-white' }}">
+                                    {{ $unreservedUrgentPrs->count() }}
+                                </span>
+                            @endif
                         </button>
                         @php
                             $gsuOfficeOptions = ['all' => 'All Offices'] + $offices->mapWithKeys(fn ($office) => [
@@ -50,7 +55,7 @@
                         </thead>
                         <tbody class="divide-y divide-[#c3c6d1] text-[13px]">
                            @forelse($folders as $folder)
-                            <tr class="hover:bg-[#f4f3f8] transition-colors">
+                            <tr class="{{ $folder->urgency_row_class }}">
                                 <td class="p-table-cell-padding">
                                     <div class="font-bold text-[#43474f] font-mono text-xs">{{ $folder->tracking_number }}</div>
                                     <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[9px] font-bold uppercase {{ $folder->request_type_badge_class }}">
@@ -73,6 +78,19 @@
                                     <div class="{{ $hasMultipleLines ? 'cursor-help font-medium hover:text-[#001e40] transition-colors' : 'font-medium text-[#43474f]' }}">
                                         {{ $displayPurpose }}
                                     </div>
+                                    @if(!empty($folder->resolved_event_dates))
+                                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] {{ $folder->needs_po_reservation ? 'font-bold text-[#ba1a1a]' : ($folder->event_urgency_level === 'soon' ? 'font-bold text-amber-800' : 'font-medium text-[#43474f]') }}">
+                                            <x-icon name="event" class="text-[13px] shrink-0" />
+                                            <span>Event: {{ $folder->formatted_event_dates }}</span>
+                                            @if($folder->needs_po_reservation)
+                                                <button type="button"
+                                                        wire:click="openReserveOrderModal('{{ $folder->id }}')"
+                                                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#ba1a1a] text-white hover:bg-red-800 text-[9px] font-bold uppercase tracking-wide transition-colors">
+                                                    Reserve {{ $folder->order_document_type }}
+                                                </button>
+                                            @endif
+                                        </div>
+                                    @endif
                                     @if($hasMultipleLines)
                                         <!-- Custom Hover Tooltip (Scrollable) -->
                                         <div class="absolute left-0 top-full mt-1 hidden group-hover:block w-80 max-h-32 overflow-y-auto bg-white text-[#43474f] text-[12px] leading-relaxed p-3 rounded-lg shadow-lg border border-[#c3c6d1] z-50 whitespace-pre-line custom-scrollbar">{{ trim($folder->overall_purpose) ?: 'No purpose specified' }}</div>
@@ -397,7 +415,7 @@
                             @php
                                 $incomingTrm = $folder->transmittals->firstWhere('stage', 'RECOMMENDING_TO_GSU');
                             @endphp
-                            <tr class="hover:bg-[#f4f3f8] transition-colors">
+                            <tr class="{{ $folder->urgency_row_class }}">
                                 <td class="p-table-cell-padding font-bold text-[#001e40]">
                                     <div>{{ $folder->tracking_number ?? '—' }}</div>
                                     <div class="flex flex-wrap items-center gap-1 mt-1">
