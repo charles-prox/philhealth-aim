@@ -4,6 +4,9 @@ namespace App\Livewire\Events;
 
 use App\Models\Holiday;
 use App\Models\Office;
+use App\Models\ProcurementFolder;
+use App\Models\PurchaseOrder;
+use App\Services\DocumentLifecycleService;
 use App\Services\EventCalendarService;
 use Carbon\Carbon;
 use Livewire\Attributes\Layout;
@@ -34,6 +37,23 @@ class EventsPortal extends Component
     public string $holidayName = '';
 
     public string $holidayType = 'REGULAR';
+
+    // PO/JO Reservation Modal (Procurement Officer / System Admin)
+    public bool $showReserveOrderModal = false;
+
+    public ?string $reserveFolderId = null;
+
+    public string $reservePrReference = '';
+
+    public string $reserveOrderType = 'PO';
+
+    public string $reservePreviewNumber = '';
+
+    public string $reservePoDate = '';
+
+    public ?string $reserveEventDateHint = null;
+
+    public string $reserveReason = '';
 
     public function mount(): void
     {
@@ -71,7 +91,7 @@ class EventsPortal extends Component
 
     public function setStatusFilter(string $status): void
     {
-        $allowed = ['all', 'pending', 'processing', 'approved', 'cancelled'];
+        $allowed = ['all', 'pending', 'processing', 'approved', 'cancelled', 'needs_po'];
         if (!in_array($status, $allowed, true)) {
             return;
         }
@@ -150,6 +170,89 @@ class EventsPortal extends Component
         $this->dispatch('toast', type: 'info', message: 'Holiday removed from calendar.');
     }
 
+    public function openReserveOrderModal(string $folderId): void
+    {
+        if (!auth()->user()?->hasAnyRole(['System Admin', 'Procurement Officer'])) {
+            abort(403, 'Only the Procurement Officer or System Admin can reserve PO/JO numbers.');
+        }
+
+        $folder = ProcurementFolder::with('purchaseOrders')->findOrFail($folderId);
+        $this->selectedEventId = null;
+        $this->resetValidation();
+        $this->reserveFolderId = $folder->id;
+        $this->reservePrReference = $folder->pr_number ?: $folder->tracking_number;
+        $this->reserveOrderType = $folder->order_document_type;
+        $this->reservePoDate = now('Asia/Manila')->toDateString();
+        $this->reserveEventDateHint = $folder->event_start_date?->format('M d, Y');
+        $this->reservePreviewNumber = PurchaseOrder::generateNextOrderNumber($this->reserveOrderType, $this->reservePoDate);
+        $this->reserveReason = '';
+        $this->showReserveOrderModal = true;
+    }
+
+    public function updatedReservePoDate(string $value): void
+    {
+        if (!$this->showReserveOrderModal) {
+            return;
+        }
+
+        try {
+            $parsed = trim($value) !== '' ? Carbon::parse($value, 'Asia/Manila')->toDateString() : null;
+        } catch (\Throwable) {
+            $parsed = null;
+        }
+
+        $this->reservePreviewNumber = PurchaseOrder::generateNextOrderNumber($this->reserveOrderType ?: 'PO', $parsed);
+    }
+
+    public function closeReserveOrderModal(): void
+    {
+        $this->showReserveOrderModal = false;
+        $this->reserveFolderId = null;
+        $this->reservePrReference = '';
+        $this->reserveOrderType = 'PO';
+        $this->reservePreviewNumber = '';
+        $this->reservePoDate = '';
+        $this->reserveEventDateHint = null;
+        $this->reserveReason = '';
+        $this->resetValidation();
+    }
+
+    public function submitReserveOrder(DocumentLifecycleService $lifecycle): void
+    {
+        if (!auth()->user()?->hasAnyRole(['System Admin', 'Procurement Officer'])) {
+            abort(403, 'Only the Procurement Officer or System Admin can reserve PO/JO numbers.');
+        }
+
+        $this->validate([
+            'reservePoDate' => 'required|date',
+            'reserveReason' => 'required|string|min:5|max:1000',
+        ], [
+            'reservePoDate.required' => 'Please enter the PO/JO Date.',
+            'reserveReason.required' => 'Please state the reason for reserving a PO/JO number.',
+            'reserveReason.min' => 'Reason must be at least 5 characters.',
+        ]);
+
+        $folder = ProcurementFolder::with('purchaseOrders')->findOrFail($this->reserveFolderId);
+
+        try {
+            $po = $lifecycle->reserveOrderNumber(
+                $folder,
+                auth()->user(),
+                $this->reserveReason,
+                $this->reserveOrderType,
+                $this->reservePoDate
+            );
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            $this->addError('reservePoDate', $e->getMessage());
+
+            return;
+        }
+
+        $ref = $folder->pr_number ?: $folder->tracking_number;
+        $this->closeReserveOrderModal();
+        $this->dispatch('toast', type: 'success', message: "{$po->order_type} {$po->po_number} reserved for {$ref} (Date: {$po->po_date->format('M d, Y')}).");
+    }
+
     public function render(EventCalendarService $service)
     {
         $user = auth()->user();
@@ -205,6 +308,10 @@ class EventsPortal extends Component
             ? Holiday::whereYear('date', $this->year)->orderBy('date')->get()
             : collect();
 
+        $prsNeedingPoReservation = $service->getPrsNeedingPoReservation($user, $effectiveOfficeFilter, $this->search);
+        $needsPoReservationCount = $service->getPrsNeedingPoReservation($user, $effectiveOfficeFilter)->count();
+        $canReservePo = $user->hasAnyRole(['System Admin', 'Procurement Officer']);
+
         return view('livewire.events.events-portal', [
             'monthLabel' => $monthLabel,
             'calendarDays' => $calendarDays,
@@ -216,6 +323,9 @@ class EventsPortal extends Component
             'offices' => $offices,
             'canFilterOffices' => $canFilterOffices,
             'isSystemAdmin' => $user->hasRole('System Admin'),
+            'canReservePo' => $canReservePo,
+            'prsNeedingPoReservation' => $prsNeedingPoReservation,
+            'needsPoReservationCount' => $needsPoReservationCount,
             'holidaysByDate' => $holidaysByDate,
             'yearHolidays' => $yearHolidays,
             'userOfficeLabel' => $user->office?->acronym ?? $user->office?->name ?? $user->employee?->office_division ?? 'My Office',

@@ -78,7 +78,7 @@ class EventCalendarService
         $gridStart = $monthStart->copy()->startOfWeek(Carbon::SUNDAY);
         $gridEnd = $monthEnd->copy()->endOfWeek(Carbon::SATURDAY);
 
-        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems'])
+        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'purchaseOrders'])
             ->whereNotNull('event_start_date')
             ->whereNotNull('pr_number')
             ->where('pr_number', '<>', '')
@@ -112,7 +112,11 @@ class EventCalendarService
         $gridEndStr = $gridEnd->toDateString();
 
         $folders = $folders->filter(function (ProcurementFolder $folder) use ($gridStartStr, $gridEndStr, $statusFilter) {
-            if ($statusFilter !== 'all' && self::resolveStatusGroup($folder->status) !== $statusFilter) {
+            if ($statusFilter === 'needs_po') {
+                if (!$folder->needs_po_reservation) {
+                    return false;
+                }
+            } elseif ($statusFilter !== 'all' && self::resolveStatusGroup($folder->status) !== $statusFilter) {
                 return false;
             }
 
@@ -126,6 +130,55 @@ class EventCalendarService
         })->values();
 
         return $folders->map(fn (ProcurementFolder $folder) => $this->formatEvent($folder));
+    }
+
+    /**
+     * Fetch active, submitted PRs whose event date is tomorrow or already past
+     * and still lack any reserved or issued PO/JO (ordered latest-to-oldest PR number).
+     */
+    public function getPrsNeedingPoReservation(User $user, ?string $officeFilter = null, string $search = ''): Collection
+    {
+        $cutoffDate = now('Asia/Manila')->addDay()->toDateString();
+
+        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems', 'purchaseOrders'])
+            ->whereNotNull('event_start_date')
+            ->whereNotNull('pr_number')
+            ->where('pr_number', '<>', '')
+            ->whereDate('event_start_date', '<=', $cutoffDate)
+            ->whereNotIn('status', [
+                'DRAFT',
+                'PO_RELEASED',
+                'CANCELLED',
+                'CANCELLED_BY_USER',
+                'PO_CANCELLED',
+                'FOR_PAYMENT_PROCESSING',
+            ])
+            ->where(function ($q) {
+                $q->whereNull('request_type')
+                    ->orWhereNotIn('request_type', ['REIMBURSEMENT_PETTY_CASH', 'CASH_ADVANCE']);
+            })
+            ->whereDoesntHave('purchaseOrders', function ($po) {
+                $po->whereIn('status', ['RESERVED', 'ISSUED'])
+                    ->whereNull('cancelled_at');
+            });
+
+        $this->applyUserScope($query, $user, $officeFilter);
+
+        if ($search !== '') {
+            $needle = strtolower(trim($search));
+            $query->where(function ($q) use ($needle) {
+                $q->where(DB::raw('LOWER(COALESCE(pr_number, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(overall_purpose, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(requesting_unit, \'\'))'), 'like', "%{$needle}%")
+                    ->orWhere(DB::raw('LOWER(COALESCE(procurement_category, \'\'))'), 'like', "%{$needle}%");
+            });
+        }
+
+        return $query->orderByLatestPrNumber()
+            ->get()
+            ->filter(fn (ProcurementFolder $f) => $f->needs_po_reservation)
+            ->values()
+            ->map(fn (ProcurementFolder $f) => $this->formatEvent($f));
     }
 
     /**
@@ -224,7 +277,7 @@ class EventCalendarService
      */
     public function getEventDetail(User $user, string $folderId): ?array
     {
-        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems.appLineItem'])
+        $query = ProcurementFolder::with(['office', 'requestedBy', 'creator.employee', 'prItems.appLineItem', 'purchaseOrders'])
             ->where('id', $folderId)
             ->whereNotNull('pr_number')
             ->where('pr_number', '<>', '')
@@ -305,6 +358,17 @@ class EventCalendarService
             'total_cost' => (float) $folder->prItems->sum('estimated_total_cost'),
             'item_count' => $folder->prItems->count(),
             'can_sign_draft' => in_array($folder->status, ['DRAFT', 'RETURNED_FOR_EDIT', 'RETURNED_FOR_COMPLIANCE'], true),
+            'order_document_type' => $folder->order_document_type,
+            'requires_po_jo' => $folder->requiresPoJo(),
+            'has_active_order' => $folder->hasActiveReservedOrIssuedOrder(),
+            'reserved_po_number' => $folder->purchaseOrders->first(fn ($po) => $po->isReserved())?->po_number,
+            'issued_po_numbers' => $folder->purchaseOrders->filter(fn ($po) => $po->isIssued())->pluck('po_number')->values()->all(),
+            'event_urgency_level' => $folder->event_urgency_level,
+            'needs_po_reservation' => $folder->needs_po_reservation,
+            'can_reserve_order' => $folder->requiresPoJo()
+                && !in_array($folder->status, ['DRAFT', 'PO_RELEASED', 'CANCELLED', 'CANCELLED_BY_USER', 'PO_CANCELLED', 'FOR_PAYMENT_PROCESSING'], true)
+                && !$folder->hasActiveReservedOrIssuedOrder(),
+            'imminent_warning_label' => $folder->imminent_event_warning['label'] ?? null,
         ];
 
         if ($includeItems) {

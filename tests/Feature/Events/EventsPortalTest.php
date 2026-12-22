@@ -5,6 +5,7 @@ use App\Livewire\Events\EventsPortal;
 use App\Models\Employee;
 use App\Models\Office;
 use App\Models\ProcurementFolder;
+use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Services\EventCalendarService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -220,4 +221,123 @@ test('events calendar plots non-consecutive event dates only on selected dates a
     expect(collect($grid[$day1]['events'])->pluck('reference')->all())->toContain('2612PR-555')
         ->and(collect($grid[$day2]['events'])->pluck('reference')->all())->toContain('2612PR-555')
         ->and(collect($grid[$gapDay]['events'])->pluck('reference')->all())->not->toContain('2612PR-555');
+});
+
+test('events page shows Needs PO Reservation KPI, urgent PR list ordered by latest PR number, and lets Procurement Officer reserve PO directly', function () {
+    Bus::fake([GenerateProcurementDocumentsJob::class]);
+
+    $procEmp = Employee::create([
+        'id_number' => '12340003',
+        'fullname' => 'EVENTS PROC OFFICER',
+        'designation' => 'Procurement Officer',
+        'salary_grade' => 15,
+        'office_division' => 'GSU',
+        'employment_status' => 'PERMANENT',
+    ]);
+    $procUser = User::factory()->create([
+        'username' => '12340003',
+        'office_id' => $this->office->id,
+        'employee_id' => $procEmp->id,
+    ]);
+    $procUser->assignRole('Procurement Officer');
+
+    $designateEmp = Employee::create([
+        'id_number' => '12340004',
+        'fullname' => 'EVENTS DESIGNATE',
+        'designation' => 'Admin Designate',
+        'salary_grade' => 11,
+        'office_division' => 'GSU',
+        'employment_status' => 'PERMANENT',
+    ]);
+    $designateUser = User::factory()->create([
+        'username' => '12340004',
+        'office_id' => $this->office->id,
+        'employee_id' => $designateEmp->id,
+    ]);
+    $designateUser->assignRole('Admin Designate');
+
+    $pastDate = now('Asia/Manila')->subDays(2)->toDateString();
+    $tomorrowDate = now('Asia/Manila')->addDay()->toDateString();
+    $laterDate = now('Asia/Manila')->addDays(14)->toDateString();
+
+    $pastPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-EVRES-01',
+        'pr_number' => '2612PR-001',
+        'status' => 'ROUTING',
+        'overall_purpose' => 'Urgent Past Event Meals',
+        'procurement_category' => 'Catering Services',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'event_start_date' => $pastDate,
+        'event_end_date' => $pastDate,
+        'event_dates' => [$pastDate],
+        'office_id' => $this->office->id,
+        'created_by_id' => $procUser->id,
+    ]);
+
+    $tomorrowPr = ProcurementFolder::create([
+        'tracking_number' => 'TRK-EVRES-02',
+        'pr_number' => '2612PR-010',
+        'status' => 'FOR_CANVASSING',
+        'overall_purpose' => 'Urgent Tomorrow Event Meals',
+        'procurement_category' => 'Catering Services',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'event_start_date' => $tomorrowDate,
+        'event_end_date' => $tomorrowDate,
+        'event_dates' => [$tomorrowDate],
+        'office_id' => $this->office->id,
+        'created_by_id' => $designateUser->id,
+    ]);
+
+    ProcurementFolder::create([
+        'tracking_number' => 'TRK-EVRES-03',
+        'pr_number' => '2612PR-020',
+        'status' => 'APPROVED',
+        'overall_purpose' => 'Future Non-Urgent Event',
+        'procurement_category' => 'Catering Services',
+        'request_type' => 'STANDARD_PROCUREMENT',
+        'event_start_date' => $laterDate,
+        'event_end_date' => $laterDate,
+        'event_dates' => [$laterDate],
+        'office_id' => $this->office->id,
+        'created_by_id' => $procUser->id,
+    ]);
+
+    // 1. Events page displays Needs PO Reservation KPI (2), urgent PR table ordered 2612PR-010 -> 2612PR-001, and filters cleanly on needs_po
+    $lw = Livewire::actingAs($procUser)
+        ->test(EventsPortal::class)
+        ->assertViewHas('needsPoReservationCount', 2)
+        ->assertSee('Needs PO Reservation')
+        ->assertSee('PRs Needing PO/JO Reservation (2)')
+        ->assertSeeInOrder(['2612PR-010', '2612PR-001'])
+        ->call('setStatusFilter', 'needs_po')
+        ->assertSet('statusFilter', 'needs_po')
+        ->assertSee('2612PR-010')
+        ->assertDontSee('2612PR-020');
+
+    // 2. Opening Reserve PO modal validates PO Date <= Event Date and reserves sequentially on valid submission
+    $lw->call('openReserveOrderModal', $pastPr->id)
+        ->assertSet('showReserveOrderModal', true)
+        ->assertSet('reserveFolderId', $pastPr->id)
+        ->set('reservePoDate', now('Asia/Manila')->toDateString()) // past the pastDate -> blocked
+        ->set('reserveReason', 'Reserve PO for past event')
+        ->call('submitReserveOrder')
+        ->assertHasErrors('reservePoDate');
+
+    $lw->set('reservePoDate', $pastDate)
+        ->set('reserveReason', 'Backdated PO reservation for urgent past event')
+        ->call('submitReserveOrder')
+        ->assertHasNoErrors()
+        ->assertSet('showReserveOrderModal', false)
+        ->assertViewHas('needsPoReservationCount', 1);
+
+    $reservedPo = PurchaseOrder::where('folder_id', $pastPr->id)->where('status', 'RESERVED')->first();
+    expect($reservedPo)->not->toBeNull()
+        ->and($reservedPo->po_date->toDateString())->toBe($pastDate);
+
+    // 3. Non-procurement Admin Designate sees the KPI for their office but receives 403 if calling openReserveOrderModal
+    Livewire::actingAs($designateUser)
+        ->test(EventsPortal::class)
+        ->assertViewHas('needsPoReservationCount', 1)
+        ->call('openReserveOrderModal', $tomorrowPr->id)
+        ->assertForbidden();
 });

@@ -91,11 +91,16 @@
                 {{-- Plotted PR Event Pills --}}
                 <div class="flex flex-col gap-1">
                     @foreach ($visibleEvents as $ev)
+                        @php $isUrgentPill = !empty($ev['needs_po_reservation']); @endphp
                         <button type="button"
                                 wire:click.stop="openEventDetail('{{ $ev['id'] }}')"
-                                class="w-full text-left px-2 py-1 rounded-md border text-[11px] leading-tight transition-all flex items-center gap-1.5 truncate {{ $ev['pill_class'] }}"
-                                title="{{ $ev['reference'] }} — {{ $ev['purpose'] }} ({{ $ev['status_group_label'] }})">
-                            <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 {{ $ev['dot_class'] }}"></span>
+                                class="w-full text-left px-2 py-1 rounded-md border text-[11px] leading-tight transition-all flex items-center gap-1.5 truncate {{ $isUrgentPill ? 'bg-red-100 border-[#ba1a1a] text-[#93000a] ring-1 ring-[#ba1a1a]/30 hover:bg-red-200/80' : $ev['pill_class'] }}"
+                                title="{{ $ev['reference'] }} — {{ $ev['purpose'] }} ({{ $ev['status_group_label'] }}){{ $isUrgentPill ? ' · Needs PO/JO Reservation' : '' }}">
+                            @if ($isUrgentPill)
+                                <x-icon name="warning" class="text-[12px] flex-shrink-0 text-[#ba1a1a]" />
+                            @else
+                                <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 {{ $ev['dot_class'] }}"></span>
+                            @endif
                             <span class="font-bold truncate">{{ $ev['reference'] }}</span>
                             @if ($ev['is_multi_day'])
                                 <x-icon name="date_range" class="text-[12px] ml-auto flex-shrink-0 opacity-70" />

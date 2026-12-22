@@ -32,6 +32,25 @@
 
             {{-- Modal Body --}}
             <div class="p-6 overflow-y-auto custom-scrollbar space-y-5">
+                @if (!empty($activeEvent['needs_po_reservation']))
+                    <div class="p-3.5 rounded-xl bg-red-50 border border-red-300 border-l-4 border-l-[#ba1a1a] flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2 text-[#ba1a1a]">
+                            <x-icon name="warning" class="text-[20px] shrink-0" />
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wider">{{ $activeEvent['imminent_warning_label'] ?? 'Needs PO/JO Reservation' }}</p>
+                                <p class="text-[11px] text-red-900">No sequential {{ $activeEvent['order_document_type'] }} number has been reserved or issued for this event yet.</p>
+                            </div>
+                        </div>
+                    </div>
+                @elseif (!empty($activeEvent['reserved_po_number']))
+                    <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center gap-2 text-indigo-900">
+                        <x-icon name="lock_clock" class="text-[20px] shrink-0 text-indigo-700" />
+                        <span class="text-xs font-bold">
+                            {{ $activeEvent['order_document_type'] }} Number Reserved: <span class="font-mono">{{ $activeEvent['reserved_po_number'] }}</span>
+                        </span>
+                    </div>
+                @endif
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="p-4 rounded-xl bg-[#f9f9fe] border border-[#eeedf2]">
                         <p class="text-[10px] font-bold text-[#43474f] uppercase tracking-wider">Event Schedule</p>
@@ -102,6 +121,14 @@
                         class="px-4 py-2 text-xs font-bold text-[#43474f] hover:bg-[#eeedf2] rounded-lg transition-colors">
                     Close
                 </button>
+                @if (($canReservePo ?? false) && !empty($activeEvent['can_reserve_order']))
+                    <x-primary-button type="button"
+                                      size="sm"
+                                      icon="lock_clock"
+                                      wire:click="openReserveOrderModal('{{ $activeEvent['id'] }}')">
+                        Reserve {{ $activeEvent['order_document_type'] }}
+                    </x-primary-button>
+                @endif
                 @if ($activeEvent['can_sign_draft'])
                     <a href="{{ route('procurement.review', $activeEvent['id']) }}" wire:navigate
                        class="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors">

@@ -15,9 +15,8 @@
 
         <div class="p-4 space-y-3 max-h-[320px] overflow-y-auto custom-scrollbar">
             @forelse ($selectedDayEvents as $ev)
-                <button type="button"
-                        wire:click="openEventDetail('{{ $ev['id'] }}')"
-                        class="w-full text-left p-3 rounded-xl border border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f9f9fe] transition-all space-y-2">
+                <div wire:click="openEventDetail('{{ $ev['id'] }}')"
+                     class="w-full text-left p-3 rounded-xl border transition-all space-y-2 cursor-pointer {{ !empty($ev['needs_po_reservation']) ? 'border-red-300 bg-red-50/70 hover:border-[#ba1a1a] hover:bg-red-100/60' : 'border-[#c3c6d1] hover:border-[#001e40] hover:bg-[#f9f9fe]' }}">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-mono text-xs font-bold text-[#001e40]">{{ $ev['reference'] }}</span>
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $ev['badge_class'] }}">
@@ -30,7 +29,31 @@
                         <span class="font-bold">{{ $ev['office'] }}</span>
                         <span>{{ $ev['date_range_label'] }}</span>
                     </div>
-                </button>
+                    @if (!empty($ev['needs_po_reservation']) || !empty($ev['reserved_po_number']))
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-red-200/70">
+                            @if (!empty($ev['reserved_po_number']))
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                    <x-icon name="lock_clock" class="text-[12px]" />
+                                    Reserved ({{ $ev['reserved_po_number'] }})
+                                </span>
+                            @elseif (!empty($ev['imminent_warning_label']))
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#ffdad6] text-[#ba1a1a] border border-red-300">
+                                    <x-icon name="warning" class="text-[12px]" />
+                                    {{ $ev['imminent_warning_label'] }}
+                                </span>
+                            @endif
+
+                            @if (($canReservePo ?? false) && !empty($ev['needs_po_reservation']))
+                                <button type="button"
+                                        wire:click.stop="openReserveOrderModal('{{ $ev['id'] }}')"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#ba1a1a] text-white hover:bg-red-800 text-[10px] font-bold transition-colors">
+                                    <x-icon name="lock_clock" class="text-[12px]" />
+                                    <span>Reserve {{ $ev['order_document_type'] }}</span>
+                                </button>
+                            @endif
+                        </div>
+                    @endif
+                </div>
             @empty
                 <div class="py-8 text-center text-[#43474f]/60 space-y-1.5">
                     <x-icon name="event_available" class="text-[32px] text-[#c3c6d1]" />

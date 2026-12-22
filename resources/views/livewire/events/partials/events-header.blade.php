@@ -1,5 +1,5 @@
 {{-- Status KPI Filter Strip --}}
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-gutter">
+<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
     @foreach (['pending', 'processing', 'approved', 'cancelled'] as $key)
         @php
             $meta = $statusMeta[$key];
@@ -20,6 +20,25 @@
             </div>
         </button>
     @endforeach
+
+    @php
+        $needsPoActive = $statusFilter === 'needs_po';
+        $hasNeedsPo = ($needsPoReservationCount ?? 0) > 0;
+    @endphp
+    <button type="button"
+            wire:click="setStatusFilter('needs_po')"
+            class="text-left border p-gutter rounded-xl shadow-sm flex items-center gap-4 transition-all {{ $needsPoActive ? 'border-[#ba1a1a] ring-2 ring-[#ba1a1a]/25 bg-red-50/70' : ($hasNeedsPo ? 'border-red-300 bg-red-50/40 hover:border-[#ba1a1a]' : 'bg-white border-[#c3c6d1] hover:border-[#001e40]') }}">
+        <div class="w-12 h-12 {{ $hasNeedsPo ? 'bg-[#ffdad6]' : 'bg-[#eeedf2]' }} rounded-xl flex items-center justify-center flex-shrink-0">
+            <x-icon name="lock_clock" class="{{ $hasNeedsPo ? 'text-[#ba1a1a]' : 'text-[#43474f]' }} text-[26px]" />
+        </div>
+        <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-bold {{ $hasNeedsPo ? 'text-[#ba1a1a]' : 'text-[#43474f]' }} uppercase tracking-wider truncate">Needs PO Reservation</p>
+                <span class="w-2.5 h-2.5 rounded-full {{ $hasNeedsPo ? 'bg-[#ba1a1a]' : 'bg-[#c3c6d1]' }} flex-shrink-0"></span>
+            </div>
+            <p class="text-2xl font-bold {{ $hasNeedsPo ? 'text-[#ba1a1a]' : 'text-[#001e40]' }} mt-0.5">{{ $needsPoReservationCount ?? 0 }}</p>
+        </div>
+    </button>
 </div>
 
 {{-- Toolbar: Filter Pills + Search --}}
@@ -39,6 +58,12 @@
                 <span>{{ $meta['label'] }} ({{ $statusCounts[$key] }})</span>
             </button>
         @endforeach
+        <button type="button"
+                wire:click="setStatusFilter('needs_po')"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all {{ $statusFilter === 'needs_po' ? 'bg-[#ba1a1a] text-white shadow-sm' : (($needsPoReservationCount ?? 0) > 0 ? 'text-[#ba1a1a] bg-red-50 hover:bg-red-100' : 'text-[#43474f] hover:text-[#001e40]') }}">
+            <x-icon name="lock_clock" class="text-[14px]" />
+            <span>Needs PO Reservation ({{ $needsPoReservationCount ?? 0 }})</span>
+        </button>
     </div>
 
     <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
