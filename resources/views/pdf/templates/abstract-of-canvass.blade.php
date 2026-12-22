@@ -29,41 +29,40 @@
             border-collapse: collapse;
         }
 
-        .header-table {
-            width: auto;
-            margin: 0 auto 4px auto;
-            border-collapse: collapse;
-        }
-
-        .header-table td {
-            border: none;
-            padding: 0 10px;
-            vertical-align: middle;
-            text-align: center;
+        .header-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 6px auto;
         }
 
         .logo-philhealth {
+            display: block;
             height: 52px;
             width: auto;
+            margin-right: 48px;
         }
 
         .logo-pilipinas {
+            display: block;
             height: 60px;
             width: auto;
+            margin-right: 16px;
         }
 
         .logo-address {
+            display: block;
             height: 54px;
             width: auto;
         }
 
         .vline {
-            display: inline-block;
+            display: block;
             width: 1.5px;
             height: 56px;
             background: #000;
-            vertical-align: middle;
-            margin-right: 6px;
+            margin-right: 12px;
+            flex-shrink: 0;
         }
 
         .title-center {
@@ -105,7 +104,7 @@
 
         .aoc-table th {
             text-align: center;
-            font-weight: bold;
+            font-weight: 700;
         }
 
         .text-center {
@@ -222,26 +221,18 @@
     <thead>
         <tr>
             <td>
-                <table class="header-table">
-                    <tr>
-                        <td>
-                            @if($philhealthLogo)
-                                <img src="data:image/png;base64,{{ $philhealthLogo }}" class="logo-philhealth" alt="PhilHealth">
-                            @endif
-                        </td>
-                        <td>
-                            @if($bagongLogo)
-                                <img src="data:image/png;base64,{{ $bagongLogo }}" class="logo-pilipinas" alt="Bagong Pilipinas">
-                            @endif
-                        </td>
-                        <td style="text-align: left;">
-                            <div class="vline"></div>
-                            @if($addressLogo)
-                                <img src="data:image/png;base64,{{ $addressLogo }}" class="logo-address" alt="PhilHealth PRO X">
-                            @endif
-                        </td>
-                    </tr>
-                </table>
+                <div class="header-row">
+                    @if($philhealthLogo)
+                        <img src="data:image/png;base64,{{ $philhealthLogo }}" class="logo-philhealth" alt="PhilHealth">
+                    @endif
+                    @if($bagongLogo)
+                        <img src="data:image/png;base64,{{ $bagongLogo }}" class="logo-pilipinas" alt="Bagong Pilipinas">
+                    @endif
+                    <div class="vline"></div>
+                    @if($addressLogo)
+                        <img src="data:image/png;base64,{{ $addressLogo }}" class="logo-address" alt="PhilHealth PRO X">
+                    @endif
+                </div>
             </td>
         </tr>
     </thead>
@@ -257,17 +248,17 @@
                 <table class="aoc-table">
                     <thead>
                         <tr>
-                            <th rowspan="3" style="width: 4%;">QTY</th>
-                            <th rowspan="3" style="width: 5%;">UNIT</th>
-                            <th rowspan="3" style="width: 25%;">ITEM DESCRIPTION</th>
+                            <th rowspan="3" style="width: 4%; font-size: 9px; font-weight: 700;">QTY</th>
+                            <th rowspan="3" style="width: 5%; font-size: 9px; font-weight: 700;">UNIT</th>
+                            <th rowspan="3" style="width: 25%; font-size: 9px; font-weight: 700;">ITEM DESCRIPTION</th>
                             @foreach($quotations as $q)
-                                <th colspan="2" style="width: {{ $supplierColWidth }}%;">SUPPLIER</th>
+                                <th colspan="2" style="width: {{ $supplierColWidth }}%; font-size: 9px; font-weight: 700;">SUPPLIER</th>
                             @endforeach
-                            <th rowspan="3" style="width: 14%;">AWARDED TO</th>
+                            <th rowspan="3" style="width: 14%; font-size: 9px; font-weight: 700;">AWARDED TO</th>
                         </tr>
                         <tr>
                             @foreach($quotations as $q)
-                                <th colspan="2" style="width: {{ $supplierColWidth }}%; font-weight: bold;">
+                                <th colspan="2" style="width: {{ $supplierColWidth }}%; font-weight: 700;">
                                     <div>{{ $q->supplier?->name }}</div>
                                     <div style="font-weight: normal; font-size: 7.5px;">{{ $q->supplier?->address }}</div>
                                 </th>
@@ -275,8 +266,8 @@
                         </tr>
                         <tr>
                             @foreach($quotations as $q)
-                                <th style="width: {{ $subColWidth }}%; font-size: 7.5px;">UNIT PRICE</th>
-                                <th style="width: {{ $subColWidth }}%; font-size: 7.5px;">TOTAL PRICE</th>
+                                <th style="width: {{ $subColWidth }}%; font-size: 8px; font-weight: 700;">UNIT PRICE</th>
+                                <th style="width: {{ $subColWidth }}%; font-size: 8px; font-weight: 700;">TOTAL PRICE</th>
                             @endforeach
                         </tr>
                     </thead>
@@ -314,10 +305,17 @@
                         <tr>
                             <td></td>
                             <td></td>
-                            <td class="text-left">
-                                <div>{{ $folder->overall_purpose }}</div>
-                                <div class="text-center" style="font-weight: bold; margin-top: 2px;">xxxnothing followsxxx</div>
-                            </td>
+                            <td class="text-left">{{ $folder->overall_purpose }}</td>
+                            @foreach($quotations as $q)
+                                <td></td>
+                                <td></td>
+                            @endforeach
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td></td>
+                            <td></td>
+                            <td class="text-center" style="font-weight: 700;">xxxnothing followsxxx</td>
                             @foreach($quotations as $q)
                                 <td></td>
                                 <td></td>
@@ -365,8 +363,8 @@
                             <div style="font-style: italic; font-size: 8px; line-height: 1.3;">
                                 I certify that the items above have been canvassed through local shopping, that suppliers are qualified and have quoted the lowest price they can offer as of:
                             </div>
-                            <div style="margin-top: 5px; font-size: 8px;">
-                                From: <span style="display: inline-block; border-bottom: 1px solid #000; width: 140px;">&nbsp;</span>
+                            <div style="margin-top: 5px; font-size: 8px; font-style: italic;">
+                                From:
                             </div>
                             @if($folder->aoc_signed_at)
                                 <div style="margin-top: 8px; text-align: center;">

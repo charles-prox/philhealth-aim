@@ -1039,7 +1039,13 @@ it('allows ordinary canvasser to save and edit RFQs before AOC signing, disables
         ->toContain('AOC-12-15-2026')
         ->toContain('Selected supplier offers genuine OEM ink.')
         ->toContain('CARLO REGIONAL CANVASSER')
+        ->toContain('align-items: center')
+        ->toContain('margin-right: 48px')
+        ->not->toContain('From: <span style="display: inline-block; border-bottom: 1px solid #000;')
         ->not->toContain('From: <strong>Dec 15, 2026</strong>');
+
+    // PR Purpose and xxxnothing followsxxx must be rendered in two separate table rows
+    expect($aocHtml)->toMatch('/<td class="text-left">' . preg_quote($unapprovedPr->overall_purpose, '/') . '<\/td>.*?<\/tr>\s*<tr>\s*<td><\/td>\s*<td><\/td>\s*<td class="text-center" style="font-weight: 700;">xxxnothing followsxxx<\/td>/s');
 });
 
 it('allows marking some RFQ items as Not Available / Cannot Quote, excludes them from lowest-bid calculation, and renders N/A in the AOC PDF', function () {
